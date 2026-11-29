@@ -99,3 +99,21 @@
   };
 };
 
+.tst.desc["restoreDir preserves pre-existing in-memory tables"]{
+ should["restore an in-memory table displaced by a directory fixture"]{
+  origTbl: ([] a:1 2 3; b:`x`y`z);
+  `memFixTbl set origTbl;
+  .tst.registerCleanup[{[] .tst.restoreDir[]; @[system; "cd ", .tst.testState.dirfix.start; {}]; @[![;();0b;enlist `memFixTbl]; .tst.context; {}]}; ()];
+  fixture `a_fixture;
+  (`memFixTbl in tables[]) musteq 0b;
+  .tst.restoreDir[];
+  (`memFixTbl in tables[]) musteq 1b;
+  (get `memFixTbl) musteq origTbl;
+  };
+ should["place tempFile in tempRoot without colons"]{
+  p: .tst.tempFile ".txt";
+  must[p like .resq.util.tempRoot[], "/*"; "tempFile must live inside tempRoot: ", p];
+  (":" in p) musteq 0b;
+  };
+};
+

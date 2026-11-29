@@ -25,7 +25,7 @@ ensureFixtureRegistry:{[]
 testFilePath:{[parts] ` sv (` vs .resq.util.pathToHsym .tst.tstPath)[0],parts};
 
 currentDirFixture: `
-savedDir: `directory`vars`context`tables!("";(`,())!(),(::);`.;`symbol$())
+savedDir: `directory`vars`context`tables`memTables!("";(`,())!(),(::);`.;`symbol$();(enlist `)!enlist (::))
 
 fixtureAs:{[fixtureName;name]
     / Get directory of current test file (tstPath should be absolute from loader)
@@ -207,8 +207,17 @@ saveDir:{
   dirVars: .tst.findDirVars[];
   tbls: tables[];
   if[(not () ~ dirVars) or (0 < count tbls);
-    .tst.savedDir:`directory`vars`context`tables!(
-      system "cd";(!).(::;get each) @\:` sv' `.,'dirVars;ctx;tbls);
+    tblNames: $[ctx ~ `.; ` sv' `.,'tbls; ` sv' (enlist ctx),'tbls];
+    memMask: {[nm]
+      v: @[get; nm; {::}];
+      if[not (type v) in 98 99h; :0b];
+      not -1h = type @[.Q.qp; v; {0}]
+    } each tblNames;
+    memNames: tblNames where memMask;
+    memTables: (enlist `)!enlist (::);
+    if[count memNames; memTables,: memNames!get each memNames];
+    .tst.savedDir:`directory`vars`context`tables`memTables!(
+      system "cd";(!).(::;get each) @\:` sv' `.,'dirVars;ctx;tbls;memTables);
     if[0 < count tbls; ![ctx; (); 0b; tbls]];
     if[not () ~ dirVars; .tst.removeDirVars dirVars];
   ];
@@ -265,11 +274,16 @@ restoreDir:{
   tbls: tables[];
   if[count tbls; ![ctx; (); 0b; tbls]];
   loadOutcome:(0b;"");
-  if[.tst.savedDirHasDiskTables[];
-   loadOutcome:@[{system "l ",x;(0b;"")};.tst.savedDir.directory;{[e](1b;e)}]];
+  $[.tst.savedDirHasDiskTables[];
+    loadOutcome:@[{.resq.util.loadQFile x;(0b;"")};.tst.savedDir.directory;{[e](1b;e)}];
+    if[.resq.util.isDir .tst.savedDir.directory;
+      @[system;"cd ",.tst.savedDir.directory;{}]]];
   (key .tst.savedDir.vars) set' value .tst.savedDir.vars;
+  if[`memTables in key .tst.savedDir;
+    mt: (enlist `) _ .tst.savedDir.memTables;
+    if[count mt; (key mt) set' value mt]];
   system "d ", string origCtx;
-  .tst.savedDir: `directory`vars`context`tables!("";(`,())!(),(::);`.;`symbol$());
+  .tst.savedDir: `directory`vars`context`tables`memTables!("";(`,())!(),(::);`.;`symbol$();(enlist `)!enlist (::));
   if[first loadOutcome;'last loadOutcome]]
  }
 
@@ -346,10 +360,11 @@ runSpecCleanupTasks:{[]
 / sequence.
 tempFileCount: 0;
 tempFile:{[suffix]
-    / Generate unique name
+    / Generate unique name inside tempRoot without colons so read-only project
+    / checkouts work and paths stay clean across POSIX tools.
     .tst.tempFileCount+: 1;
-    fn: "resq_", .tst.toString[.z.p], "_", string[.z.i], "_", string[.tst.tempFileCount], suffix;
-    path: .resq.util.normalizePath (system "cd"), "/", fn;
+    fn: "resq_", string[`long$.z.p], "_", string[.z.i], "_", string[.tst.tempFileCount], suffix;
+    path: .resq.util.normalizePath .resq.util.tempRoot[], "/", fn;
     
     / Register for cleanup
     .tst.registerCleanup[{[p] @[hdel; hsym `$p; {}]}; enlist path];
