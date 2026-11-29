@@ -183,6 +183,18 @@
   };
  };
 
+.tst.desc["original lines of independently prepared scripts"]{
+  should["keep each map attached to the source it describes"]{
+    firstScript: .tst.prepareTestSource ("";"";"'`mappedLine;");
+    secondScript: .tst.prepareTestSource enlist "'`mappedLine;";
+    continuation: .tst.prepareTestSource ("n:1";"";"  +2");
+    (continuation`sourceLines) musteq 1 3;
+    (firstScript`lines) musteq secondScript`lines;
+    (.tst.evaluateTestSource firstScript) musteq (1b;"mappedLine";3j);
+    (.tst.evaluateTestSource secondScript) musteq (1b;"mappedLine";1j);
+  };
+ };
+
 / A statement that signals while its file loads parses without fault, so
 / the search for a syntax error found nothing and the error had no line.
 .tst.desc["a load error says where #slow"]{
@@ -203,6 +215,30 @@
     r[`code] musteq 4;
     (0 < count r[`output] ss "test_runtime.q near line 8: undefinedThing") musteq 1b;
     (0 < count r[`output] ss "(near line 8: b: a +") musteq 1b;
+  };
+  should["roll back a partial file and start the next file in its own context"]{
+    if[not .tst.testState.clobber.canRun; :must[1b; "q or timeout unavailable"]];
+    files: `test_a.q`test_b.q!(
+        (".probe.cwd:.tst.currentCwd[];";
+         ".probe.ns:system \"d\";";
+         "`:counter 0: @[read0;`:counter;{()}],enlist \"tick\";";
+         ".tst.desc[\"partial suite\"]{ should[\"discarded\"]{ 1 musteq 2; }; };";
+         "system \"cd /\";";
+         "system \"d .probe\";";
+         enlist "/";
+         "ignored inside a block comment";
+         enlist "\\";
+         "";
+         ".tst.evalPreprocessed enlist \"innerOk:1;\"; '`afterNested;");
+        ("if[not .probe.cwd~.tst.currentCwd[]; '`wrongCwd];";
+         "if[.probe.ns~system \"d\"; '`previousSandbox];";
+         "if[not .tst.currentNs~system \"d\"; '`wrongSandbox];";
+         ".tst.desc[\"next file\"]{ should[\"side effect ran once\"]{ (read0 `:counter) musteq enlist \"tick\"; }; };"));
+    r: .tst.testState.dropped.run[files; "-strict"];
+    r[`code] musteq 4;
+    (0 < count r[`output] ss "test_a.q near line 11: afterNested") musteq 1b;
+    (0 < count r[`output] ss "Rolled back partial specs") musteq 1b;
+    (0 < count r[`output] ss "2 total (1 passed, 0 failed, 1 error") musteq 1b;
   };
   should["report a file that failed to load once, not also as a file without tests"]{
     if[not .tst.testState.clobber.canRun; :must[1b; "q or timeout unavailable"]];
@@ -230,6 +266,16 @@
     r: .tst.testState.dropped.run[files; "-qspec-compat -qspec-discovery"];
     r[`code] musteq 0;
     (0 = count r[`output] ss "redefines resQ internal") musteq 1b;
+  };
+  should["report a framework-name collision and run the completed suite"]{
+    if[not .tst.testState.clobber.canRun; :must[1b; "q or timeout unavailable"]];
+    files: enlist[`test_collision.q]!enlist (
+        ".tst.desc[\"qspec suite\"]{ should[\"completed\"]{ 1 musteq 1; }; };";
+        ".tst.restoreFrameworkOverrides:{[path;source] '`shadowed};");
+    r: .tst.testState.dropped.run[files; "-qspec-compat -qspec-discovery"];
+    r[`code] musteq 4;
+    (0 < count r[`output] ss "redefines resQ internal .tst.restoreFrameworkOverrides") musteq 1b;
+    (0 < count r[`output] ss "2 total (1 passed, 0 failed, 1 error") musteq 1b;
   };
   should["have no copies of .resq names in .tst"]{
     copied: {[n] (n in key `.tst) and @[{[n] (get ` sv `.tst,n) ~ get ` sv `.resq,n}; n; {[e] 0b}]} each (key `.resq) except `;

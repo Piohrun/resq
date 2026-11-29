@@ -5,7 +5,7 @@
 /   For a structurally-varied corpus of q scripts, loading a script two ways
 /   yields IDENTICAL global state:
 /     (a) native q:   `\l <script>`   (q's own loader, the ground truth)
-/     (b) resQ path:  value-ing .tst.preprocessScript / .tst.evalPreprocessed
+/     (b) resQ path:  value-ing .tst.prepareTestSource / .tst.evaluateTestSource
 /                     (what .tst.loadTests does to every test file)
 /   Every historical loader bug was a structural case nobody hand-wrote; this
 /   harness manufactures thousands of them. ANY difference in the resulting
@@ -22,7 +22,7 @@
 /   - native dumper: `system "l <script>"` trapped, then dump.
 /   - prep dumper:   load the framework (bootstrap + init, with .resq.HOME set so
 /                    module paths are absolute regardless of CWD), snapshot
-/                    namespaces BEFORE, run .tst.evalPreprocessed on the
+/                    namespaces BEFORE, run .tst.evaluateTestSource on the
 /                    preprocessed file trapped, then dump only the NEW state
 /                    (framework namespaces excluded by the before/after diff).
 / .
@@ -31,7 +31,7 @@
 /   ignores block comments and runs the commands. Both produce the same FINAL
 /   STATE, which is exactly what the dump compares - so these are not flagged.
 / .
-/ DIVERGENCES FOUND & FIXED (see lib/loader.q .tst.evalPreprocessed)
+/ DIVERGENCES FOUND & FIXED (see lib/loader.q .tst.evaluateTestSource)
 /   The original loader did `value "\n" sv .tst.preprocessScript content` - one
 /   blob `value`. That re-lexes the whole file and diverges from q's line-
 /   buffered `\l` on:
@@ -40,7 +40,7 @@
 /                            - `5 /` parsed as the over-adverb)
 /     * trailing inline comment without `;`:    same over-adverb failure.
 /     * unmatched brackets inside inline comments: grouping consumed later lines.
-/   Fix: .tst.evalPreprocessed evaluates per-statement (line-buffered, like \l).
+/   Fix: .tst.evaluateTestSource evaluates per-statement (line-buffered, like \l).
 /   The minimized repros are in the fixed nasty corpus below (ldiffCont,
 /   ldiffComment, ldiffInline).
 / .
@@ -118,7 +118,7 @@
  };
 
 / Prep dumper: framework loaded (HOME set -> absolute module paths), snapshot
-/ taken, then the resQ load path (.tst.evalPreprocessed on the preprocessed
+/ taken, then the resQ load path (.tst.evaluateTestSource on the preprocessed
 / file) run trapped. Only NEW state is dumped (framework namespaces subtracted).
 .tst.testState.ldiff.prepSrc:{[repo]
   (".D.f:first .z.x;";
@@ -129,7 +129,7 @@
    ".D.baseRoot:key `.;";
    ".D.baseNs:key `;";
    ".D.content:read0 hsym `$.D.f;";
-   "@[.tst.evalPreprocessed; .tst.preprocessScript .D.content; {-1\"%LOADERR:\",x}];"),
+   "@[{r:.tst.evaluateTestSource .tst.prepareTestSource x; if[first r;'r 1]}; .D.content; {-1\"%LOADERR:\",x}];"),
   .tst.testState.ldiff.dumpTail
  };
 

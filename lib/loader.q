@@ -607,15 +607,17 @@
 / (`expr` on one line, `musteq expected` on the next) retains its left operand.
 / Annotation already happened per physical line, preserving declaration lines;
 / qualification returns to per-line masking after the infix pass.
-.tst.bindDslLines:{[shadowed;lines]
-    statements: .tst.groupStatements lines;
+.tst.bindDslSource:{[shadowed;lines]
+    lines: .tst.sourceText each lines;
+    groups: .tst.statementLineIndexes lines;
     out: enlist ();
     / For each line that comes out, the index of the line it came from: the
     / blank lines between statements do not come out, so the two differ.
     from: `long$();
     i: 0;
-    while[i < count statements;
-        statementLines:statements[i;1];
+    while[i < count groups;
+        indexes: groups i;
+        statementLines: lines indexes;
         / Most suites have no local whose name collides with the DSL. Rewrite
         / their self-contained physical lines first, then run one statement-wide
         / pass for operator-leading continuations. This preserves multiline q
@@ -636,21 +638,16 @@
         qualified:.tst.qualifyDslLine[scopeArg;rewritten];
         emitted: "\n" vs qualified;
         out,: emitted;
-        firstAt: statements[i;0] - 1;
-        from,: firstAt + (count emitted) # (til count statementLines), (count emitted) # -1 + count statementLines;
+        / Extra lines from a rewrite belong to the final physical line.
+        from,: indexes (til count emitted) & -1 + count indexes;
         i+: 1;
     ];
-    .tst.boundLineSources: from;
-    1 _ out
+    (1 _ out; from)
  };
-.tst.boundLineSources: `long$();
-/ The line of the file, counted from 1, that each line of the last
-/ preprocessed script came from. Lines are dropped on the way (block
-/ comments, blank lines, what follows a lone "\"), so a position in the
-/ result is not a position in the file.
-.tst.preprocessedLineNumbers: `long$();
 
-.tst.preprocessScript:{[lines]
+/ Transformed lines travel with their one-based positions in the input file.
+/ Dropped comments, blank lines and command continuations all change those positions.
+.tst.prepareTestSource:{[lines]
     ls: .tst.qlex.lineStructure lines;
     lines: ls`lines;
     live: ls`live;
@@ -705,11 +702,12 @@
         if[emittedBefore < count out; origin,: (i + 1) & n];
         i: 1 + i | skipTo;
     ];
-    bound: .tst.bindDslLines[rootShadowed;1 _ out];
-    .tst.preprocessedLineNumbers: $[(count bound) = count .tst.boundLineSources;
-        origin .tst.boundLineSources; `long$()];
-    bound
+    bound: .tst.bindDslSource[rootShadowed;1 _ out];
+    `lines`sourceLines!(bound 0; origin bound 1)
  };
+
+/ Text-only view for DSL rewriting callers.
+.tst.preprocessScript:{[lines] (.tst.prepareTestSource lines)`lines};
 
 / Delegated to unified lib/qlex.q scanner.
 .tst.commandContinuation: .tst.qlex.commandContinuation;
@@ -781,16 +779,15 @@
 / column-1 line (q's script continuation rule: leading whitespace continues the
 / previous statement). A line inside an unbalanced {([ ... keeps accumulating
 / regardless of its leading column, so a multi-line `desc[...]{ ... };` block
-/ stays ONE statement (and thus parses as a unit). Returns (startLineNo; lines)
-/ pairs with the 1-based ORIGINAL file line of each statement's first line.
-.tst.groupStatements:{[lines]
-    lines: .tst.sourceText each lines;
+/ stays ONE statement. Return its indexes so a continuation across a dropped
+/ blank line still points to the exact physical line in the original file.
+.tst.statementLineIndexes:{[lines]
     / Counted over the whole text: a bracket in a multi-line string is text.
     / Counting each line on its own merged the statements after a string
     / with a bracket in it (TorQ's usage texts) into it.
     netBrackets: .tst.lineBracketCounts lines;
     inStr: .tst.lineStartsInString lines;
-    out: ();              / list of (startLineNo; list-of-lines)
+    out: ();              / one index vector per statement
     depth: 0;             / current unbalanced bracket depth
     i: 0;
     n: count lines;
@@ -805,14 +802,20 @@
         $[blank and (0 = depth) and not inS;
             ::;                                   / separator between statements
           cont;
-            out[(count out)-1; 1]: (out[(count out)-1; 1]), enlist ln;
-            out,: enlist (i+1; enlist ln)         / start a new top-level stmt
+            out[(count out)-1],: i;
+            out,: enlist enlist i                 / start a new top-level stmt
         ];
         depth +: netBrackets i;
         if[depth < 0; depth: 0];                  / defensive: never go negative
         i +: 1;
     ];
     out
+ };
+
+/ Statement text and its one-based start line for the evaluator and diagnostics.
+.tst.groupStatements:{[lines]
+    lines: .tst.sourceText each lines;
+    {[lines;ix] (1 + first ix; lines ix)}[lines] each .tst.statementLineIndexes lines
  };
 
 / Parse-only localization of a load error. Re-grouping the ORIGINAL source into
@@ -857,25 +860,31 @@
 / (this is what `\l` does); regroup with .tst.groupStatements (continuation +
 / blank-transparent); value each statement in source order. A standalone comment
 / is a line whose lstrip begins with "/". Block comments and \-rewrites are
-/ already resolved by .tst.preprocessScript, so the only "/"-led lines left here
-/ are line comments. Signals on the first failing statement (the caller traps and
-/ then localizes with parse, exactly as before).
-.tst.evalPreprocessed:{[ppLines]
-    inStr: .tst.lineStartsInString ppLines;
-    isComment: (not inStr) and {lt: .tst.lstrip x; (0 < count lt) and "/" = first lt} each ppLines;
+/ already resolved by preprocessing. Return (failed; error; original line).
+/ Trapping each statement keeps its position local even if it loads another script.
+.tst.evaluateTestSource:{[source]
+    lines: source`lines;
+    inStr: .tst.lineStartsInString lines;
+    isComment: (not inStr) and {lt: .tst.lstrip x; (0 < count lt) and "/" = first lt} each lines;
     kept: where not isComment;
-    code: ppLines kept;
-    stmts: .tst.groupStatements code;
-    / The line of the statement being evaluated, in the file as written. A
-    / statement that signals leaves it behind: a runtime error while a file
-    / loads then has a line number, as a syntax error has.
-    numbers: $[(count ppLines) = count .tst.preprocessedLineNumbers;
-        .tst.preprocessedLineNumbers; (count ppLines) # 0N];
-    {[numbers;kept;st] .tst.loadingLine: numbers kept (st 0) - 1; value "\n" sv st 1}[numbers;kept] each stmts;
-    .tst.loadingLine: 0N;
+    stmts: .tst.groupStatements lines kept;
+    numbers: source[`sourceLines] kept;
+    i: 0;
+    while[i < count stmts;
+        st: stmts i;
+        result: @[{value x; (0b;"")}; "\n" sv st 1; {(1b;x)}];
+        if[first result; :(1b; last result; numbers (st 0) - 1)];
+        i+:1];
+    (0b; ""; 0Nj)
+ };
+
+/ Legacy text-only callers expect q to signal on error and return null on success.
+.tst.evalPreprocessed:{[lines]
+    source: `lines`sourceLines!(lines; 1 + til count lines);
+    result: .tst.evaluateTestSource source;
+    if[first result; 'result 1];
     (::)
  };
-.tst.loadingLine: 0N;
 
 .tst.loadTests:{[paths]
     tests: .tst.selectTestFiles .tst.findTests paths;
@@ -908,203 +917,121 @@
     fwNames: fwNames where {(type @[get;x;{::}]) within 100 104h} each fwNames;
     .tst.frameworkFunctionSnapshot: fwNames!get each fwNames;
 
-    {[x]
-        / Told to stop: the files not yet loaded are left alone.
-        if[.resq.util.runInterrupted[]; :()];
+    .tst.loadTestFile each tests;
+    ::
+ };
 
-        / Normalize path
-        p: .resq.util.pathToString x;
+/ The sandbox name is stable for a given absolute path. The hash distinguishes
+/ paths such as test-a.q and test_a.q that sanitize to the same identifier.
+.tst.testFileNamespace:{[absPath;rootLoad]
+    if[rootLoad; :`.];
+    cleanP: absPath;
+    cleanP[where not cleanP in .Q.a,.Q.A,.Q.n]: first "_";
+    ns: `$".sandbox_S", cleanP, "_", 8 # raze string md5 absPath;
+    .tst.app.sandboxNamespaces: distinct .tst.app.sandboxNamespaces, `$1 _ string ns;
+    ns
+ };
 
-        / Verify file exists. It was there when the tests were discovered:
-        / a file that has gone since is a failure of this run, not a note.
-        if[not .resq.util.pathExists p;
-            -1 "ERROR: Test file not found: ", p;
-            `.tst.app.loadErrors upsert `file`error`type!(`$p; "the test file disappeared between discovery and loading"; `load);
-            :()];
+.tst.recordEmptyTestFile:{[p;empty;helper]
+    msg: "File ", p, $[empty;" is empty and added no tests.";" loaded but added no tests."];
+    .tst.app.emptyFiles,: enlist p;
+    if[not helper; -1 "WARNING: ", msg];
+    if[.tst.app.strict and not helper;
+        `.tst.app.loadErrors upsert `file`error`type!(`$p; msg; `emptyFile)];
+ };
 
-        if[not .tst.app.quiet; -1 "Loading Test: ", p];
-        .tst.app.loadedFiles,: enlist p;
+/ Preprocessing can signal before evaluation starts. Only in that case use
+/ parse to locate a syntax error. Successful statements must never run twice.
+.tst.reportTestSourceError:{[p;content;e;lineNo]
+    if[.resq.util.runInterrupted[]; :()];
+    e: .tst.dslLoadErrorHint[e;content];
+    if[all e in " "; e: "q signalled an unnamed error"];
+    if[null lineNo; lineNo: @[.tst.localizeSyntaxError; content; {0N}]];
+    if[not null lineNo;
+        stmts: @[.tst.groupStatements; content; {()}];
+        hits: stmts where stmts[;0] = lineNo;
+        stmtTxt: .tst.lstrip $[count hits; "\n" sv (first hits) 1;
+            lineNo <= count content; .tst.sourceText content lineNo - 1; ""];
+        excerpt: (80 & count stmtTxt) # stmtTxt;
+        e: e, " (near line ", string[lineNo], $[count excerpt; ": ", excerpt; ""], ")"];
+    e: .tst.limitLoadErrorHint e;
+    -1 "CRITICAL LOAD ERROR in ", p, $[null lineNo; ""; " near line ", string lineNo], ": ", e;
+    `.tst.app.loadErrors upsert `file`error`type!(`$p; e; `load);
+ };
 
-        / Make path absolute to avoid CWD issues when tests change directory.
-        / Done first so both the sandbox name and its hash derive from the
-        / canonical absolute path - the sandbox is then stable regardless of how
-        / the path was passed (relative or absolute).
-        absPath: .tst.canonicalPath p;
+.tst.loadSelectedTestFile:{[p;preCount]
+    if[not .resq.util.pathExists p;
+        -1 "ERROR: Test file not found: ", p;
+        `.tst.app.loadErrors upsert `file`error`type!(`$p;"the test file disappeared between discovery and loading";`load);
+        :1b];
+    if[not .tst.app.quiet; -1 "Loading Test: ", p];
+    .tst.app.loadedFiles,: enlist p;
+    absPath: .tst.canonicalPath p;
+    helper: 1b~@[get;`.tst.app.qspecDiscovery;0b];
+    rootLoad: helper or 1b~@[get;`.tst.app.rootLoad;0b];
+    ns: .tst.testFileNamespace[absPath;rootLoad];
+    .tst.currentNs: ns;
+    .resq.FILELOADING: .resq.util.pathToHsym absPath;
+    .utl.FILELOADING: .resq.FILELOADING;
+    content: @[read0; .resq.FILELOADING; {[p;e]
+        -1 "ERROR reading ", p, ": ", e;
+        `.tst.app.loadErrors upsert `file`error`type!(`$p; e; `read);
+        `resqUnreadable
+      }[p]];
+    if[`resqUnreadable ~ content; :1b];
+    if[0 = count content; .tst.recordEmptyTestFile[p;1b;helper]; :0b];
 
-        / Namespace Sandbox
-        / Sanitize path to create unique namespace
-        / Replace non-alphanumeric chars with _, then append a short content-
-        / independent hash of the absolute path. Without the hash, paths that
-        / differ only in non-alphanumeric chars (test_a.q / test-a.q / test a.q)
-        / collapse to the same sandbox and clobber each other's globals.
-        cleanP: absPath;
-        cleanP[where not cleanP in .Q.a,.Q.A,.Q.n]: first "_";
-        hashStr: 8 # raze string md5 absPath;
-        / qspec loads every file into the root namespace, so a helper file in
-        / the test tree (tests/00_helpers.q: mkTrade:{...}) defines names the
-        / other files use. bin/qspec keeps that instead of a per-file sandbox.
-        / -root-load asks for the same namespace without qspec's discovery.
-        helperFiles: 1b~@[get;`.tst.app.qspecDiscovery;0b];
-        rootLoad: helperFiles or 1b~@[get;`.tst.app.rootLoad;0b];
-        nsName: $[rootLoad; `.; `$".sandbox_S", cleanP, "_", hashStr];
-        / Register the sandbox so end-of-run cleanup can delete exactly what this
-        / run created. finalCleanup used to remove EVERY root namespace matching
-        / `sandbox_*`, which is fine in a dedicated test process but destroys an
-        / unrelated user namespace of that name under -noquit, watch mode, or
-        / embedded use. Store the bare root name (no leading dot) to match the
-        / form `key `.` returns.
-        if[not rootLoad;
-            .tst.app.sandboxNamespaces: distinct .tst.app.sandboxNamespaces,
-                `$1 _ string nsName];
+    if[not rootLoad; value string[ns],".init:0;"];
+    system "d ", string ns;
+    .tst.assertState: .tst.defaultAssertState;
+    .tst.app.numberingTests: 1b;
+    / Keep the repair function itself available if a file shadows it.
+    restoreOverrides: .tst.restoreFrameworkOverrides;
+    result: @[{.tst.evaluateTestSource .tst.prepareTestSource x}; content; {(1b;x;0Nj)}];
+    qspec: helper or 1b~@[get;`.tst.app.qspecCompat;0b];
+    changed: $[qspec or first result; restoreOverrides[p;content]; `symbol$()];
+    failures: .tst.toString each .tst.assertState.failures;
+    if[first result; .tst.reportTestSourceError[p;content;result 1;result 2]];
+    if[(not first result) and count failures;
+        e: "an assertion outside any test failed while the file was loading: ", "; " sv failures;
+        -1 "CRITICAL LOAD ERROR in ", p, ": ", e;
+        `.tst.app.loadErrors upsert `file`error`type!(`$p; e; `load)];
+    .tst.reportFrameworkOverrides[p;changed];
+    failed: (first result) or (0 < count failures) or 0 < count changed;
+    if[(not failed) and preCount = count .tst.app.allSpecs;
+        .tst.recordEmptyTestFile[p;0b;helper]];
+    / Fully evaluated files keep their suites even when a top-level assertion
+    / or framework-name collision is reported. Only interrupted evaluation
+    / leaves partial declarations to discard.
+    first result
+ };
 
-        loadCtx: .tst.captureRuntimeContext[];
-
-        / Track current namespace for DSL capture
-        .tst.currentNs: nsName;
-
-        / Set loading context with absolute path
-        / qutil's convention, which qspec-era test files read, and resQ's own copy.
-        .resq.FILELOADING: .resq.util.pathToHsym absPath;
-        .utl.FILELOADING: .resq.FILELOADING;
-
-        / Read content
-        unreadable: 0b;
-        content: @[read0; .resq.FILELOADING; {[p;e]
-            -1 "ERROR reading ", p, ": ", e;
-            `.tst.app.loadErrors upsert `file`error`type!(`$p; e; `read);
-            `resqUnreadable
-        }[p]];
-        if[`resqUnreadable ~ content; unreadable: 1b; content: ()];
-        if[0 = count content;
-            / An empty test file declares no tests, like one that holds only
-            / comments. It used to be skipped without the warning, and without
-            / the -strict failure, that such a file gets: a file truncated to
-            / nothing went unnoticed.
-            if[not unreadable;
-                helperFile: 1b~@[get;`.tst.app.qspecDiscovery;0b];
-                msg: "File ", p, " is empty and added no tests.";
-                .tst.app.emptyFiles,: enlist p;
-                if[not helperFile; -1 "WARNING: ", msg];
-                if[.tst.app.strict and not helperFile;
-                    `.tst.app.loadErrors upsert `file`error`type!(`$p; msg; `emptyFile)]];
-            .tst.restoreRuntimeContext loadCtx;
-            :()
-        ];
-
-        / Snapshot spec count
-        preCount: count .tst.app.allSpecs;
-
-        / Ensure namespace exists and switch to it
-        if[not rootLoad;
-            nsInit: string[nsName],".init:0;";
-            @[value; nsInit; {[p;e]
-                -1 "CRITICAL LOAD ERROR in ", p, ": ", e;
-                `.tst.app.loadErrors upsert `file`error`type!(`$p; e; `load);
-            }[p]]];
-
-        @[system; "d ", string nsName; {[p;e]
-            -1 "CRITICAL LOAD ERROR in ", p, ": ", e;
-            `.tst.app.loadErrors upsert `file`error`type!(`$p; e; `load);
-        }[p]];
-
-        / Evaluate script content. Preprocess first so q system commands (\l, \d,
-        / \t, ...) that `value` cannot execute become equivalent `system "..."`
-        / calls, and trailing `\` script terminators are honoured. Then evaluate
-        / per-statement (.tst.evalPreprocessed) so q's line-buffered `\l`
-        / semantics are reproduced exactly - a blob `value "\n" sv ...` re-lexes
-        / the whole file and diverges from `\l` on bare continuations and bare/
-        / inline comments (see .tst.evalPreprocessed). Statements still run in
-        / source order, so a partial failure rolls back below just as before.
-        / Only AFTER a failure do we localize, and we localize with `parse`, not
-        / `value`, so no successful statement is ever re-executed (re-running
-        / would fire side effects twice). Parse-localization pinpoints the common
-        / case (a SYNTAX error); a pure runtime error parses cleanly and keeps the
-        / original message.
-        / Add the outcome tag outside evalPreprocessed's return value. Ordinary q
-        / code can then return any shape without impersonating a loader error.
-        / Preprocessing runs inside the trap too. It signals on source it
-        / cannot bind safely, and that must fail this file, not the whole run.
-        / An assertion written outside any test runs while the file loads.
-        / Start from a clean state so its failure is this file's, and take it
-        / out again so the first test to run is not blamed for it.
-        .tst.assertState: .tst.defaultAssertState;
-        .tst.app.numberingTests: 1b;
-        .tst.loadingLine: 0N;
-        res: @[{[lines] (0b; .tst.evalPreprocessed .tst.preprocessScript lines)};
-               content;
-               {[err] (1b; err)}];
-        .tst.app.numberingTests: 0b;
-        / Before anything is formatted or reported: put back any resQ
-        / function this file replaced. The messages below go through them.
-        qspecPath: any 1b~/:@[get;;0b] each `.tst.app.qspecCompat`.tst.app.qspecDiscovery;
-        overridden: $[qspecPath or 1b ~ first res;
-            .tst.restoreFrameworkOverrides[p;content];
-            `symbol$()];
-        loadFailures: .tst.toString each .tst.assertState.failures;
-        .tst.assertState: .tst.defaultAssertState;
-        / A file that failed to load is reported once, as that. It was also
-        / reported as a file that "loaded but added no tests".
-        loadFailed: (1b ~ first res) or 0 < count loadFailures;
-        if[(not 1b ~ first res) and count loadFailures;
-            e: "an assertion outside any test failed while the file was loading: ",
-                "; " sv loadFailures;
-            -1 "CRITICAL LOAD ERROR in ", p, ": ", e;
-            `.tst.app.loadErrors upsert `file`error`type!(`$p; e; `load)];
-        if[1b ~ first res;
-            e: .tst.dslLoadErrorHint[last res;content];
-            / q signals some malformed expressions with a blank error name.
-            if[all e in " "; e: "q signalled an unnamed error"];
-            / The statement that was being evaluated is the one that
-            / signalled, whether q could not parse it or could not run it.
-            / Looking for a statement that does not parse found nothing for a
-            / runtime error, and found the inside of a block comment before
-            / the real one. It is asked only when no statement had started.
-            lineNo: $[null .tst.loadingLine;
-                @[.tst.localizeSyntaxError; content; {0N}];
-                .tst.loadingLine];
-            where1: "near line ";
-            .tst.loadingLine: 0N;
-            if[not null lineNo;
-                stmtsForMsg: @[.tst.groupStatements; content; {()}];
-                hits: stmtsForMsg where stmtsForMsg[;0] = lineNo;
-                stmtTxt: .tst.lstrip $[count hits; "\n" sv (first hits) 1;
-                    lineNo <= count content; .tst.sourceText content lineNo - 1;
-                    ""];
-                excerpt: (80 & count stmtTxt) # stmtTxt;
-                e: e, " (", where1, string[lineNo], $[count excerpt; ": ", excerpt; ""], ")";
-            ];
-            e:.tst.limitLoadErrorHint e;
-            / A load cut short by Ctrl+C or a signal is not a broken file: the
-            / run ends as interrupted. It was reported as a load error ('stop).
-            if[not .resq.util.runInterrupted[];
-                -1 "CRITICAL LOAD ERROR in ", p, $[not null lineNo; " ", where1, string[lineNo]; ""], ": ", e;
-                `.tst.app.loadErrors upsert `file`error`type!(`$p; e; `load)];
-            if[(count .tst.app.allSpecs) > preCount;
-                .tst.app.allSpecs: preCount # .tst.app.allSpecs;
-                -1 "  -> Rolled back partial specs from ", p;
-            ];
-        ];
-
-        / Restore root namespace
-        @[system; "d ."; {}];
-
-        .tst.reportFrameworkOverrides[p;overridden];
-
-        / Warn if no tests loaded. On the qspec path a spec-free file is a
-        / helper (qspec loads every .q file), so it is only counted.
-        if[(not loadFailed) and (count .tst.app.allSpecs) = preCount;
-            msg: "File ", p, " loaded but added no tests.";
-            .tst.app.emptyFiles,: enlist p;
-            if[not helperFiles; -1 "WARNING: ", msg];
-            if[.tst.app.strict and not helperFiles;
-                `.tst.app.loadErrors upsert `file`error`type!(`$p; msg; `emptyFile);
-            ];
-        ];
-
-        / Restore loader bookkeeping
-        .tst.restoreRuntimeContext loadCtx;
-        
-    } each tests;
+/ One protected operation per selected file. A read, setup, evaluation or
+/ reporting error takes the same path back to the caller's runtime context.
+.tst.loadTestFile:{[path]
+    if[.resq.util.runInterrupted[]; :()];
+    p: .resq.util.pathToString path;
+    ctx: .tst.captureRuntimeContext[];
+    restore: .tst.restoreRuntimeContext;
+    assertState: .tst.assertState;
+    numberingSet: `numberingTests in key `.tst.app;
+    numbering: @[get;`.tst.app.numberingTests;0b];
+    preCount: count .tst.app.allSpecs;
+    idCount: count .tst.app.declaredTestIds;
+    aborted: .[.tst.loadSelectedTestFile; (p;preCount); {[p;e]
+        -1 "CRITICAL LOAD ERROR in ", p, ": ", e;
+        `.tst.app.loadErrors upsert `file`error`type!(`$p;e;`load);
+        1b
+      }[p]];
+    restore ctx;
+    .tst.assertState: assertState;
+    $[numberingSet; .tst.app.numberingTests: numbering; delete numberingTests from `.tst.app];
+    if[aborted;
+        .tst.app.declaredTestIds: idCount # .tst.app.declaredTestIds;
+        if[preCount < count .tst.app.allSpecs;
+            .tst.app.allSpecs: preCount # .tst.app.allSpecs;
+            -1 "  -> Rolled back partial specs from ", p]];
+    ::
  };
 
 / Restore framework functions a test file redefined and fail the file with a
