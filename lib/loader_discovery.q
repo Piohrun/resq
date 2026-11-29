@@ -82,10 +82,10 @@ if[not `loaderHijackEnabled in key `.tst; .tst.loaderHijackEnabled: 0b];
     / encode the dotted function name into a single flat symbol instead.
     fnStr: string funcName;
     fnStr: $["." = first fnStr; 1 _ fnStr; fnStr];  / drop only a leading dot
-    origName: `$".tst.origLoader_", ssr[fnStr; "."; "_"];
-    if[not origName in key `;
-        origName set value funcName;
-    ];
+    origKey: `$"origLoader_", ssr[fnStr; "."; "_"];
+    origName: ` sv `.tst, origKey;
+    if[origKey in key `.tst; :()];
+    origName set value funcName;
     
     / 2. Apply Patch
     origVal: value funcName;

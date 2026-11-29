@@ -150,11 +150,25 @@
     value "{[a0;a1;a2;a3;a4;a5;a6;a7] .tst.spyLogCallback[",nameStr,"; (a0;a1;a2;a3;a4;a5;a6;a7)]; .tst.spyLog.impls[",nameStr,"] . (a0;a1;a2;a3;a4;a5;a6;a7)}"
  };
 
+.tst.mockFuncArity:{[fn]
+    t: type fn;
+    $[100h = t; "j"$count (value fn) 1;
+      101h = t; 1j;
+      102h = t; 2j;
+      104h = t;
+        [p: value fn;
+         ba: .z.s first p;
+         $[null ba; 0Nj; 1j | ba - "j"$sum not (1 _ p)~\:(::)]];
+      105h = t; .z.s last value fn;
+      0Nj]
+ };
+
 .tst.spy:{[name;impl]
     orig: @[get; name; {[n;e] '"Spy on undefined function: ", string n}[name]];
-    if[not 100h=type orig; '"Not a func"];
+    if[not (type orig) in 100 101 102 104 105h; '"Not a func"];
     if[impl~(::); impl:orig];
-    arity: count (value orig) 1;
+    arity: .tst.mockFuncArity orig;
+    if[null arity; '"Not a func"];
     compiled: $[arity in key .tst.spyTemplates;
                 .tst.spyTemplates[arity] name;
                 arity = 8;
@@ -228,7 +242,8 @@
 .tst.mockSequence:{[name;vals]
     .tst.seqs[name]: vals;
     orig: @[get; name; {[n;e] '"mockSequence target not defined: ", string n}[name]];
-    r: count (value orig) 1;
+    r: .tst.mockFuncArity orig;
+    if[(null r) or (r < 1j) or (r > 8j); '"mockSequence target is not a supported callable"];
     argNames: `$"a",/:string til r;
     args: ";" sv string argNames;
     wrapper: "{[",args,"] .tst.nextSeq[",(.tst.renderValueFull name),"]}";
