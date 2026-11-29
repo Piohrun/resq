@@ -54,6 +54,7 @@ if[not `config in key `.resq; .resq.config.tmp:1];
 if[not `fmt in key .resq.config; .resq.config.fmt: `text; .resq.config.outDir: ":."];
 
 / Project Libraries
+.resq.require .resq.PKGLOADING,"/qlex.q"
 .resq.require .resq.PKGLOADING,"/mock.q"
 .resq.require .resq.PKGLOADING,"/benchmark.q"
 .resq.require .resq.PKGLOADING,"/promise.q"
