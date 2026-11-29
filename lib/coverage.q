@@ -914,13 +914,17 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
 .tst.covDefinitionEnd:{[srcLines; startLine; maxEnd]
     if[startLine < 1; :maxEnd];
     if[maxEnd > count srcLines; :maxEnd];
-    delta: @[get; `.tst.bracketDelta; {::}];
-    if[not (type delta) within 100 104h; :maxEnd];
-    depth: 0;
-    i: startLine;
-    while[i <= maxEnd;
-        depth+: delta srcLines[i - 1];
-        if[depth <= 0; :i];
+    seg: srcLines[(startLine - 1) + til 1 + maxEnd - startLine];
+    counts: @[.tst.lineBracketCounts; seg; {()}];
+    if[(count counts) <> count seg;
+        delta: @[get; `.tst.bracketDelta; {::}];
+        if[not (type delta) within 100 104h; :maxEnd];
+        counts: delta each seg];
+    depth: 0j;
+    i: 0;
+    while[i < count counts;
+        depth+: counts i;
+        if[depth <= 0j; :startLine + i];
         i+: 1];
     maxEnd
  };
@@ -1558,11 +1562,11 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
     nm: string name;
     dotAt: (count nm) - (reverse nm) ? ".";
     ns: $[dotAt > 1; dotAt - 1; 0] # nm;
-    evalNs: $[(0 < count srcName) and "." = first srcName; ""; ns];
+    evalNs: $[(0 < count srcName) and "." = first srcName; enlist "."; 0 < count ns; ns; enlist "."];
     prevCtx: system "d";
 
     ok: @[{[a]
-        if[count a 0; system "d ", a 0];
+        system "d ", a 0;
         value a 1;
         1b
       }; (evalNs; newSrc); {[e] 0b}];

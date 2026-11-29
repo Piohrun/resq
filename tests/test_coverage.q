@@ -1360,6 +1360,36 @@
         hits2 musteq 1;
         hits3 musteq 1;
     };
+
+    should["not truncate covDefinitionEnd on braces inside a multiline string"]{
+        src: (
+            "f:{[x]";
+            "  s: \"unbalanced } in string";
+            "  still string {\";";
+            "  x + count s";
+            " };";
+            "g:{[y] y * 2}");
+        (.tst.covFunctionSpan[src; 1; 1 6]) musteq (1; 5);
+    };
+
+    should["evaluate root and qualified statement rewrites in root context even from a non-root namespace"]{
+        @[{system "d ."; `covctxRootHelper set {[x] x * 10}; .covctx.fn:{[x] a: covctxRootHelper x; a + 1}}; ::; {}];
+        src: (".covctx.fn:{[x]"; "  a: covctxRootHelper x;"; "  a + 1"; " }");
+        `.tst.coverageStatements mock 1b;
+        `.tst.stmtProbeLines mock ()!();
+        `.tst.statementSiteInstrumented mock ()!();
+        `.tst.stmtInstrumented mock ()!();
+        origCtx: system "d";
+        system "d .covctx_other";
+        ok: .tst.covInstrumentStatements[`.covctx.fn; `$"/tmp/covctx.q"; src; 1; 4];
+        curAfter: system "d";
+        system "d ", string origCtx;
+        res: .covctx.fn 3;
+        delete covctxRootHelper from `.;
+        ok musteq 1b;
+        curAfter musteq `.covctx_other;
+        res musteq 31;
+    };
  };
 
 .tst.desc["coverage repeated lifecycle"]{
