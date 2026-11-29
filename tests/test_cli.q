@@ -54,6 +54,23 @@
     };
 
     should["reject a sample of zero and a score above one hundred"]{
+        / An option is refused by a command that never reads it.
+        r: .tst.parseCLI ("test"; "tests"; "-mutation-min"; "100");
+        (r`ok) musteq 0b;
+        (r`error) mustmatch "Option -mutation-min has no effect on `resq test`. It applies to `resq mutate`.";
+        r: .tst.parseCLI ("cover"; "tests"; "--tests=unit");
+        (r`error) mustmatch "Option --tests has no effect on `resq cover`. It applies to `resq mutate`.";
+        r: .tst.parseCLI ("tests"; "-scaffold");
+        (r`error) mustmatch "Option -scaffold has no effect on `resq test`. It applies to `resq discover`.";
+        r: .tst.parseCLI ("mutate"; "src"; "-snapshot-gate");
+        (r`error) mustmatch "Option -snapshot-gate has no effect on `resq mutate`. It applies to `resq test`, `resq cover`, `resq watch` and `resq discover`.";
+        (.tst.parseCLI[("mutate"; "src"; "-cov-min"; "80")]`ok) musteq 0b;
+        (.tst.parseCLI[("mutate"; "src"; "-junit")]`ok) musteq 0b;
+        (.tst.parseCLI[("discover"; "src"; "tests"; "-scaffold")]`ok) musteq 1b;
+        (.tst.parseCLI[("test"; "tests"; "-cov-min"; "80"; "-junit"; "-snapshot-gate")]`ok) musteq 1b;
+        (.tst.parseCLI[("mutate"; "src"; "-json"; "-quiet"; "-isolateWorkers"; "2"; "-isolateTimeout"; "30")]`ok) musteq 1b;
+        / The plan a mutation parent hands its children travels on a test command.
+        (.tst.parseCLI[("test"; "tests"; "-mutation-plan"; "plan.bin")]`ok) musteq 1b;
         r: .tst.parseCLI ("mutate"; "src"; "-max-mutants"; "0");
         r[`ok] musteq 0b;
         must[r[`error] like "Value must be > 0 for -max-mutants*"; r`error];
@@ -116,13 +133,15 @@
                 kind~`labels;"{}";"some,data"];
             expected:$[flag;1b;numeric;"J"$sample;kind~`labels;.tst.parseLabelJson[sample]`labels;sample];
             tokens:raze {("-",x;"--",x)} each row`aliases;
-            matches:{[flag;sample;name;expected;token]
-                argv:enlist token;
+            / An option of one command is parsed on that command.
+            lead:$[count row`modes;enlist string first row`modes;()];
+            matches:{[lead;flag;sample;name;expected;token]
+                argv:lead,enlist token;
                 if[not flag;argv,:enlist sample];
                 result:.tst.parseCLI argv,enlist "suite.q";
                 result[`ok] and (expected~result[`options;name]) and
                     result[`args]~enlist "suite.q"
-                }[flag;sample;name;expected;] each tokens;
+                }[lead;flag;sample;name;expected;] each tokens;
             failures,:tokens where not matches;
             i+:1];
         failures mustmatch ();

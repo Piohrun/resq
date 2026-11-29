@@ -75,6 +75,25 @@ All notable changes to the **resQ** project will be documented in this file.
 - A comment after an argument of `$[...]` put the next condition's branch site
   inside the comment, and the function lost all its statement and branch
   probes (`rewrite_rejected`).
+- `-last-failed -isolate` exited 0 without running a file that had timed out,
+  been killed or failed to load in the previous run: no test of such a file
+  has a result, so nothing selected it. The rerun state records these files
+  (`failedFiles`), and `-last-failed` runs every test of them, isolated or in
+  process, until a run that has the file in scope sees it finish.
+- A path given on the command line that is not a `.q` file, and a test file
+  that a directory lists and that cannot be opened, were skipped without a
+  word. Each is reported as incomplete discovery: a warning, and an error
+  with exit code 4 under `-strict`.
+- A test that called `.tst.applyConfig`, or assigned a run setting, changed
+  it for the rest of the run: `-strict` switched off this way let every later
+  test pass without an assertion. The settings the run started with are put
+  back after each test.
+- An option given to a command that does not read it was accepted and
+  ignored, gates included: `resq test -mutation-min 100`, and
+  `resq mutate -cov-min 100 -snapshot-gate -junit`, which wrote no JUnit
+  file. Each is now a `CLI ERROR` naming the commands the option applies to.
+- `resq mutate` exited 0 when a plugin ended q before any mutant ran. The
+  launcher's premature-exit guard covers mutation.
 - `resq cover` measures code a test file loads through a loader of its own
   (a function that calls `system "l ..."`, as team codebases do). Only
   `\l`, `system "l ..."` in the test file and `.utl.require` were watched,

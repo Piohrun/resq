@@ -242,6 +242,51 @@
     ("id_gone_from_a" in kept[;0]) musteq 1b;
   };
 
+  should["read the files that failed as a whole, and none from an older state"]{
+    doc:`schemaVersion`failedTestIds!(2j;enlist "id_one");
+    (.tst.rerunFailedFiles doc) mustmatch ();
+    listed:doc,enlist[`failedFiles]!enlist (
+        `file`carried!("tests/test_hang.q";2j);enlist[`file]!enlist "tests/test_dead.q";`file`carried!(42;0j));
+    (.tst.rerunFailedFiles listed) mustmatch (("tests/test_hang.q";2j);("tests/test_dead.q";0j));
+    state:.tst.emptyRerunState `ok;
+    (.tst.rerunStateFiles state) mustmatch ();
+    state[`failedFiles]:.tst.rerunFailedFiles listed;
+    (.tst.rerunStateFiles state) mustmatch ("tests/test_hang.q";"tests/test_dead.q");
+    / A state another caller built without the field has no such files.
+    (.tst.rerunStateFiles `status`failedTestIds!(`ok;())) mustmatch ();
+    (.tst.rerunStateFiles @[state;`status;:;`invalid]) mustmatch ();
+  };
+
+  should["take a failed row described by a discovered file as that file's failure"]{
+    files:("/proj/tests/test_hang.q";"/proj/tests/test_ok.q");
+    `.tst.app.baseDir mock "/proj";
+    synthetic:`description`file`status!(`$"/proj/tests/test_hang.q";"";`error);
+    (.tst.rerunRowFile[files;synthetic]) mustmatch "tests/test_hang.q";
+    / A test's row names its file in `file` and its title in `description`.
+    (.tst.rerunRowFile[files;`description`file`status!(`fails;"tests/test_ok.q";`fail)]) mustmatch "";
+    (.tst.rerunRowFile[files;`description`file`status!(`NO_TESTS_FOUND;"";`error)]) mustmatch "";
+  };
+
+  should["carry a failed file until a run that had it in scope did not see it fail"]{
+    `.tst.app.allDiscoveredFiles mock ("tests/test_a.q";"tests/test_hang.q");
+    `.tst.app.baseDir mock system "cd";
+    `.tst.app.runSpecs mock ();
+    `.tst.app.excludeSpecs mock ();
+    `.tst.app.tagFilter mock ();
+    `.tst.app.excludeTagFilter mock ();
+    earlier:(("tests/test_hang.q";0j);("tests/test_elsewhere.q";3j));
+    / Failed again: this run's own entry replaces the earlier one.
+    (.tst.rerunCarriedFiles[earlier;enlist "tests/test_hang.q";0b]) mustmatch enlist ("tests/test_elsewhere.q";4j);
+    / In scope and did not fail: cleared. Out of scope: carried.
+    (.tst.rerunCarriedFiles[earlier;();0b]) mustmatch enlist ("tests/test_elsewhere.q";4j);
+    / A filtered run gave no verdict on the file.
+    `.tst.app.runSpecs mock enlist "one suite";
+    (.tst.rerunCarriedFiles[earlier;();0b])[;0] mustmatch ("tests/test_hang.q";"tests/test_elsewhere.q");
+    / A complete run drops a file that is gone.
+    `.tst.app.runSpecs mock ();
+    (.tst.rerunCarriedFiles[earlier;();1b]) mustmatch ();
+  };
+
   should["read a state file from before files were recorded"]{
     doc:`schemaVersion`failedTestIds!(2j;("id_one";"id_two"));
     (.tst.rerunFailedTests[doc;doc`failedTestIds]) musteq (("id_one";"";0j);("id_two";"";0j));

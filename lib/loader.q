@@ -1159,9 +1159,23 @@
         } each missing;
     ];
 
+    / A path that names an existing file resQ does not load. It was dropped
+    / without a word, so `resq test spec_orders.txt tests` ran the directory
+    / and reported success for a file it never opened. A shell glob can name
+    / such files by accident (tests/*), so this is an error under -strict and
+    / a warning otherwise.
+    unsupported: ps where (-11h = kinds) and not ps like "*.q";
+    {[p] .tst.discoveryError[p;"an explicit path that is not a .q file is not run";0b]} each unsupported;
+
+    .tst.app.discoveryUnreadable: 0#enlist "";
     discovered: distinct raze .tst.scanSuffix[".q";0;1b;;]'[ps dirs;entries dirs];
     isNamedTest: .tst.matchesTestPatterns[patterns;];
     files: distinct directFiles, discovered where isNamedTest each discovered;
+    / A directory lists a test file that cannot be opened: a symbolic link to
+    / a file that is gone. Its tests did not run and nothing said so.
+    gone: distinct .tst.app.discoveryUnreadable;
+    gone: gone where isNamedTest each gone;
+    {[p] .tst.discoveryError[p;"the directory lists this test file and it cannot be opened; a symbolic link to a missing file?";0b]} each gone;
     / Remembered so "No test files found" can say why, which is the first
     / thing a qspec tree with unprefixed file names hits.
     .tst.app.unmatchedQFiles: discovered where not isNamedTest each discovered;
@@ -1228,6 +1242,11 @@
     entries:.tst.discoveryKey[report;0b;] each paths;
     kinds:type each entries;
     files:paths where (-11h=kinds) and paths like ("*",suffix);
+    / key gives () for a name the listing holds and the system cannot open.
+    if[report;
+        unreadable:paths where (()~/:entries) and paths like ("*",suffix);
+        if[count unreadable;
+            .tst.app.discoveryUnreadable:@[get;`.tst.app.discoveryUnreadable;{0#enlist ""}],unreadable]];
     / Follow symlinked files, but never descend into a directory cycle.
     dirs:where 11h=kinds;
     dirs:dirs where not .tst.isSymlink each paths dirs;

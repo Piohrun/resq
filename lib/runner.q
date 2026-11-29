@@ -230,12 +230,49 @@
     / status, but suppresses every result reporter (text, XML, JSON).
     if[1b ~ @[get; `.tst.app.passOnly; 0b];
         .resq.report: {[results] ()}];
+    .tst.pinRunSettings[];
+ };
+
+/ The globals a configuration document can set, read from the function that
+/ sets them, so a setting added there is covered here.
+.tst.runSettingNames:{[]
+    src:last value .tst.applyCheckedConfig;
+    starts:where (src=".") and (prev src) in " \t\n;[(";
+    names:{[src;i]
+        tail:i _ src;
+        name:(sum mins tail in .Q.an,".")#tail;
+        $[":"=src i+count name;name;""]
+      }[src] each starts;
+    names:distinct names where 0<count each names;
+    `$names where any names like/: (".tst.app.*";".resq.config.*";".tst.output.*";".tst.coverage*")
+ };
+
+/ A test may call .tst.applyConfig or assign a run setting, and what it sets
+/ must not outlive the test. -strict switched off this way let every later
+/ test pass without an assertion and the run exit 0. The settings the run
+/ started with are kept here and put back after each test.
+.tst.pinRunSettings:{[]
+    if[`runSettings in key `.tst.app; :()];
+    names:.tst.runSettingNames[];
+    held:{[name] @[{[n] (1b;get n)};name;{[e] (0b;::)}]} each names;
+    defined:where first each held;
+    .tst.app.runSettings:(names defined)!last each held defined;
+ };
+
+.tst.restoreRunSettings:{[]
+    if[not `runSettings in key `.tst.app; :()];
+    pinned:.tst.app.runSettings;
+    {[name;held] if[not held~@[get;name;{[e] ::}]; name set held]}'[key pinned;value pinned];
  };
 
 / Restore the persistence paths captured before test loading. Configuration
 / self-tests legitimately exercise .tst.applyConfig, but those mutations must
 / not retarget the enclosing run's durable state or alter shard suffixes.
 .tst.restoreRunPersistenceConfig:{[]
+    / The verdict below this point is the run's own, whatever the last test set.
+    / The next run in this process (watch mode) pins its own settings.
+    .tst.restoreRunSettings[];
+    if[`runSettings in key `.tst.app; ![`.tst.app;();0b;enlist `runSettings]];
     if[`runStateFile in key `.tst.app;
         .tst.app.stateFile:.tst.app.runStateFile];
     if[`runFlakeHistoryFile in key `.tst.app;
@@ -596,7 +633,11 @@
         / Told to stop: the tests not yet started are left alone.
         if[.resq.util.runInterrupted[]; .tst.halt: 1b];
         if[.tst.halt; :(::)];
-        .tst.runExpec[s; ex]}[spec] each exList;
+        ran:.tst.runExpec[s; ex];
+        / Here and not in the expectation's own teardown: a test that runs an
+        / expectation of its own (.tst.runExpec) keeps what it set until it ends.
+        @[.tst.restoreRunSettings; (); {}];
+        ran}[spec] each exList;
     / Remove skipped expectations (halt)
     res: res where not (::)~/: res;
 

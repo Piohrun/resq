@@ -440,12 +440,17 @@
 / any state they publish is disposable and can never race the durable parent.
 .tst.isolate.preparePrivateRerunState:{[wd]
     state:@[get;`.tst.app.rerunState;{.tst.emptyRerunState `missing}];
-    ids:$[(`ok~state`status) and not 1b~@[get;`.tst.app.lastFailedElsewhere;0b];state`failedTestIds;()];
-    doc:`schemaVersion`identityAlgorithm`identityCodec`framework`runId`updatedAt`testCount`failedCount`failedTestIds!(
+    usable:(`ok~state`status) and not 1b~@[get;`.tst.app.lastFailedElsewhere;0b];
+    ids:$[usable;state`failedTestIds;()];
+    / A child must know that something failed last time even when it was a
+    / whole file and not a test: with nothing on record it runs its entire file.
+    whole:$[usable;.tst.rerunStateFiles state;()];
+    doc:`schemaVersion`identityAlgorithm`identityCodec`framework`runId`updatedAt`testCount`failedCount`failedTestIds`failedFiles!(
         .tst.rerunStateVersion;.tst.IDENTITY_ALGORITHM;.tst.identityCodecMetadata[];"resQ";
         $[`runId in key state;.tst.toString state`runId;""];
         $[`updatedAt in key state;.tst.toString state`updatedAt;""];
-        "j"$count ids;"j"$count ids;ids);
+        "j"$count ids;"j"$count ids;ids;
+        {[file]`file`carried!(file;0j)} each whole);
     path:.tst.isolate.privateRerunPath wd;
     / File sharding is performed only by the parent. Test/case children also
     / apply their shard coordinates when deriving the state filename.
@@ -521,7 +526,9 @@
     argv: .tst.isolate.appendFlag[argv; "-random-order"; @[get; `.tst.app.randomOrder; 0b]];
     if[1b~@[get;`.tst.app.randomOrder;0b];
         argv:.tst.isolate.appendValue[argv;"-seed";@[get;`.tst.app.executionSeed;0j]]];
-    argv:.tst.isolate.appendFlag[argv;"-last-failed";.tst.lastFailedSelects[]];
+    / A file that failed as a whole last time (a timeout, a kill, a load error)
+    / has no failed test on record to select: its child runs all of it.
+    argv:.tst.isolate.appendFlag[argv;"-last-failed";.tst.lastFailedSelects[] and not .tst.rerunWholeFile file];
     argv:.tst.isolate.appendFlag[argv;"-failed-first";@[get;`.tst.app.failedFirst;0b]];
     argv:.tst.isolate.appendValue[argv;"-state-file";.tst.isolate.privateRerunPath wd];
     / The parent is the sole durable flake-history writer. Give every child
@@ -1340,7 +1347,7 @@
         / Only the children's first pass decides whether any expectation matched.
         / Parent discovery errors remain in the report. A shard may have matched
         / IDs assigned elsewhere, retained in the child inventory.
-        ids:.tst.app.rerunState`failedTestIds;
+        ids:.tst.app.rerunState[`failedTestIds],.tst.rerunStateFiles .tst.app.rerunState;
         if[.tst.lastFailedSelects[] and (0<count ids) and
             (discoveryRows=count .resq.state.results) and (0=count .tst.isolate.childInventory) and
             (not .tst.isolate.shouldHalt[]) and not .resq.util.runInterrupted[];

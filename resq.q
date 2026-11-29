@@ -197,7 +197,8 @@ if[.resq.underProject;
 
 .tst.initCLI .resq.cli;
 / Plugin and compatibility initialization can execute application code.
-if[.resq.cli[`mode] in `test`cover; .resq.armExitGuard[]];
+/ Mutation loads plugins too, and a q that ends there has assessed nothing.
+if[.resq.cli[`mode] in `test`cover`mutate; .resq.armExitGuard[]];
 if[.resq.underProject;
     .resq.config.outDir: .resq.fromStart .tst.toString .resq.config.outDir;
     / the default snapshot directories are the project's
@@ -331,7 +332,8 @@ if[.resq.mode ~ `discover;
 / its own report, so no reporter is initialised here. See lib/mutate.q.
 if[.resq.mode ~ `mutate;
     .resq.mutateExitCode: .resq.interruptible[.tst.mutate.main; .tst.app.args];
-    if[.resq.util.runInterrupted[]; .resq.util.leaveInterrupted[]];
+    if[.resq.util.runInterrupted[]; .resq.exitGuardArmed: 0b; .resq.util.leaveInterrupted[]];
+    .resq.completeExitGuard[];
     exit .resq.mutateExitCode];
 
 / MODE: WATCH

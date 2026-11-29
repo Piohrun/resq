@@ -1920,7 +1920,7 @@ status because q's `.z.exit` callback cannot change an existing `exit 0`.
 | `-fh` / `--fail-hard` | Halt remaining expectations and suites on first failure; mandatory cleanup still runs |
 | `-random-order` / `--randomOrder` | Deterministically permute files, suites, and expectations with resQ's private PRNG |
 | `-seed N` | Non-negative replay seed for `-random-order` (default `0`); recorded in report metadata |
-| `-last-failed` / `-lf` | Run only tests whose stable IDs failed or errored in the previous run; missing/empty history, or a selection that holds none of those tests, falls back to the full selection |
+| `-last-failed` / `-lf` | Run only tests whose stable IDs failed or errored in the previous run, and every test of a file that failed as a whole under `-isolate` (a timeout, a kill, a file that could not be loaded); missing/empty history, or a selection that holds none of those, falls back to the full selection |
 | `-failed-first` | Run previous failures first, then the rest, preserving the current deterministic order within each cohort |
 | `-state-file PATH` | Override the versioned rerun cache path (default `.resq/last-run.json`) |
 | `-flake-history PATH` | Override bounded observation history (default `.resq/flake-history.json`; shard-suffixed) |

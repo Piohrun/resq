@@ -162,6 +162,34 @@
         "  -max-mutants N        Run an even sample of at most N mutants"));
 .tst.cli.spec:update aliases:" " vs/: aliases,kind:{first (),x} each rule,
     choices:{1_(),x} each rule from .tst.cli.spec;
+/ The commands an option has an effect in; an empty list is every command.
+/ An option given to a command that never reads it was accepted and ignored,
+/ gates included: `resq test -mutation-min 100` exited 0, and so did
+/ `resq mutate -cov-min 100 -snapshot-gate -junit`, which wrote no JUnit file.
+.tst.cli.mutateOnly:`mutationTests`mutators`mutationSince`mutationMin`maxMutants;
+.tst.cli.notForMutate:(exec name from .tst.cli.spec where section=`coverage),
+    `coverage`covStatements`covBranches`covContexts`covAttemptContexts`coverageContextEntryMax`coverageExclude,
+    `snapshotGate`snapshotAudit`benchmarkGate`benchmarkBaseline`benchmarkAcceptEnvironment,
+    `benchmarkAlphaPercent`benchmarkEffectMin`benchmarkMinSamples,
+    `junit`xunit`junitNames`xunitFormat`shardIndex`shardCount`shardUnit`describe;
+.tst.cli.spec:update modes:{[option]
+        $[option in .tst.cli.mutateOnly;enlist `mutate;
+          option=`scaffold;enlist `discover;
+          option in .tst.cli.notForMutate;`test`cover`watch`discover;
+          `symbol$()]} each name from .tst.cli.spec;
+.tst.cli.modesByName:(.tst.cli.spec`name)!.tst.cli.spec`modes;
+
+/ The message for the first option that this command does not read, or "".
+.tst.cli.misplacedOption:{[mode;names;tokens]
+    allowed:.tst.cli.modesByName names;
+    bad:where {[mode;modes] (0<count modes) and not mode in modes}[mode] each allowed;
+    if[0=count bad;:""];
+    at:first bad;
+    commands:"`resq ",/:(string allowed at),\:"`";
+    listed:$[1=count commands;first commands;(", " sv -1 _ commands)," and ",last commands];
+    "Option ",(tokens at)," has no effect on `resq ",string[mode],"`. It applies to ",listed,"."
+ };
+
 .tst.cli.specNames:.tst.cli.spec`name;
 .tst.cli.flagNames:exec name from .tst.cli.spec where kind in `flag`disable;
 .tst.cli.numericNames:exec name from .tst.cli.spec where kind in `integer`positive`percent;
@@ -388,6 +416,8 @@ if[(count .tst.cli.optionTokens)<>count distinct .tst.cli.optionTokens;'"duplica
         (not isOption) and
         not allPositions in consumedPositions;
     parsedMode: .tst.parseModeArgs (preTokens positionalPositions), postTokens;
+    misplaced:.tst.cli.misplacedOption[parsedMode`mode;occurrenceNames;preTokens optionPositions];
+    if[count misplaced;:.tst.cli.error misplaced];
     `ok`error`mode`args`options!(
         1b;
         "";

@@ -24,7 +24,28 @@
  };
 
 .tst.emptyRerunState:{[statusName]
-    `status`diagnostic`failedTestIds`failedTests`runId`updatedAt!(statusName;"";();();"";"")
+    `status`diagnostic`failedTestIds`failedTests`failedFiles`runId`updatedAt!(statusName;"";();();();"";"")
+ };
+
+/ The files of a state document that failed as a whole, as (file; carried). An
+/ isolated file that timed out, was killed or could not be loaded produced no
+/ test results, so no test ID records that it failed.
+.tst.rerunFailedFiles:{[doc]
+    listed:$[`failedFiles in key doc;@[.tst.jsonObjectRows;doc`failedFiles;{[err]()}];()];
+    usable:listed where {[entry]
+        $[99h=type entry;$[`file in key entry;(type entry`file) in 10 -10h;0b];0b]} each listed;
+    {[entry](.tst.toString entry`file;$[`carried in key entry;"j"$entry`carried;0j])} each usable
+ };
+
+/ The whole-file failures of the loaded state, as paths. A state built by a
+/ caller without the field has none.
+.tst.rerunStateFiles:{[state]
+    $[(`ok~state`status) and `failedFiles in key state;
+        {[entry].tst.toString first entry} each state`failedFiles;()]
+ };
+
+.tst.rerunSpecFile:{[spec]
+    .tst.repoRelativePath $[`tstPath in key spec;.resq.util.pathToString spec`tstPath;""]
  };
 
 / The failed tests of a state document with the file each is in, as a list
@@ -87,8 +108,8 @@
         :state];
     ids:doc`failedTestIds;
     ids:distinct .tst.toString each ids;
-    `status`diagnostic`failedTestIds`failedTests`runId`updatedAt!(
-        `ok;"";ids;.tst.rerunFailedTests[doc;ids];
+    `status`diagnostic`failedTestIds`failedTests`failedFiles`runId`updatedAt!(
+        `ok;"";ids;.tst.rerunFailedTests[doc;ids];.tst.rerunFailedFiles doc;
         $[`runId in key doc;.tst.toString doc`runId;""];
         $[`updatedAt in key doc;.tst.toString doc`updatedAt;""])
  };
@@ -157,6 +178,10 @@
  };
 
 .tst.rerunFailedMask:{[spec;expecs;failedIds]
+    / Every test of a file that failed as a whole is one to run again.
+    files:.tst.rerunStateFiles @[get;`.tst.app.rerunState;{.tst.emptyRerunState `missing}];
+    if[count files;
+        if[any .tst.rerunSpecFile[spec]~/:files;:(count expecs)#1b]];
     {[ids;s;e]
         eid:.tst.rerunTestId[s;e];
         tid:.tst.expectationTestId[s;e];
@@ -192,6 +217,7 @@
     .tst.app.rerunApplied:0b;
     state:@[get;`.tst.app.rerunState;{.tst.emptyRerunState `missing}];
     ids:$[`ok~state`status;state`failedTestIds;()];
+    failedFiles:.tst.rerunStateFiles state;
     .tst.app.priorFailedCount:count ids;
     if[(mode~`all) or 0=count specs;
         .tst.app.selectedTestCount:.tst.rerunExpectationCount specs;
@@ -202,7 +228,7 @@
             `mode`status!(mode;state`status)];
         .tst.app.selectedTestCount:.tst.rerunExpectationCount specs;
         :specs];
-    if[0=count ids;
+    if[(0=count ids) and 0=count failedFiles;
         .tst.recordDiagnostic[`rerun;`info;`selection;
             "The previous run had no failed tests; running the full selection";
             enlist[`mode]!enlist mode];
@@ -214,7 +240,7 @@
     / None of the earlier failures is in this selection. An isolated child
     / returns its own matches; the parent handles fallback across all files.
     if[(mode~`lastFailed) and (0=count amended) and not 1b~@[get;`.tst.app.isolateChild;0b];
-        .tst.noteLastFailedElsewhere count ids;
+        .tst.noteLastFailedElsewhere (count ids)+count failedFiles;
         .tst.app.selectedTestCount:.tst.rerunExpectationCount specs;
         :specs];
     if[mode~`failedFirst;
@@ -248,11 +274,18 @@
     state:@[get;`.tst.app.rerunState;{.tst.emptyRerunState `missing}];
     if[not `ok~state`status;:1b];
     failures:state`failedTests;
-    if[0=count failures;:1b];
+    whole:.tst.rerunStateFiles state;
+    if[(0=count failures) and 0=count whole;:1b];
     known:failures[;1];
     if[any 0=count each known;:1b];
     looked:.tst.repoRelativePath each files;
-    any {[looked;file] any file~/:looked}[looked] each known
+    any {[looked;file] any file~/:looked}[looked] each known,whole
+ };
+
+/ Whether -last-failed runs every test of this file: it failed as a whole.
+.tst.rerunWholeFile:{[file]
+    whole:.tst.rerunStateFiles @[get;`.tst.app.rerunState;{.tst.emptyRerunState `missing}];
+    any .tst.repoRelativePath[.tst.toString file]~/:whole
  };
 
 / Whether this run selects by -last-failed.
@@ -279,7 +312,8 @@
     .tst.app.rerunMode:mode;
     .tst.app.priorFailedCount:count state`failedTestIds;
     .tst.app.rerunApplied:(not mode~`all) and (`ok~state`status) and
-        (0<count state`failedTestIds) and not 1b~@[get;`.tst.app.lastFailedElsewhere;0b];
+        (0<(count state`failedTestIds)+count .tst.rerunStateFiles state) and
+        not 1b~@[get;`.tst.app.lastFailedElsewhere;0b];
     .tst.app.selectedTestCount:"j"$selectedCount;
     ::
  };
@@ -306,10 +340,41 @@
     {[entry](entry 0;entry 1;1+entry 2)} each previous where keep
  };
 
+/ The file a failed row is about when it is not about a test: isolation
+/ writes one row, described by the file's path, for a file that timed out,
+/ was killed, exited without a report or could not be loaded. "" otherwise.
+.tst.rerunRowFile:{[discovered;row]
+    if[count .tst.toString $[`file in key row;row`file;""];:""];
+    described:.tst.toString row`description;
+    $[any described~/:discovered;.tst.repoRelativePath described;""]
+ };
+
+/ The whole-file failures that stay after this run: its own, and each earlier
+/ one that this run gave no verdict on. A file is cleared by a run that had it
+/ in scope, ran it without a filter and did not see it fail again.
+.tst.rerunCarriedFiles:{[previous;current;complete]
+    earlier:previous where not previous[;0] in current;
+    if[0=count earlier;:earlier];
+    looked:.tst.runScopeFiles[];
+    filtered:any 0<count each (@[get;`.tst.app.runSpecs;{()}];@[get;`.tst.app.excludeSpecs;{()}];
+        @[get;`.tst.app.tagFilter;{()}];@[get;`.tst.app.excludeTagFilter;{()}]);
+    keep:{[looked;filtered;complete;entry]
+        file:entry 0;
+        if[(any file~/:looked) and not filtered;:0b];
+        $[complete;.tst.stateFileExists file;1b]
+    }[looked;filtered;complete] each earlier;
+    {[entry](entry 0;1+entry 1)} each earlier where keep
+ };
+
 .tst.mergeRerunState:{[eligible;complete;path]
     previous:.tst.readLockedRerunState path;
     statuses:.tst.normalizeResultStatus each {x`status} each eligible;
     failedRows:eligible where statuses in `fail`error;
+    discovered:.tst.toString each @[get;`.tst.app.discoveredFiles;{()}];
+    rowFiles:.tst.rerunRowFile[discovered] each failedRows;
+    failedFiles:distinct rowFiles where 0<count each rowFiles;
+    / Such a row's ID belongs to no test, so it could never select anything.
+    failedRows:failedRows where 0=count each rowFiles;
     failed:{[row](.tst.flakeExecutionId row;.tst.stateRowFile row;0j)} each failedRows;
     failed:failed (failed[;0])?distinct failed[;0];
     / A test that failed before and was not run this time is still on the
@@ -322,13 +387,17 @@
         distinct .tst.flakeExecutionId each eligible;complete];
     failed:failed,carried;
     ids:failed[;0];
+    files:({[file](file;0j)} each failedFiles),.tst.rerunCarriedFiles[
+        $[(`ok~previous`status) and `failedFiles in key previous;previous`failedFiles;()];
+        failedFiles;complete];
     runMeta:@[get;`.tst.app.runMetadata;{()!()}];
-    doc:`schemaVersion`identityAlgorithm`identityCodec`framework`runId`updatedAt`testCount`failedCount`failedTestIds`failedTests!(
+    doc:`schemaVersion`identityAlgorithm`identityCodec`framework`runId`updatedAt`testCount`failedCount`failedTestIds`failedTests`failedFiles!(
         .tst.rerunStateVersion;.tst.IDENTITY_ALGORITHM;.tst.identityCodecMetadata[];"resQ";
         $[`id in key runMeta;runMeta`id;""];
         .tst.isoTimestamp .z.p;
         count eligible;count ids;ids;
-        {[entry]`testId`file`carried!entry} each failed);
+        {[entry]`testId`file`carried!entry} each failed;
+        {[entry]`file`carried!entry} each files);
     .tst.atomicWriteJson[path;doc;`rerun]
  };
 

@@ -154,6 +154,17 @@ Error loading test: tests/mytest.q not found
 
 **Note:** When a path is passed explicitly on the command line and the file does not exist, resQ now exits with code 4 (`LOAD_ERROR`) and prints `Explicit test path not found: <path>`. A typo will no longer produce a silent green run.
 
+A path that names a file resQ does not load, such as `resq test notes.txt tests/`,
+and a test file a directory lists but the system cannot open (a symbolic link
+to a file that is gone) are reported as `Incomplete test discovery`. That is a
+warning, because a shell glob such as `tests/*` names other files by accident,
+and an error with exit code 4 under `-strict`.
+
+An option is refused by a command that does not read it:
+`resq test -mutation-min 100` and `resq mutate -cov-min 80` end with
+`CLI ERROR: Option ... has no effect on ...` and exit 1. Both used to run and
+ignore the gate.
+
 ---
 
 ## 2. Assertion Failures

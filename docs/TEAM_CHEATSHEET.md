@@ -48,7 +48,8 @@ resq mutate src/ -since main          # would your tests notice a bug in what yo
 - `resq test` runs every `test_*.q` under the path. Add `-isolate` to run
   each file in its own q process, so an `exit` or a hang fails that file only.
 - `-last-failed` runs the whole selection when none of last run's failures is
-  in it, and says so.
+  in it, and says so. A file that timed out or crashed under `-isolate` is run
+  again in full.
 - `bin/qspec` keeps qspec's assertion semantics and report formats, so a
   suite written for qspec moves over without edits.
 - `resq cover` writes LCOV, HTML and JSON. It measures code your tests load
