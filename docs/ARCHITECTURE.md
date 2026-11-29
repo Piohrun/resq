@@ -99,6 +99,13 @@ lib/
     └── xunit.q      # XUnit XML
 ```
 
+## Where to make a change
+
+| Change | Implementation | Check |
+|---|---|---|
+| Add a CLI option or alias | [CLI option declarations](../lib/cli.q) and, for a setting also accepted in JSON, [configuration rules](../lib/config.q) | [Parser and launcher tests](../tests/test_cli.q) |
+| Change the final verdict | The shared finalizer in [runner.q](../lib/runner.q). The [isolated parent](../lib/isolate.q) supplies its discovery exit code. | [Runner tests](../tests/test_runner.q) and [isolated exit-code tests](../tests/test_isolate.q) |
+
 ## Testing the Framework
 
 `tests/` contains the framework's own unit tests (`test_*.q`). In addition, `tests/golden/` holds an end-to-end golden test harness (`test_golden.q`) that runs resQ itself as a subprocess against small fixture suites (`tests/golden/fixtures/f_*.q`) and asserts exit codes, summary lines, and report-file content (JUnit XML structure, JSON via `.j.k`). Fixture files use the `f_` prefix so they are not auto-discovered by normal test runs.

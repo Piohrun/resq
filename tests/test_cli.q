@@ -100,8 +100,34 @@
             `perf`junit`noquit`strict`quiet`isolate`coverage`describe`failFast`failHard`debug`interactive;
     };
 
-    / --help and -scaffold were added after the schema's flag/value split, which
-    / is positionally coupled; parsing them proves the lists stayed aligned.
+    should["consume every declared spelling and keep the next path positional"]{
+        / Exercise every category through parseCLI, including private child flags.
+        failures:();
+        specs:.tst.cli.spec;
+        i:0;
+        while[i<count specs;
+            row:specs i;
+            name:row`name;
+            kind:row`kind;
+            flag:kind in `flag`disable;
+            numeric:kind in `integer`positive`percent;
+            sample:$[name~`shardIndex;"0";numeric;"5";
+                kind~`enum;upper string first row`choices;
+                kind~`labels;"{}";"some,data"];
+            expected:$[flag;1b;numeric;"J"$sample;kind~`labels;.tst.parseLabelJson[sample]`labels;sample];
+            tokens:raze {("-",x;"--",x)} each row`aliases;
+            matches:{[flag;sample;name;expected;token]
+                argv:enlist token;
+                if[not flag;argv,:enlist sample];
+                result:.tst.parseCLI argv,enlist "suite.q";
+                result[`ok] and (expected~result[`options;name]) and
+                    result[`args]~enlist "suite.q"
+                }[flag;sample;name;expected;] each tokens;
+            failures,:tokens where not matches;
+            i+:1];
+        failures mustmatch ();
+    };
+
     should["parse --help and -scaffold as flags"]{
         h: .tst.parseCLI ("test"; "--help");
         h[`ok] musteq 1b;
@@ -390,6 +416,12 @@
         .tst.cliParseFails[("test"; "-maxTestTime"; "nope"); "Invalid integer for -*"] musteq 1b;
         .tst.cliParseFails[("test"; "-maxTestTime"; "1.5"); "Invalid integer for -*"] musteq 1b;
         .tst.cliParseFails[("test"; "-fuzzLimit"; "0N"); "Invalid integer for -*"] musteq 1b;
+    };
+
+    should["reject a zero flake window before checking the evidence threshold"]{
+        zero:.tst.parseCLI ("test";"--flakeWindow=0");
+        zero[`ok] musteq 0b;
+        zero[`error] musteq "Value must be > 0 for --flakeWindow: 0";
     };
 
     should["enforce numeric ranges"]{

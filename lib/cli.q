@@ -1,44 +1,194 @@
 \d .tst
 
-/ Authoritative CLI option schema. Aliases are stored as strings so unknown
-/ user input is never interned as a symbol. Every alias accepts both -x and --x.
-/ NOTE: `help` carries no "h" alias. q itself claims -h and errors with '-h before
-/ the script ever sees .z.x, so a short form cannot be honoured here -- bin/resq
-/ rewrites -h to --help before exec'ing q.
-/ `isolateChild` is INTERNAL: the parent sets it on each child it launches so the
-/ child marks where its own report begins (see .tst.isolatedReportSentinel).
-/ Deliberately a flag rather than an environment variable -- a variable is
-/ inherited by every process the child then spawns, and a test that launches a
-/ nested resQ run would have had the marker appear in output it asserts on.
-/ Not listed in printUsage; it is a protocol detail, not a user option.
-/ `mutationPlan` is INTERNAL in the same way: `resq mutate` passes it to the
-/ children it starts (see lib/mutate.q).
-.tst.cli.specNames:`perf`passOnly`junit`xunit`json`noquit`exit`strict`quiet`isolate`coverage`version`describe`failFast`failHard`debug`interactive`qspecCompat`qspecDiscovery`rootLoad`covStatements`covBranches`covContexts`covAttemptContexts`noLineAnnotations`help`scaffold`isolateChild`allowPartialLineCoverage`randomOrder`lastFailed`failedFirst`strictPlugins`quarantineNonBlocking`flakeProposals`snapshotAudit`snapshotGate`benchmarkGate`benchmarkAcceptEnvironment`noVcs`finalDiffs`isolateTimeout`isolateWorkers`maxTestTime`fuzzLimit`coverageMin`coverageFunctionMin`coverageLineMin`coverageCompletenessMin`coverageBranchMin`coverageBranchCompletenessMin`coverageContextMax`coverageContextEntryMax`seed`shardIndex`shardCount`benchmarkAlphaPercent`benchmarkEffectMin`benchmarkMinSamples`coverageInclude`coverageExclude`coverageSources`outDir`exclude`only`tag`excludeTag`stateFile`pluginFiles`shardUnit`flakeHistoryFile`quarantineFile`flakeProposalFile`benchmarkBaseline`flakeEvidenceMin`flakeFailureMin`flakeWindow`reportProfile`labels`finalDiffLimit`junitNames`xunitFormat`mutationTests`mutators`mutationSince`mutationPlan`mutationMin`maxMutants;
-.tst.cli.specAliases:(("perf";"performance");enlist "pass";("junit";"xml");enlist "xunit";enlist "json";enlist "noquit";enlist "exit";enlist "strict";enlist "quiet";enlist "isolate";("cov";"coverage");("v";"version");("desc";"describe");("ff";"fail-fast");("fh";"fail-hard");enlist "debug";enlist "interactive";("qspec-compat";"qspecCompat");("qspec-discovery";"qspecDiscovery");("root-load";"rootLoad");("cov-statements";"covStatements");("cov-branches";"covBranches");("cov-contexts";"covContexts");("cov-attempt-contexts";"covAttemptContexts");("no-line-annotations";"noLineAnnotations");("help";"usage");enlist "scaffold";("isolate-child";"isolateChild");("cov-allow-partial";"allow-partial-coverage");("random-order";"randomOrder");("last-failed";"lastFailed";"lf");("failed-first";"failedFirst");("strict-plugins";"strictPlugins");("quarantine-non-blocking";"quarantineNonBlocking");("flake-proposals";"flakeProposals");("snapshot-audit";"snapshotAudit");("snapshot-gate";"snapshotGate");("benchmark-gate";"benchmarkGate");("benchmark-accept-environment";"benchmarkAcceptEnvironment");("no-vcs";"noVcs");("final-diffs";"finalDiffs");enlist "isolateTimeout";("isolateWorkers";"isolate-workers");enlist "maxTestTime";("fuzzLimit";"fuzz-display-limt";"fdl");("cov-min";"coverage-min");enlist "cov-functions-min";enlist "cov-lines-min";enlist "cov-completeness-min";enlist "cov-branches-min";enlist "cov-branch-completeness-min";enlist "cov-context-max";enlist "cov-context-entry-max";enlist "seed";("shard-index";"shardIndex");("shard-count";"shardCount");("benchmark-alpha";"benchmarkAlphaPercent");("benchmark-effect-min";"benchmarkEffectMin");("benchmark-min-samples";"benchmarkMinSamples");enlist "cov-include";enlist "cov-exclude";("source";"coverage-source");enlist "outDir";enlist "exclude";enlist "only";enlist "tag";enlist "exclude-tag";("state-file";"stateFile");("plugin";"plugins");("shard-unit";"shardUnit");("flake-history";"flakeHistoryFile");("quarantine-file";"quarantineFile");("flake-proposal-file";"flakeProposalFile");("benchmark-baseline";"benchmarkBaseline");("flake-evidence-min";"flakeEvidenceMin");("flake-failure-min";"flakeFailureMin");("flake-window";"flakeWindow");("report-profile";"reportProfile");("labels";"label-json");("final-diff-limit";"finalDiffLimit");("junit-names";"junitNames");("xunit-format";"xunitFormat");("tests";"mutation-tests");enlist "mutators";enlist "since";("mutation-plan";"mutationPlan");("mutation-min";"mutationMin");("max-mutants";"maxMutants"));
-.tst.cli.specKinds:(41 # `flag), 47 # `value;
-.tst.cli.numericNames: `isolateTimeout`isolateWorkers`maxTestTime`fuzzLimit`coverageMin`coverageFunctionMin`coverageLineMin`coverageCompletenessMin`coverageBranchMin`coverageBranchCompletenessMin`coverageContextMax`coverageContextEntryMax`seed`shardIndex`shardCount`benchmarkAlphaPercent`benchmarkEffectMin`benchmarkMinSamples`flakeEvidenceMin`flakeFailureMin`flakeWindow`finalDiffLimit`mutationMin`maxMutants;
-.tst.cli.percentNames:`coverageMin`coverageFunctionMin`coverageLineMin`coverageCompletenessMin`coverageBranchMin`coverageBranchCompletenessMin`benchmarkAlphaPercent`benchmarkEffectMin`mutationMin;
+/ One descriptor per option, in the order returned by parseCLI.
+/ aliases lists the accepted spellings without dashes. rule gives the value
+/ type (enum includes its choices; integer uses config.q's named bounds).
+/ target names the setting to write when supplied. Options with multiple
+/ effects have explicit handlers in initCLI. Blank targets have no plain write.
+/ section and helpOrder place the entry in short help. reference omits a
+/ separate help line; internal marks options for the parent/child protocol.
+.tst.cli.spec:flip `name`aliases`rule`target`section`helpOrder`help!flip (
+    (`perf;"perf performance";`flag;`.tst.app.runPerformance;`reference;0;"");
+    (`passOnly;"pass";`flag;`;`common;50;(
+        "  -pass                 Suppress resQ framework/report chatter and artifacts;";
+        "                        application, test, and q runtime output may remain"));
+    (`junit;"junit xml";`flag;`;`reports;10;
+        "  -junit | -xunit | -json      Write a report to -outDir (default '.')");
+    (`xunit;"xunit";`flag;`;`reference;0;"");
+    (`json;"json";`flag;`;`reference;0;"");
+    (`noquit;"noquit";`flag;`;`reference;0;"");
+    (`exit;"exit";`flag;`;`reference;0;"");
+    (`strict;"strict";`flag;`.tst.app.strict;`common;10;(
+        "  -strict               Fail on no tests, all-skipped, a test with no assertion,";
+        "                        or a must whose condition is an empty list"));
+    (`quiet;"quiet";`flag;`.tst.app.quiet;`common;60;
+        "  -quiet                Suppress per-file and passing-suite output");
+    (`isolate;"isolate";`flag;`.tst.app.isolate;`common;20;(
+        "  -isolate              Run each test FILE in its own q process (survives";
+        "                        exit/hang/wsfull); -isolateTimeout N caps each file (s)";
+        "                        Fault containment only: not a security sandbox"));
+    (`coverage;"cov coverage";`flag;`;`reference;0;"");
+    (`version;"v version";`flag;`;`footer;10;
+        "  -v/--version    Print version");
+    (`describe;"desc describe";`flag;`;`common;90;
+        "  -desc                 List suites and tests without running them");
+    (`failFast;"ff fail-fast";`flag;`.tst.app.failFast;`selection;10;
+        "  -ff / -fh             Fail fast / fail hard");
+    (`failHard;"fh fail-hard";`flag;`.tst.app.failHard;`reference;0;"");
+    (`debug;"debug";`flag;`.resq.DEBUG;`reference;0;"");
+    (`interactive;"interactive";`flag;`;`reference;0;"");
+    (`qspecCompat;"qspec-compat qspecCompat";`flag;`.tst.app.qspecCompat;`reference;0;"");
+    (`qspecDiscovery;"qspec-discovery qspecDiscovery";`flag;`.tst.app.qspecDiscovery;`reference;0;"");
+    (`rootLoad;"root-load rootLoad";`flag;`.tst.app.rootLoad;`common;100;(
+        "  -root-load            Load test files into the root namespace (no per-file";
+        "                        sandbox), for applications that define root globals"));
+    (`covStatements;"cov-statements covStatements";`flag;`.tst.coverageStatements;`coverage;10;(
+        "  -cov-statements       Measure per-STATEMENT coverage. Without it coverage";
+        "                        is function-level only and reports no line data"));
+    (`covBranches;"cov-branches covBranches";`flag;`.tst.coverageBranches;`coverage;20;
+        "  -cov-branches         Measure if/while/$ conditional edges");
+    (`covContexts;"cov-contexts covContexts";`flag;`.tst.coverageContexts;`coverage;30;
+        "  -cov-contexts         Attribute hits to stable test IDs (opt-in)");
+    (`covAttemptContexts;"cov-attempt-contexts covAttemptContexts";`flag;`.tst.coverageAttemptContexts;`coverage;40;
+        "  -cov-attempt-contexts Attribute retry hits to stable attempt IDs");
+    (`noLineAnnotations;"no-line-annotations noLineAnnotations";`disable;`.tst.app.expectationLineAnnotations;`reference;0;"");
+    (`help;"help usage";`flag;`;`footer;20;
+        "  --help          This message");
+    (`scaffold;"scaffold";`flag;`.tst.app.scaffold;`reports;70;
+        "  -scaffold                    discover: also write missingTests/ stubs");
+    (`isolateChild;"isolate-child isolateChild";`flag;`.tst.app.isolateChild;`internal;0;"");
+    (`allowPartialLineCoverage;"cov-allow-partial allow-partial-coverage";`flag;`.tst.app.allowPartialLineCoverage;`coverage;120;
+        "  -cov-allow-partial    Allow a line gate to use a partial denominator");
+    (`randomOrder;"random-order randomOrder";`flag;`.tst.app.randomOrder;`selection;20;
+        "  -random-order -seed N Replayable private-PRNG file/suite/test order");
+    (`lastFailed;"last-failed lastFailed lf";`flag;`.tst.app.lastFailed;`selection;30;
+        "  -last-failed | -failed-first  Select/prioritize tests from stable-ID history");
+    (`failedFirst;"failed-first failedFirst";`flag;`.tst.app.failedFirst;`reference;0;"");
+    (`strictPlugins;"strict-plugins strictPlugins";`flag;`.tst.app.strictPlugins;`selection;130;
+        "  -strict-plugins       Turn observer/reporter failures into run errors");
+    (`quarantineNonBlocking;"quarantine-non-blocking quarantineNonBlocking";`flag;`.tst.app.quarantineNonBlocking;`selection;50;
+        "  -quarantine-non-blocking  Let active, unexpired quarantines not fail the run");
+    (`flakeProposals;"flake-proposals flakeProposals";`flag;`.tst.app.flakeProposalsEnabled;`selection;40;
+        "  -flake-proposals       Write suggestions without changing quarantine policy");
+    (`snapshotAudit;"snapshot-audit snapshotAudit";`flag;`.tst.app.snapshotAudit;`selection;60;
+        "  -snapshot-audit       Write a complete/partial snapshot inventory");
+    (`snapshotGate;"snapshot-gate snapshotGate";`flag;`;`selection;70;
+        "  -snapshot-gate        Require complete inventory with no missing/obsolete snapshots");
+    (`benchmarkGate;"benchmark-gate benchmarkGate";`flag;`;`selection;90;
+        "  -benchmark-gate       Fail on significant, practically meaningful regressions");
+    (`benchmarkAcceptEnvironment;"benchmark-accept-environment benchmarkAcceptEnvironment";`flag;`.tst.app.benchmarkAcceptEnvironment;`reference;0;"");
+    (`noVcs;"no-vcs noVcs";`disable;`.tst.app.vcsProbe;`selection;150;
+        "  -no-vcs               Disable repository context discovery");
+    (`finalDiffs;"final-diffs finalDiffs";`flag;`.tst.app.finalDiffs;`reports;50;
+        "  -final-diffs [-final-diff-limit N]  Repeat bounded diffs in the final report");
+    (`isolateTimeout;"isolateTimeout";`positive;`.tst.app.isolateTimeout;`reference;0;"");
+    (`isolateWorkers;"isolateWorkers isolate-workers";`positive;`.tst.app.isolateWorkers;`common;30;(
+        "  -isolateWorkers N     Run N isolated files at once (default 1); every";
+        "                        worker consumes one q runtime/licence allocation"));
+    (`maxTestTime;"maxTestTime";`integer;`.tst.app.maxTestTime;`common;40;
+        "  -maxTestTime N        Flag a returned test over N ms; cannot preempt hangs");
+    (`fuzzLimit;"fuzzLimit fuzz-display-limt fdl";`integer;`.tst.output.fuzzLimit;`reference;0;"");
+    (`coverageMin;"cov-min coverage-min";`integer;`.tst.app.coverageMin;`coverage;60;
+        "  -cov-min N            Fail the run below N% coverage (0-100)");
+    (`coverageFunctionMin;"cov-functions-min";`integer;`.tst.app.coverageFunctionMin;`coverage;70;
+        "  -cov-functions-min N  Gate complete function reachability");
+    (`coverageLineMin;"cov-lines-min";`integer;`.tst.app.coverageLineMin;`coverage;80;
+        "  -cov-lines-min N      Gate measured statements; partial data fails closed");
+    (`coverageCompletenessMin;"cov-completeness-min";`integer;`.tst.app.coverageCompletenessMin;`coverage;90;
+        "  -cov-completeness-min N  Gate statement instrumentation completeness");
+    (`coverageBranchMin;"cov-branches-min";`integer;`.tst.app.coverageBranchMin;`coverage;100;
+        "  -cov-branches-min N   Gate branch-edge coverage; partial data fails closed");
+    (`coverageBranchCompletenessMin;"cov-branch-completeness-min";`integer;`.tst.app.coverageBranchCompletenessMin;`coverage;110;
+        "  -cov-branch-completeness-min N  Gate branch-site instrumentation");
+    (`coverageContextMax;"cov-context-max";`integer;`.tst.coverageContextMax;`coverage;50;
+        "  -cov-context-max N / -cov-context-entry-max N  Bound attribution memory");
+    (`coverageContextEntryMax;"cov-context-entry-max";`integer;`.tst.coverageContextEntryMax;`reference;0;"");
+    (`seed;"seed";`integer;`.tst.app.executionSeed;`reference;0;"");
+    (`shardIndex;"shard-index shardIndex";`integer;`.tst.app.shardIndex;`selection;100;
+        "  -shard-index I -shard-count N  Run zero-based deterministic shard I/N");
+    (`shardCount;"shard-count shardCount";`integer;`.tst.app.shardCount;`reference;0;"");
+    (`benchmarkAlphaPercent;"benchmark-alpha benchmarkAlphaPercent";`integer;`.tst.app.benchmarkAlphaPercent;`reference;0;"");
+    (`benchmarkEffectMin;"benchmark-effect-min benchmarkEffectMin";`integer;`.tst.app.benchmarkEffectMin;`reference;0;"");
+    (`benchmarkMinSamples;"benchmark-min-samples benchmarkMinSamples";`integer;`.tst.app.benchmarkMinSamples;`reference;0;"");
+    (`coverageInclude;"cov-include";`csv;`.tst.app.coverageInclude;`coverage;140;
+        "  -cov-include / -cov-exclude PATS   Comma-separated path filters");
+    (`coverageExclude;"cov-exclude";`csv;`.tst.app.coverageExclude;`reference;0;"");
+    (`coverageSources;"source coverage-source";`csv;`.tst.app.coverageSources;`coverage;130;
+        "  --source PATHS        Source files/directories to inventory (comma-separated)");
+    (`outDir;"outDir";`text;`.resq.config.outDir;`reports;60;
+        "  -outDir DIR                  Where reports and coverage files go");
+    (`exclude;"exclude";`csv;`.tst.app.excludeSpecs;`reference;0;"");
+    (`only;"only";`csv;`.tst.app.runSpecs;`common;70;
+        "  -only PAT / -exclude PAT     Filter suites by title glob");
+    (`tag;"tag";`tags;`.tst.app.tagFilter;`common;80;
+        "  -tag T / -exclude-tag T      Filter suites by #tag");
+    (`excludeTag;"exclude-tag";`tags;`.tst.app.excludeTagFilter;`reference;0;"");
+    (`stateFile;"state-file stateFile";`text;`.tst.app.stateFile;`reference;0;"");
+    (`pluginFiles;"plugin plugins";`csv;`.tst.app.pluginFiles;`selection;120;
+        "  -plugin FILES         Load trusted comma-separated plugin files");
+    (`shardUnit;"shard-unit shardUnit";`enum`file`test`case;`.tst.app.shardUnit;`selection;110;
+        "  -shard-unit file|test|case      Select the shard boundary (default file)");
+    (`flakeHistoryFile;"flake-history flakeHistoryFile";`text;`.tst.app.flakeHistoryFile;`reference;0;"");
+    (`quarantineFile;"quarantine-file quarantineFile";`text;`.tst.app.quarantineFile;`reference;0;"");
+    (`flakeProposalFile;"flake-proposal-file flakeProposalFile";`text;`.tst.app.flakeProposalFile;`reference;0;"");
+    (`benchmarkBaseline;"benchmark-baseline benchmarkBaseline";`text;`;`selection;80;
+        "  -benchmark-baseline FILE  Compare perf samples with a versioned baseline");
+    (`flakeEvidenceMin;"flake-evidence-min flakeEvidenceMin";`integer;`.tst.app.flakeEvidenceMin;`reference;0;"");
+    (`flakeFailureMin;"flake-failure-min flakeFailureMin";`integer;`.tst.app.flakeFailureMin;`reference;0;"");
+    (`flakeWindow;"flake-window flakeWindow";`positive;`.tst.app.flakeWindow;`reference;0;"");
+    (`reportProfile;"report-profile reportProfile";`enum`full`results`telemetry;`.tst.app.reportProfile;`reports;40;(
+        "  -report-profile full|results|telemetry  JSON evidence profile (default full)";
+        "                        Sharding and release qualification require full"));
+    (`labels;"labels label-json";`labels;`;`selection;140;
+        "  -labels JSON          Add bounded string labels (CLI overrides env/config)");
+    (`finalDiffLimit;"final-diff-limit finalDiffLimit";`integer;`.tst.app.finalDiffLimit;`reference;0;"");
+    (`junitNames;"junit-names junitNames";`enum`resq`qspec;`.tst.app.junitNames;`reports;20;(
+        "  -junit-names resq|qspec  JUnit test names: suite classname (default) or";
+        "                        qspec's \"should ...\" names (bin/qspec's default)"));
+    (`xunitFormat;"xunit-format xunitFormat";`enum`xunit2`qspec;`.tst.app.xunitFormat;`reports;30;(
+        "  -xunit-format xunit2|qspec  -xunit schema: xUnit.net v2 (default) or qspec's";
+        "                        own test-suite/test-case file (bin/qspec's default)"));
+    (`mutationTests;"tests mutation-tests";`csv;`.tst.app.mutationTests;`mutation;10;
+        "  -tests PATHS          Test files or directories to run (default tests/)");
+    (`mutators;"mutators";`text;`.tst.app.mutators;`mutation;30;(
+        "  -mutators LIST        Comma-separated: arithmetic, comparison, logical,";
+        "                        keyword, constant, condition, statement (default all)"));
+    (`mutationSince;"since";`text;`.tst.app.mutationSince;`mutation;20;
+        "  -since REV            Only mutate lines changed since a git revision");
+    (`mutationPlan;"mutation-plan mutationPlan";`text;`;`internal;0;"");
+    (`mutationMin;"mutation-min mutationMin";`percent;`.tst.app.mutationMin;`mutation;50;
+        "  -mutation-min N       Exit 1 when the mutation score is below N% (0-100)");
+    (`maxMutants;"max-mutants maxMutants";`positive;`.tst.app.maxMutants;`mutation;40;
+        "  -max-mutants N        Run an even sample of at most N mutants"));
+.tst.cli.spec:update aliases:" " vs/: aliases,kind:{first (),x} each rule,
+    choices:{1_(),x} each rule from .tst.cli.spec;
+.tst.cli.specNames:.tst.cli.spec`name;
+.tst.cli.flagNames:exec name from .tst.cli.spec where kind in `flag`disable;
+.tst.cli.numericNames:exec name from .tst.cli.spec where kind in `integer`positive`percent;
+.tst.cli.enumSpecs:select from .tst.cli.spec where kind=`enum;
+.tst.cli.assignments:select from .tst.cli.spec where not null target;
 
-/ The three spec lists are positionally coupled; refuse to load if an edit to
-/ one of them ever leaves them misaligned (a silent mislabel otherwise).
-if[not (count .tst.cli.specNames) = count .tst.cli.specAliases;
-    '"cli option schema mismatch: specNames vs specAliases"];
-if[not (count .tst.cli.specNames) = count .tst.cli.specKinds;
-    '"cli option schema mismatch: specNames vs specKinds"];
-if[not all .tst.cli.numericNames in .tst.cli.specNames;
-    '"cli option schema mismatch: numericNames not in specNames"];
-
-.tst.cli.expandAliases:{[aliases]
-    raze {("-",x; "--",x)} each aliases
- };
-
-.tst.cli.optionTokens:raze .tst.cli.expandAliases each .tst.cli.specAliases;
-.tst.cli.optionNames:raze {[name; aliases] (2 * count aliases) # enlist name}'[.tst.cli.specNames; .tst.cli.specAliases];
-.tst.cli.optionKinds:raze {[kind; aliases] (2 * count aliases) # enlist kind}'[.tst.cli.specKinds; .tst.cli.specAliases];
+/ Use config bounds where the CLI has the same contract. Positive and percent
+/ rules cover CLI-only options and the stricter CLI minimum for flake-window.
+.tst.cli.numericBounds:{[spec]
+    sharedNames: exec name from spec where kind=`integer;
+    bounds: select name, minimum, maximum from .tst.configIntegerRules where name in sharedNames;
+    if[count[bounds] <> count sharedNames; '"cli option missing configuration integer bounds"];
+    standalone: select name, minimum:"j"$kind=`positive, maximum:?[`percent=kind;100;0W]
+        from spec where kind in `positive`percent;
+    `name xkey bounds,standalone
+ } .tst.cli.spec;
+.tst.cli.aliasLookup: raze {[row]
+    tokens: raze {("-",x; "--",x)} each row`aliases;
+    ([]token:tokens; name:count[tokens]#row`name)
+ } each .tst.cli.spec;
+.tst.cli.optionTokens: .tst.cli.aliasLookup`token;
+.tst.cli.optionNames: .tst.cli.aliasLookup`name;
+if[(count .tst.cli.specNames)<>count distinct .tst.cli.specNames;'"duplicate CLI option name"];
+if[(count .tst.cli.optionTokens)<>count distinct .tst.cli.optionTokens;'"duplicate CLI alias"];
 
 .tst.cli.emptyOptions:{[]
-    .tst.cli.specNames!
-        {$[x ~ `flag; 0b; ""]} each .tst.cli.specKinds
+    .tst.cli.specNames!{$[x in `flag`disable;0b;""]} each .tst.cli.spec`kind
  };
 
 .tst.cli.error:{[message]
@@ -65,8 +215,7 @@ if[not all .tst.cli.numericNames in .tst.cli.specNames;
 / boolean; value options use the last occurrence (last duplicate wins).
 .tst.cli.resolveOption:{[occNames; occPositions; valuePositions; values; numericPositions; numericValues; name]
     matches: where occNames = name;
-    kind: .tst.cli.specKinds .tst.cli.specNames ? name;
-    if[kind ~ `flag; :0 < count matches];
+    if[name in .tst.cli.flagNames; :0 < count matches];
     if[0 = count matches; :""];
     chosenPosition: occPositions last matches;
     if[chosenPosition in numericPositions;
@@ -82,8 +231,27 @@ if[not all .tst.cli.numericNames in .tst.cli.specNames;
     eq: token ? "=";
     if[eq >= count token; :enlist token];
     name: eq # token;
-    if[not `value ~ .tst.cli.optionKinds .tst.cli.optionTokens ? name; :enlist token];
+    index:.tst.cli.optionTokens ? name;
+    if[(index=count .tst.cli.optionTokens) or .tst.cli.optionNames[index] in .tst.cli.flagNames; :enlist token];
     (name; (eq + 1) _ token)
+ };
+
+.tst.cli.enumError:{[options;shardCount]
+    specs:.tst.cli.enumSpecs;
+    i:0;
+    while[i<count specs;
+        row:specs i;
+        raw:options row`name;
+        profile:row[`name]~`reportProfile;
+        if[profile and 0=count raw;
+            raw:.tst.toString @[get;`.tst.app.reportProfile;`full]];
+        choices:string each row`choices;
+        if[(profile or 0<count raw) and not (lower raw) in choices;
+            :(first row`aliases)," must be one of: ",", " sv choices];
+        if[profile and (shardCount>1) and not "full"~lower raw;
+            :"sharded runs require report-profile full"];
+        i+:1];
+    ""
  };
 
 / Parse command-line tokens once into normalized options, mode, and positionals.
@@ -114,8 +282,7 @@ if[not all .tst.cli.numericNames in .tst.cli.specNames;
     isOption: tokenIndexes < count .tst.cli.optionTokens;
     optionPositions: where isOption;
     occurrenceNames: .tst.cli.optionNames tokenIndexes optionPositions;
-    occurrenceKinds: .tst.cli.optionKinds tokenIndexes optionPositions;
-    valuePositions: optionPositions where occurrenceKinds = `value;
+    valuePositions: optionPositions where not occurrenceNames in .tst.cli.flagNames;
 
     missingPositions: valuePositions where valuePositions >= -1 + count preTokens;
     if[count missingPositions;
@@ -172,22 +339,15 @@ if[not all .tst.cli.numericNames in .tst.cli.specNames;
         :.tst.cli.error "Invalid integer for ",
             preTokens[numericValuePositions badIndex], ": ", numericTexts badIndex];
 
-    invalidRanges: where
-        (numericValues < 0) or
-        ((numericOptionNames = `isolateTimeout) and numericValues = 0) or
-        ((numericOptionNames in `isolateWorkers`shardCount`coverageContextMax`coverageContextEntryMax`maxMutants) and numericValues = 0) or
-        ((numericOptionNames in `flakeEvidenceMin`benchmarkMinSamples) and numericValues < 2) or
-        ((numericOptionNames = `benchmarkAlphaPercent) and numericValues = 0) or
-        ((numericOptionNames in `flakeFailureMin`flakeWindow) and numericValues = 0) or
-        ((numericOptionNames in .tst.cli.percentNames) and numericValues > 100);
+    bounds:.tst.cli.numericBounds ([]name:`symbol$numericOptionNames);
+    invalidRanges:where (numericValues<bounds`minimum) or numericValues>bounds`maximum;
     if[count invalidRanges;
-        badIndex: first invalidRanges;
-        numericValuePositions: valuePositions where numericMask;
-        requirement: $[numericOptionNames[badIndex] in `isolateTimeout`isolateWorkers`shardCount`coverageContextMax`coverageContextEntryMax`flakeFailureMin`flakeWindow`maxMutants; "> 0";
-                       numericOptionNames[badIndex] in `flakeEvidenceMin`benchmarkMinSamples; ">= 2";
-                       numericOptionNames[badIndex]~`benchmarkAlphaPercent; "between 1 and 100";
-                       numericOptionNames[badIndex] in .tst.cli.percentNames; "between 0 and 100";
-                       ">= 0"];
+        badIndex:first invalidRanges;
+        numericValuePositions:valuePositions where numericMask;
+        low:bounds[badIndex;`minimum];
+        high:bounds[badIndex;`maximum];
+        requirement:$[high<>0W;"between ",string[low]," and ",string high;
+            low=1;"> 0";">= ",string low];
         :.tst.cli.error "Value must be ", requirement, " for ",
             preTokens[numericValuePositions badIndex], ": ", numericTexts badIndex];
 
@@ -216,20 +376,8 @@ if[not all .tst.cli.numericNames in .tst.cli.specNames;
     shardCount:$[10h=type options`shardCount;1j;"j"$options`shardCount];
     if[shardIndex>=shardCount;
         :.tst.cli.error "shard-index must be less than shard-count"];
-    shardUnit:$[0=count options`shardUnit;"file";lower options`shardUnit];
-    if[not shardUnit in ("file";"test";"case");
-        :.tst.cli.error "shard-unit must be one of: file, test, case"];
-    reportProfile:$[0=count options`reportProfile;
-        lower .tst.toString @[get;`.tst.app.reportProfile;`full];
-        lower options`reportProfile];
-    if[not reportProfile in ("full";"results";"telemetry");
-        :.tst.cli.error "report-profile must be one of: full, results, telemetry"];
-    if[(shardCount>1) and not ("full"~reportProfile);
-        :.tst.cli.error "sharded runs require report-profile full"];
-    if[(0<count options`junitNames) and not (lower options`junitNames) in ("resq";"qspec");
-        :.tst.cli.error "junit-names must be one of: resq, qspec"];
-    if[(0<count options`xunitFormat) and not (lower options`xunitFormat) in ("xunit2";"qspec");
-        :.tst.cli.error "xunit-format must be one of: xunit2, qspec"];
+    enumProblem:.tst.cli.enumError[options;shardCount];
+    if[count enumProblem;:.tst.cli.error enumProblem];
     if[0<count options`labels;
         parsedLabels:.tst.parseLabelJson options`labels;
         if[not parsedLabels`ok;
@@ -284,9 +432,13 @@ if[not all .tst.cli.numericNames in .tst.cli.specNames;
             ("/" sv string wanted), " report is written."];
  };
 
-/ Usage text. Kept deliberately short: it lists the flags a user reaches for
-/ without docs and points at API_REFERENCE.md for the full set, rather than
-/ drifting into a second, staler copy of that table.
+.tst.cli.helpLines:{[sectionName]
+    entries:select from .tst.cli.spec where section=sectionName;
+    raze {$[10h=type x; enlist x; x]} each (`helpOrder xasc entries)`help
+ };
+
+/ Short help includes the common options for each mode and points at the full
+/ reference. Grouped spellings share a single help entry.
 printUsage:{[]
     {-1 x;} each (
         "resQ ", .resq.VERSION, " - testing, benchmarking and discovery for kdb+/q";
@@ -303,88 +455,30 @@ printUsage:{[]
         "  mutate <source>       Plant small bugs in functions and report the ones";
         "                        no test notices (see MUTATION below)";
         "";
-        "COMMON OPTIONS";
-        "  -strict               Fail on no tests, all-skipped, a test with no assertion,";
-        "                        or a must whose condition is an empty list";
-        "  -isolate              Run each test FILE in its own q process (survives";
-        "                        exit/hang/wsfull); -isolateTimeout N caps each file (s)";
-        "                        Fault containment only: not a security sandbox";
-        "  -isolateWorkers N     Run N isolated files at once (default 1); every";
-        "                        worker consumes one q runtime/licence allocation";
-        "  -maxTestTime N        Flag a returned test over N ms; cannot preempt hangs";
-        "  -pass                 Suppress resQ framework/report chatter and artifacts;";
-        "                        application, test, and q runtime output may remain";
-        "  -quiet                Suppress per-file and passing-suite output";
-        "  -only PAT / -exclude PAT     Filter suites by title glob";
-        "  -tag T / -exclude-tag T      Filter suites by #tag";
-        "  -desc                 List suites and tests without running them";
-        "  -root-load            Load test files into the root namespace (no per-file";
-        "                        sandbox), for applications that define root globals";
+        "COMMON OPTIONS"),
+        .tst.cli.helpLines[`common],(
         "  -- PATH ...           Treat what follows as paths, even with a leading dash";
         "                        (spelled -paths when invoking q resq.q directly)";
         "  -args ...             Everything after -args is left for the application";
-        "                        (.resq.appArgs, .z.x); resQ does not parse it";
-        "  -ff / -fh             Fail fast / fail hard";
-        "  -random-order -seed N Replayable private-PRNG file/suite/test order";
-        "  -last-failed | -failed-first  Select/prioritize tests from stable-ID history";
-        "  -flake-proposals       Write suggestions without changing quarantine policy";
-        "  -quarantine-non-blocking  Let active, unexpired quarantines not fail the run";
-        "  -snapshot-audit       Write a complete/partial snapshot inventory";
-        "  -snapshot-gate        Require complete inventory with no missing/obsolete snapshots";
-        "  -benchmark-baseline FILE  Compare perf samples with a versioned baseline";
-        "  -benchmark-gate       Fail on significant, practically meaningful regressions";
-        "  -shard-index I -shard-count N  Run zero-based deterministic shard I/N";
-        "  -shard-unit file|test|case      Select the shard boundary (default file)";
-        "  -plugin FILES         Load trusted comma-separated plugin files";
-        "  -strict-plugins       Turn observer/reporter failures into run errors";
-        "  -labels JSON          Add bounded string labels (CLI overrides env/config)";
-        "  -no-vcs               Disable repository context discovery";
+        "                        (.resq.appArgs, .z.x); resQ does not parse it"),
+        .tst.cli.helpLines[`selection],(
         "";
-        "REPORTS";
-        "  -junit | -xunit | -json      Write a report to -outDir (default '.')";
-        "  -junit-names resq|qspec  JUnit test names: suite classname (default) or";
-        "                        qspec's \"should ...\" names (bin/qspec's default)";
-        "  -xunit-format xunit2|qspec  -xunit schema: xUnit.net v2 (default) or qspec's";
-        "                        own test-suite/test-case file (bin/qspec's default)";
-        "  -report-profile full|results|telemetry  JSON evidence profile (default full)";
-        "                        Sharding and release qualification require full";
-        "  -final-diffs [-final-diff-limit N]  Repeat bounded diffs in the final report";
-        "  -outDir DIR                  Where reports and coverage files go";
-        "  -scaffold                    discover: also write missingTests/ stubs";
+        "REPORTS"),
+        .tst.cli.helpLines[`reports],(
         "";
         "COVERAGE";
-        "  Coverage cannot run with -isolate; use separate correctness/coverage lanes";
-        "  -cov-statements       Measure per-STATEMENT coverage. Without it coverage";
-        "                        is function-level only and reports no line data";
-        "  -cov-branches         Measure if/while/$ conditional edges";
-        "  -cov-contexts         Attribute hits to stable test IDs (opt-in)";
-        "  -cov-attempt-contexts Attribute retry hits to stable attempt IDs";
-        "  -cov-context-max N / -cov-context-entry-max N  Bound attribution memory";
-        "  -cov-min N            Fail the run below N% coverage (0-100)";
-        "  -cov-functions-min N  Gate complete function reachability";
-        "  -cov-lines-min N      Gate measured statements; partial data fails closed";
-        "  -cov-completeness-min N  Gate statement instrumentation completeness";
-        "  -cov-branches-min N   Gate branch-edge coverage; partial data fails closed";
-        "  -cov-branch-completeness-min N  Gate branch-site instrumentation";
-        "  -cov-allow-partial    Allow a line gate to use a partial denominator";
-        "  --source PATHS        Source files/directories to inventory (comma-separated)";
-        "  -cov-include / -cov-exclude PATS   Comma-separated path filters";
+        "  Coverage cannot run with -isolate; use separate correctness/coverage lanes"),
+        .tst.cli.helpLines[`coverage],(
         "";
         "MUTATION";
-        "  resq mutate src/a.q [src/b.q:10-40 ...]   Files, directories or line ranges";
-        "  -tests PATHS          Test files or directories to run (default tests/)";
-        "  -since REV            Only mutate lines changed since a git revision";
-        "  -mutators LIST        Comma-separated: arithmetic, comparison, logical,";
-        "                        keyword, constant, condition, statement (default all)";
-        "  -max-mutants N        Run an even sample of at most N mutants";
-        "  -mutation-min N       Exit 1 when the mutation score is below N% (0-100)";
+        "  resq mutate src/a.q [src/b.q:10-40 ...]   Files, directories or line ranges"),
+        .tst.cli.helpLines[`mutation],(
         "  -isolateWorkers N     Run N mutants at once; -json writes mutation-report.json";
         "";
         "EXIT CODES";
         "  0 pass   1 failure   3 no test files   4 load error";
-        "";
-        "  -v/--version    Print version";
-        "  --help          This message";
+        ""),
+        .tst.cli.helpLines[`footer],(
         "";
         "Full reference: docs/API_REFERENCE.md");
  };
@@ -404,176 +498,64 @@ parseModeArgs:{[args]
     `mode`args!(mode; rest)
  };
     
+.tst.cli.expandTags:{[s]
+    / Title tags carry a leading # while programmatic tags can be bare.
+    raze {[t] name:string t;t,$["#"=first name;`$1_name;`$"#",name]} each `$"," vs s
+ };
+
+.tst.cli.applyOption:{[row;option]
+    kind:row`kind;
+    if[kind in `flag`disable;
+        if[option;row[`target] set kind~`flag];
+        :()];
+    if[0=count option;:()];
+    row[`target] set $[kind~`csv;"," vs option;
+        kind~`enum;`$lower option;
+        kind~`tags;.tst.cli.expandTags option;
+        option];
+ };
+
 initCLI:{[parsed]
-    / Apply only normalized values from parseCLI; .z.x is never reparsed here.
-    options: parsed`options;
-    reportNames: `junit`xunit`json;
-    .tst.app.reportFormats: reportNames where options reportNames;
-    if[options`debug; .resq.DEBUG: 1b];
-    if[options`perf; .tst.app.runPerformance: 1b];
-    / qspec's -pass means "run and return the status, but print no result".
-    / quiet also suppresses loading/audit chatter; initReporting installs a
-    / no-op reporter so summaries and file reporters are suppressed as well.
-    if[options`passOnly; .tst.app.passOnly: 1b; .tst.app.quiet: 1b];
-    if[options`junit; .resq.config.fmt: `junit; .tst.app.xmlOutput: 1b];
-    / -xunit used to force outDir to "test-results", so it alone wrote to a
-    / SUBDIRECTORY while -junit and -json wrote to outDir itself. That was
-    / undocumented -- every doc promises outDir/test-results.xml (default ".")
-    / -- and made the reporters inconsistent for no stated reason. An explicit
-    / -outDir still wins for all three (applied below).
-    if[options`xunit; .resq.config.fmt: `xunit; .tst.app.xmlOutput: 1b];
-    if[options`json; .resq.config.fmt: `json; .tst.app.xmlOutput: 0b];
-    .tst.app.exitImmediately: 1b ~ options`exit;
-    if[options`noquit; .tst.app.exit: 0b];
-    if[options`exit; .tst.app.exit: 1b; .tst.app.exitImmediately: 1b];
-    if[options`strict; .tst.app.strict: 1b];
-    / Restore qspec's musteq (`=`) and mustne (`<>`) semantics so an unported
-    / qspec suite runs unchanged. See docs/MIGRATION.md.
-    if[options`qspecCompat; .tst.app.qspecCompat: 1b];
-    / qspec's loader takes every *.q file under a directory argument; resQ's
-    / default takes test_*.q and *_test.q. bin/qspec passes this so an
-    / existing qspec tree is found without renaming its files.
-    if[options`qspecDiscovery; .tst.app.qspecDiscovery: 1b];
-    / Load test files into the root namespace instead of a per-file sandbox.
-    / Application code that returns to root with `\d .` defines its globals
-    / there, and a sandboxed test cannot reach them by bare name.
-    if[options`rootLoad; .tst.app.rootLoad: 1b];
-    / Statement-level coverage rewrites function bodies at load time, so it is
-    / opt-in: see docs/COVERAGE.md for what it costs and what it buys.
-    if[options`covStatements; .tst.coverageStatements: 1b];
-    if[options`covBranches;
-        .tst.coverageBranches:1b;
-        .tst.app.runCoverage:1b];
-    if[options`covContexts;.tst.coverageContexts:1b];
-    if[options`covAttemptContexts;
-        .tst.coverageAttemptContexts:1b;
-        .tst.coverageContexts:1b];
-    if[options`allowPartialLineCoverage; .tst.app.allowPartialLineCoverage: 1b];
-    if[options`noLineAnnotations; .tst.app.expectationLineAnnotations: 0b];
-    if[options`quiet; .tst.app.quiet: 1b];
-    if[options`randomOrder; .tst.app.randomOrder: 1b];
-    if[not 10h=type options`seed; .tst.app.executionSeed: "j"$options`seed];
-    if[options`lastFailed; .tst.app.lastFailed: 1b];
-    if[options`failedFirst; .tst.app.failedFirst: 1b];
-    if[options`strictPlugins; .tst.app.strictPlugins:1b];
-    if[options`quarantineNonBlocking;.tst.app.quarantineNonBlocking:1b];
-    if[options`flakeProposals;.tst.app.flakeProposalsEnabled:1b];
-    if[options`snapshotAudit;.tst.app.snapshotAudit:1b];
+    / Apply normalized options, never reparse .z.x. Absent settings keep the
+    / value supplied by config or by the embedding application.
+    options:parsed`options;
+    writes:.tst.cli.assignments;
+    .tst.cli.applyOption'[writes;options writes`name];
+    reportNames:`junit`xunit`json;
+    .tst.app.reportFormats:reportNames where options reportNames;
+    if[options`passOnly;.tst.app.passOnly:1b;.tst.app.quiet:1b];
+    if[options`junit;.resq.config.fmt:`junit;.tst.app.xmlOutput:1b];
+    if[options`xunit;.resq.config.fmt:`xunit;.tst.app.xmlOutput:1b];
+    if[options`json;.resq.config.fmt:`json;.tst.app.xmlOutput:0b];
+    .tst.app.exitImmediately:1b~options`exit;
+    if[options`noquit;.tst.app.exit:0b];
+    if[options`exit;.tst.app.exit:1b];
     if[options`snapshotGate;.tst.app.snapshotGate:1b;.tst.app.snapshotAudit:1b];
     if[options`benchmarkGate;.tst.app.benchmarkGate:1b;.tst.app.runPerformance:1b];
-    if[options`benchmarkAcceptEnvironment;.tst.app.benchmarkAcceptEnvironment:1b];
-    if[0<count options`pluginFiles;.tst.app.pluginFiles:"," vs options`pluginFiles];
-    if[0<count options`stateFile; .tst.app.stateFile: options`stateFile];
-    if[not 10h=type options`shardIndex; .tst.app.shardIndex:"j"$options`shardIndex];
-    if[not 10h=type options`shardCount; .tst.app.shardCount:"j"$options`shardCount];
-    if[0<count options`shardUnit;.tst.app.shardUnit:`$lower options`shardUnit];
-    if[0<count options`reportProfile;.tst.app.reportProfile:`$lower options`reportProfile];
-    if[0<count options`junitNames;.tst.app.junitNames:`$lower options`junitNames];
-    if[0<count options`xunitFormat;.tst.app.xunitFormat:`$lower options`xunitFormat];
-    if[options`noVcs;.tst.app.vcsProbe:0b];
-    if[options`finalDiffs;.tst.app.finalDiffs:1b];
-    if[not 10h=type options`finalDiffLimit;
-        .tst.app.finalDiffLimit:"j"$options`finalDiffLimit];
-    if[99h=type options`labels;
-        .tst.app.labels:.tst.mergeLabels[.tst.app.labels;options`labels]];
-    if[0<count options`flakeHistoryFile;.tst.app.flakeHistoryFile:options`flakeHistoryFile];
-    if[0<count options`quarantineFile;.tst.app.quarantineFile:options`quarantineFile];
-    if[0<count options`flakeProposalFile;.tst.app.flakeProposalFile:options`flakeProposalFile];
-    if[not 10h=type options`flakeEvidenceMin;.tst.app.flakeEvidenceMin:"j"$options`flakeEvidenceMin];
-    if[not 10h=type options`flakeFailureMin;.tst.app.flakeFailureMin:"j"$options`flakeFailureMin];
-    if[not 10h=type options`flakeWindow;.tst.app.flakeWindow:"j"$options`flakeWindow];
-    if[0<count options`benchmarkBaseline;
+    if[count options`benchmarkBaseline;
         .tst.app.benchmarkBaseline:options`benchmarkBaseline;
         .tst.app.runPerformance:1b];
-    if[not 10h=type options`benchmarkAlphaPercent;
-        .tst.app.benchmarkAlphaPercent:"j"$options`benchmarkAlphaPercent];
-    if[not 10h=type options`benchmarkEffectMin;
-        .tst.app.benchmarkEffectMin:"j"$options`benchmarkEffectMin];
-    if[not 10h=type options`benchmarkMinSamples;
-        .tst.app.benchmarkMinSamples:"j"$options`benchmarkMinSamples];
-
-    / Process-isolation mode: each discovered test FILE runs in its own q
-    / subprocess (see lib/isolate.q). -isolateTimeout sets the per-FILE wall
-    / clock cap in seconds (default 300), enforced via the `timeout` binary.
-    / -isolateWorkers N runs N files at once. Default 1 (strictly sequential), so
-    / the reliability path everyone already relies on is unchanged unless asked.
-    if[options`isolate; .tst.app.isolate: 1b];
-    if[options`isolateChild; .tst.app.isolateChild: 1b];
-    if[0 < count options`isolateTimeout;
-        .tst.app.isolateTimeout: options`isolateTimeout];
-    if[0 < count options`isolateWorkers;
-        .tst.app.isolateWorkers: options`isolateWorkers];
-    if[0 < count options`maxTestTime;
-        .tst.app.maxTestTime: options`maxTestTime];
-    if[0 < count options`fuzzLimit;
-        .tst.output.fuzzLimit: options`fuzzLimit];
-
-    / Mutation testing (lib/mutate.q). A plan marks this process as one of the
-    / children `resq mutate` starts; the rest configure the parent.
-    if[0 < count options`mutationPlan;
-        if[not .tst.mutate.startChild[`.tst.mutate.child; options`mutationPlan];
-            -2 "resQ ERROR: unreadable mutation plan: ", options`mutationPlan;
+    if[99h=type options`labels;
+        .tst.app.labels:.tst.mergeLabels[.tst.app.labels;options`labels]];
+    if[count options`mutationPlan;
+        if[not .tst.mutate.startChild[`.tst.mutate.child;options`mutationPlan];
+            -2 "resQ ERROR: unreadable mutation plan: ",options`mutationPlan;
             exit 1]];
-    if[0 < count options`mutationTests; .tst.app.mutationTests: "," vs options`mutationTests];
-    if[0 < count options`mutators; .tst.app.mutators: options`mutators];
-    if[0 < count options`mutationSince; .tst.app.mutationSince: options`mutationSince];
-    if[not 10h = type options`mutationMin; .tst.app.mutationMin: "j"$options`mutationMin];
-    if[not 10h = type options`maxMutants; .tst.app.maxMutants: "j"$options`maxMutants];
 
-    / Coverage Support
-    .tst.app.runCoverage: 0b;
-    if[options`coverage; .tst.app.runCoverage: 1b];
-    if[1b~@[get;`.tst.coverageStatements;0b]; .tst.app.runCoverage: 1b];
-    if[options`covBranches;.tst.app.runCoverage:1b];
-    if[1b~@[get;`.tst.coverageBranches;0b];.tst.app.runCoverage:1b];
-    if[(options`covContexts) or options`covAttemptContexts;
-        .tst.app.runCoverage:1b];
-    if[1b~@[get;`.tst.coverageContexts;0b];.tst.app.runCoverage:1b];
-    if[not 10h = type options`coverageMin;
-        .tst.app.coverageMin: options`coverageMin;
-        .tst.app.runCoverage: 1b];
-    if[0 < @[get; `.tst.app.coverageMin; 0]; .tst.app.runCoverage: 1b];
-    / Any coverage threshold set in resq.json turns coverage (and its matching
-    / instrumentation mode) on, as its CLI flag does.
-    if[0 < @[get; `.tst.app.coverageFunctionMin; 0]; .tst.app.runCoverage: 1b];
-    if[any 0 < @[get;;0] each `.tst.app.coverageLineMin`.tst.app.coverageCompletenessMin;
-        .tst.coverageStatements: 1b;
-        .tst.app.runCoverage: 1b];
-    if[any 0 < @[get;;0] each `.tst.app.coverageBranchMin`.tst.app.coverageBranchCompletenessMin;
-        .tst.coverageBranches: 1b;
-        .tst.app.runCoverage: 1b];
-    if[not 10h=type options`coverageFunctionMin;
-        .tst.app.coverageFunctionMin:options`coverageFunctionMin;
-        .tst.app.runCoverage:1b];
-    if[not 10h=type options`coverageLineMin;
-        .tst.app.coverageLineMin:options`coverageLineMin;
-        .tst.coverageStatements:1b;
-        .tst.app.runCoverage:1b];
-    if[not 10h=type options`coverageCompletenessMin;
-        .tst.app.coverageCompletenessMin:options`coverageCompletenessMin;
-        .tst.coverageStatements:1b;
-        .tst.app.runCoverage:1b];
-    if[not 10h=type options`coverageBranchMin;
-        .tst.app.coverageBranchMin:options`coverageBranchMin;
-        .tst.coverageBranches:1b;
-        .tst.app.runCoverage:1b];
-    if[not 10h=type options`coverageBranchCompletenessMin;
-        .tst.app.coverageBranchCompletenessMin:options`coverageBranchCompletenessMin;
-        .tst.coverageBranches:1b;
-        .tst.app.runCoverage:1b];
-    if[not 10h=type options`coverageContextMax;
-        .tst.coverageContextMax:"j"$options`coverageContextMax];
-    if[not 10h=type options`coverageContextEntryMax;
-        .tst.coverageContextEntryMax:"j"$options`coverageContextEntryMax];
-    
-    / Coverage include/exclude filters.
-    if[0 < count options`coverageInclude;
-        .tst.app.coverageInclude: "," vs options`coverageInclude];
-    if[0 < count options`coverageExclude;
-        .tst.app.coverageExclude: "," vs options`coverageExclude];
-    if[0 < count options`coverageSources;
-        .tst.app.coverageSources: "," vs options`coverageSources;
-        .tst.app.runCoverage: 1b];
+    / A CLI threshold of zero explicitly requests measurement. Config thresholds
+    / enable the corresponding mode when positive.
+    functionThresholds:`coverageMin`coverageFunctionMin;
+    lineThresholds:`coverageLineMin`coverageCompletenessMin;
+    branchThresholds:`coverageBranchMin`coverageBranchCompletenessMin;
+    requested:{[opts;names]
+        (any 10h<>type each opts names) or any 0<@[get;;0] each ` sv/: `.tst.app,/:names
+        }[options;];
+    if[requested lineThresholds;.tst.coverageStatements:1b];
+    if[requested branchThresholds;.tst.coverageBranches:1b];
+    if[options`covAttemptContexts;.tst.coverageContexts:1b];
+    .tst.app.runCoverage:options[`coverage] or (requested functionThresholds) or
+        (0<count options`coverageSources) or
+        any 1b~/:@[get;;0b] each `.tst.coverageStatements`.tst.coverageBranches`.tst.coverageContexts;
 
     / Version check
     if[options`version; @[{-1 x;}; "resQ version ", .resq.VERSION; {[e] ::}]; exit 0];
@@ -583,38 +565,6 @@ initCLI:{[parsed]
     / the reader having read enough, not an error to print a q trace for.
     if[options`help; @[.tst.printUsage; ::; {[e] ::}]; exit 0];
 
-    / discover mode writes a test scaffold only when asked. Generating files into
-    / the caller's tree is not what "scan and report" implies, and it used to
-    / happen with no flag and no prompt.
-    if[options`scaffold; .tst.app.scaffold: 1b];
-
-    if[0 < count options`outDir;
-        .resq.config.outDir: options`outDir];
-    
-    if[options`describe; .tst.app.describeOnly: 1b; .tst.output.mode: `describe];
-    
-    if[options`failFast; .tst.app.failFast: 1b];
-    if[options`failHard; .tst.app.failHard: 1b];
-    
-    / runSpecs / excludeSpecs are TITLE glob patterns matched with `like` in
-    / runner.q's filterSpecs (`spec[`title] like pattern`). `like` requires a
-    / STRING pattern -- a symbol pattern raises 'type -- so these must be lists
-    / of strings, not symbols (cf. tests/test_runner.q which sets `enlist "a*"`).
-    if[0 < count options`exclude;
-        .tst.app.excludeSpecs: "," vs options`exclude];
-    if[0 < count options`only;
-        .tst.app.runSpecs: "," vs options`only];
-
-    / Tag-based filtering. Tags are matched by `in` against spec[`tags] in
-    / runner.q's filterSpecs. The DSL (ui.q) stores a title tag WITH its leading
-    / "#" (e.g. "describe ... #fast" -> `#fast), while config/programmatic tags
-    / use the bare symbol (`fast). A user typing `-tag fast` means either, so we
-    / expand each entry to BOTH the bare and "#"-prefixed symbol; `in` then
-    / matches whichever form the suite actually carries.
-    tagExpand: {[s] raze {[t] s: string t; t, $["#" = first s; `$1 _ s; `$"#", s]} each `$"," vs s};
-    if[0 < count options`tag;
-        .tst.app.tagFilter: tagExpand options`tag];
-    if[0 < count options`excludeTag;
-        .tst.app.excludeTagFilter: tagExpand options`excludeTag];
+    if[options`describe;.tst.app.describeOnly:1b;.tst.output.mode:`describe];
  };
 \d .
