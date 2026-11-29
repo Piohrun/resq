@@ -27,26 +27,18 @@
 / limits for users.
 / ============================================================================
 
+.resq.require .resq.PKGLOADING,"/qlex.q"
 .resq.require .resq.PKGLOADING,"/static_analysis.q"
 
-.tst.loadGraph.idChars: .Q.a,.Q.A,.Q.n,"._";
+.tst.loadGraph.idChars: .tst.qlex.identChars;
 .tst.loadGraph.symChars: .tst.loadGraph.idChars,":/";
 
 / Functions that load the path they are given. resQ's own, plus qutil's.
 .tst.loadGraph.builtinLoaders: (".utl.require";".resq.require";".tst.loadSource";".tst.sysl";".utl.loadQFile";".resq.util.loadQFile");
 
-/ Line classes: 0 lone "/", 1 lone "\", 2 anything else.
-/ Line state: the number of open block comments (q nests them), 0 in code,
-/ -1 after the script terminator.
-.tst.loadGraph.lineStep:{[state;class]
-    $[state < 0; state;
-      class = 0; state + 1;
-      class = 1; $[state = 0; -1; state - 1];
-      state]
- };
-/ Character classes: 0 quote, 1 backslash, 2 comment slash, 3 newline, 4 other.
-/ Character states: 0 code, 1 string, 2 string after a backslash, 3 comment.
-.tst.loadGraph.charTransitions: (1 0 3 0 0;0 2 1 1 1;1 1 1 1 1;3 3 3 0 3);
+/ Lexical primitives delegated to the unified qlex scanner.
+.tst.loadGraph.lineStep: .tst.qlex.lineStep;
+.tst.loadGraph.charTransitions: .tst.qlex.transitions;
 
 / canonical path (symbol) -> (fingerprint; lexed file; literal scan; loader
 / names already scanned for; one call scan per such name). An unchanged file is
@@ -59,30 +51,20 @@
 / Lexing
 / ----------------------------------------------------------------------------
 
-.tst.loadGraph.rstrip:{[s]
-    keep: where not s in " \t\r";
-    $[count keep; (1+last keep)#s; ""]
- };
+.tst.loadGraph.rstrip: .tst.qlex.rstrip;
 
 .tst.loadGraph.emptyLex:{[]
     `txt`code`opens`closes`lead`starts`nsPos`nsName`loads`unreadable!
         ("";"";`long$();`long$();`boolean$();enlist 0j;`long$();();();0b)
  };
 
-/ 1b for each line of a k) statement: the k) line and the lines that continue
-/ it, up to the next line that starts a statement of its own.
-.tst.loadGraph.kStatements:{[lines;live;sys]
-    kStart: live and lines like "k)*";
-    if[not any kStart; :kStart];
-    first1: {$[count x; first x; " "]} each lines;
-    starter: (live and not first1 in " \t/") or sys;
-    {[inK;row] row[0] or inK and not row 1}\[0b; flip (kStart; starter)]
- };
+/ 1b for each line of a k) statement: delegated to .tst.qlex.kStatements.
+.tst.loadGraph.kStatements: .tst.qlex.kStatements;
 
 / Lex a file given as the list of lines read0 returns.
 /   txt     source joined by "\n", with block comments, text after the script
-/           terminator, "\cmd" lines and k) statements emptied (line numbers
-/           are preserved)
+/           terminator, "\cmd" lines (with continuations) and k) statements
+/           emptied (line numbers are preserved)
 /   code    txt with string contents and comments blanked; both quotes of a
 /           string are kept so a literal's extent is visible
 /   opens   offsets of opening quotes; closes: offsets of the matching quotes
@@ -93,75 +75,50 @@
 /   loads   targets of "\l target" lines
 .tst.loadGraph.lex:{[lines]
     lx: .tst.loadGraph.emptyLex[];
-    lines: $[10h=type lines; enlist lines; lines];
-    if[0=count lines; :lx];
-    if["#!"~2 sublist first lines; lines[0]: ""];
-
-    / Whole-line structure first: q decides block comments, the terminator and
-    / system commands per line, before it looks at any character.
-    stripped: .tst.loadGraph.rstrip each lines;
-    lineClass: ?[stripped~\:enlist "/"; 0; ?[stripped~\:enlist "\\"; 1; 2]];
-    after: .tst.loadGraph.lineStep\[0; lineClass];
-    live: (0=0, -1 _ after) and lineClass=2;
-    sys: live and lines like "\\*";
-    sysIdx: where sys;
-    sysLines: lines sysIdx;
+    ls: .tst.qlex.lineStructure lines;
+    rawLines: ls`lines;
+    if[0 = count rawLines; :lx];
+    sysIdx: where ls`sys;
+    sysLines: rawLines sysIdx;
     isLoad: $[count sysIdx; sysLines like "\\l *"; `boolean$()];
-    isNs: $[count sysIdx; sysLines like "\\d *"; `boolean$()];
-    lx[`loads]: {first " " vs trim 3 _ x} each sysLines where isLoad;
-    nsLine: sysIdx where isNs;
-    nsName: {n: (), first " " vs trim 3 _ x; $[n~enlist "."; ""; n]} each sysLines where isNs;
+    if[any isLoad;
+        lx[`loads]: .tst.qlex.loadCommandPath each 3 _/: sysLines where isLoad];
 
-    / A k) statement is k, not q: the ")" of its prefix counted as a closing
-    / bracket, every depth after it was one off, and resq mutate found no
-    / function after the line. It is emptied with its continuation lines.
-    dead: where (not live and not sys) or .tst.loadGraph.kStatements[lines; live; sys];
-    lines[dead,sysIdx]: (count dead,sysIdx)#enlist "";
-    txt: "\n" sv lines;
-    starts: 0, -1 _ sums 1+count each lines;
+    / Empty non-code lines (block comments, after script terminator, shebang,
+    / `\cmd` + continuations, `k)` statements) while preserving line numbers.
+    dead: where not ls`codeLine;
+    codeLines: $[count dead; @[rawLines; dead; :; (count dead)#enlist ""]; rawLines];
+    txt: "\n" sv codeLines;
+    starts: 0, -1 _ sums 1 + count each codeLines;
     lx[`starts]: starts;
-    lx[`nsPos]: starts nsLine;
-    lx[`nsName]: nsName;
-    if[0=count txt; :lx];
 
-    cls: "\"\\/\n"?txt;
-    slashOk: 1b, (-1 _ txt) in " \t\n";
-    cls[where (cls=2) and not slashOk]: 4;
-    st: 0, -1 _ .tst.loadGraph.charTransitions\[0; cls];
-    closes: where (st=1) and cls=0;
-    opens: (count closes)#where (st=0) and cls=0;
-    keep: ((st=0) and cls<>2) or ((st=1) and cls=0) or (st=3) and cls=3;
-    code: ?[keep; txt; " "];
-    lx[`txt`code`opens`closes`lead]: (txt; code; opens; closes; (st=1) and cls=1);
+    if[0 < count txt;
+        sc: .tst.qlex.scanStates txt;
+        st: sc 0;
+        cls: sc 1;
+        closes: where (st = 1) and cls = 0;
+        opens: (count closes) # where (st = 0) and cls = 0;
+        keep: .tst.qlex.keepWithQuotesFlat (5 * st) + cls;
+        code: ?[keep; txt; " "];
+        lx[`txt`code`opens`closes`lead]: (txt; code; opens; closes; (st = 1) and cls = 1)];
 
-    / `system "d .ns"` at top level switches namespace exactly as \d does.
-    cand: where ("d"=txt opens+1) and " "=txt opens+2;
-    if[count cand;
-        / A quote is not a brace, so the depth at it is the depth around it.
-        brace: sums (code="{")-code="}";
-        cand: cand where (0=brace opens cand) and .tst.loadGraph.afterSystem[code] each opens cand;
-        if[count cand;
-            names: {n: trim 1 _ x; $[n~enlist "."; ""; n]} each .tst.loadGraph.literal[lx] each cand;
-            pos: lx[`nsPos], opens cand;
-            order: iasc pos;
-            lx[`nsPos]: pos order;
-            lx[`nsName]: (lx[`nsName], names) order]];
+    / Namespace transitions (`\d` and top-level `system "d ..."`) via qlex.
+    ch: .tst.qlex.namespaceChangesFromLex[
+        ls, `opens`closes`lead!(lx`opens; lx`closes; lx`lead);
+        lx`code; lx`txt; starts];
+    lx[`nsPos]: ch`pos;
+    lx[`nsName]: ch`name;
     lx
  };
 
 / Unescaped text of the i-th string literal.
 .tst.loadGraph.literal:{[lx;i]
-    o: lx[`opens] i;
-    idx: (o+1)+til -1+lx[`closes][i]-o;
-    lx[`txt][idx] where not lx[`lead] idx
+    .tst.qlex.unescapeString[lx`txt; lx[`opens] i; lx[`closes] i; lx`lead]
  };
 
 / True when `system` appears shortly before offset p, as in `system "l x"`,
 / `system["l x"]` or `@[system;"l x";handler]`.
-.tst.loadGraph.afterSystem:{[code;p]
-    lo: 0|p-30;
-    0<count (code lo+til p-lo) ss "system"
- };
+.tst.loadGraph.afterSystem: .tst.qlex.afterSystem;
 
 / Namespace in force at an offset ("" is root).
 .tst.loadGraph.nsAt:{[lx;pos]

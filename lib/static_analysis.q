@@ -1,92 +1,19 @@
 / lib/static_analysis.q - Static Code Analysis Utilities
 / ============================================================================
 
+.resq.require .resq.PKGLOADING,"/qlex.q"
+
 .tst.static.toStr:{[x] $[10h=type x; x; string x] }
 
-.tst.static.rstrip:{[x]
-    s: .tst.static.toStr x;
-    keep: where not s in " \t";
-    $[count keep; (1+last keep)#s; ""]
- }
-
-/ Blank out the non-executable spans of ONE line, preserving its length so
-/ character offsets stay comparable with the raw text. Returns the masked line
-/ plus the string/escape state to carry into the next line.
-/ A "/" only opens a comment at line start or after whitespace -- that is q's
-/ actual rule, and the reason `a/b` (divide) survives masking.
-.tst.static.maskCodeLine:{[line;initialInString;initialEscape]
-    inString: initialInString;
-    escaped: initialEscape;
-    inComment: 0b;
-    output: "";
-    i: 0;
-    while[i < count line;
-        char: line i;
-        $[inComment;
-            output,: enlist " ";
-          inString;
-            [ output,: enlist " ";
-              $[escaped;      escaped: 0b;
-                char="\\";    escaped: 1b;
-                char="\"";    inString: 0b;
-                (::)] ];
-          char="\"";
-            [ inString: 1b; output,: enlist " " ];
-          (char="/") and ((i=0) or line[i-1] in " \t");
-            [ inComment: 1b; output,: enlist " " ];
-            output,: enlist char];
-        i+: 1;
-    ];
-    (output; inString; escaped)
- }
-
-/ Shared cross-line driver. Walking a q source file correctly means tracking
-/ three pieces of state BETWEEN lines: how many block comments are open (a lone
-/ "/" opens one, a lone "\\" closes one, and q nests them), whether the script has been terminated
-/ (a line starting "\\" that is otherwise bare), and whether a string literal is
-/ still open with a pending escape. That logic is subtle and was duplicated
-/ verbatim in two places; a fix to one would silently miss the other.
-/ blankFn: value to emit for a line that is skipped (in a block comment or past
-/ the terminator). lineFn: (raw; inString; escaped) -> (value; inString; escaped).
-.tst.static.scanSourceLines:{[lines; blankFn; lineFn]
-    output: ();
-    inBlock: 0;
-    terminated: 0b;
-    inString: 0b;
-    escaped: 0b;
-    i: 0;
-    while[i < count lines;
-        raw: lines i;
-        rightTrimmed: .tst.static.rstrip raw;
-        $[terminated;
-            output,: enlist blankFn raw;
-          inBlock > 0;
-            [ output,: enlist blankFn raw;
-              inBlock+: $[rightTrimmed ~ enlist "/"; 1; rightTrimmed ~ enlist "\\"; -1; 0] ];
-          (not inString) and rightTrimmed ~ enlist "/";
-            [ inBlock: 1; output,: enlist blankFn raw ];
-          (not inString) and ((count raw) > 0) and
-              ("\\" = first raw) and rightTrimmed ~ enlist "\\";
-            [ terminated: 1b; output,: enlist blankFn raw ];
-            [ step: lineFn[raw; inString; escaped];
-              output,: enlist step 0;
-              inString: step 1;
-              escaped: step 2 ]];
-        i+: 1;
-    ];
-    output
- }
+.tst.static.rstrip: .tst.qlex.rstrip
 
 / Return source lines with comments, strings, block comments and everything
 / after a script terminator replaced by spaces. Line lengths are preserved, so
 / an offset into the masked text indexes the same character in the raw text.
-/ A lone "/" line opens a block comment (closed by a lone "\"); a line starting
-/ with "\" that is otherwise bare terminates the script.
+/ Delegates to the unified lexer (.tst.qlex.maskLines) while keeping live
+/ `\cmd` lines (comment-stripped) visible to legacy callers.
 .tst.static.maskLines:{[inputLines]
-    lines: $[10h = type inputLines; "\n" vs inputLines;
-             0h  = type inputLines; .tst.static.toStr each inputLines;
-             enlist .tst.static.toStr inputLines];
-    .tst.static.scanSourceLines[lines; {(count x)#" "}; .tst.static.maskCodeLine]
+    .tst.qlex.maskLines[inputLines; 0b; 0b; 1b]
  }
 
 .tst.static.validFunctionName:{[name]
@@ -99,20 +26,10 @@
     1b
  }
 
-/ Return the exact q identifiers present in executable source. Strings,
-/ comments, block comments and text after a script terminator are masked first;
-/ punctuation then becomes a separator while namespace dots remain part of the
-/ token. This is deliberately lexical rather than an evaluator: discovery is
-/ advisory, but a reference to .app.runAll must never count as .app.run.
+/ Return the exact q identifiers present in executable source. Delegates to
+/ the unified lexer (.tst.qlex.symbolTokens).
 .tst.static.symbolTokens:{[source]
-    lines: $[10h=type source; "\n" vs source;
-             0h=type source; .tst.static.toStr each source;
-             enlist .tst.static.toStr source];
-    s: "\n" sv .tst.static.maskLines lines;
-    allowed: .Q.a, .Q.A, .Q.n, "._";
-    s: @[s; where not s in allowed; :; " "];
-    tokens: " " vs s;
-    distinct tokens where 0 < count each tokens
+    .tst.qlex.symbolTokens source
  }
 
 .tst.static.hasExactSymbol:{[source;name]
@@ -227,11 +144,11 @@
   currBody: "";
   currArgs: ();
   currLine: 0;
-  / Strings, comments, block comments and what follows the script
-  / terminator masked as everywhere else (.tst.static.maskLines). This loop
-  / had a copy of its own that knew no block comments, so a function in one
-  / was reported as defined.
+  / Strings, comments, block comments, system commands, and script terminator
+  / masked via the unified qlex scanner. Namespace changes (`\d .ns` and
+  / top-level `system "d .ns"`) come from the same pass.
   masked: .tst.static.maskLines lines;
+  nsByLine: .tst.qlex.namespacesByLine lines;
 
   / Pattern for function definition: *:{*
   funcPat: "*:", (enlist .tst.static.LBRACE), "*";
@@ -247,23 +164,7 @@
     live: any not maskedL in " \t";
     delta: sum (maskedL=.tst.static.LBRACE) - (maskedL=.tst.static.RBRACE);
     wasInFunc: inFunc;
-    / A namespace is entered with `\d .ns` or with `system "d .ns"`. Only
-    / the first form was followed, so a source file written with the second
-    / (resQ's own example project is) had every function recorded without its
-    / namespace, matched no test, and was reported as 0% referenced.
-    systemNs: $[cleanL like "system \"d *";
-        [body: (count "system \"d ") _ cleanL; trim (body ? "\"") # body];
-        ""];
-    / Not inside a block: a `system "d .x"` in a desc block or a lambda runs
-    / when that does, not as the file loads.
-    if[(braceDepth=0) and (outerDepth=0) and live and (cleanL like "\\d *") or 0 < count systemNs;
-      rawNs: $[count systemNs; systemNs; trim 3 _ cleanL];
-      newNs: (), first " " vs rawNs;
-      / `\d .` resets to the root namespace. newNs is a 1-char string ".",
-      / so compare against `enlist "."` -- comparing to the char atom "."
-      / never matches and leaves a stale "." prefix on later globals.
-      if[0 < count newNs; currentNs: $[newNs ~ enlist "."; ""; newNs]];
-    ];
+    if[i < count nsByLine; currentNs: nsByLine i];
     if[(not inFunc) and (braceDepth=0) and (outerDepth=0) and live;
        / Collapse whitespace around the first ":" so `name: {` (space after
        / the colon, or before it) is detected the same as `name:{`. We only

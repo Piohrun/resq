@@ -4,67 +4,22 @@
 depGraph: ()!();
 dependencies: ()!();
 
-/. Keep parse/scan helpers local and dependency-free by loading static analysis utilities here.
+/. Keep parse/scan helpers local and dependency-free by loading qlex and static analysis utilities here.
+.resq.require .resq.PKGLOADING,"/qlex.q"
 .resq.require .resq.PKGLOADING,"/static_analysis.q"
 
 / ---------------------------------------------------------------------------
 / Load-directive parsing
 / (no bare "/" line below: on its own a slash opens a q block comment)
 / Directives are located in MASKED source (comments, strings, block comments
-/ and terminated tails blanked by .tst.static.maskLines, which preserves line
+/ and terminated tails blanked by .tst.qlex.lexLines, which preserves line
 / length) and the literal is then read back out of the RAW text at the same
-/ offset. The previous scanner matched raw lines with `like` and had to skip
-/ any line containing "like" to avoid ingesting its own detection patterns as
-/ dependencies; masking removes the need for that heuristic entirely, and stops
-/ a require mentioned inside a comment or string from becoming a real edge.
+/ offset.
 / ---------------------------------------------------------------------------
 
 / True when `token` occurs at `start` as a whole identifier, not as the tail of
 / a longer name (so `.my.utl.require` does not match `.utl.require`).
-depTokenAt:{[line;start;token]
-    if[(start < 0) or (start + count token) > count line; :0b];
-    if[not token ~ (count token)#start _ line; :0b];
-    identifier: .Q.a, .Q.A, .Q.n, "._";
-    if[start > 0; if[line[start-1] in identifier; :0b]];
-    finish: start + count token;
-    if[finish < count line; if[line[finish] in identifier; :0b]];
-    1b
- };
-
-/ Per-line mask marking ONLY the executable quote characters that OPEN a
-/ string. Parallel to maskCodeLine, but it records where literals begin
-/ instead of erasing them, so the raw literal can be recovered.
-depQuoteMaskLine:{[line;initialInString;initialEscape]
-    inString: initialInString;
-    escaped: initialEscape;
-    inComment: 0b;
-    markers: (count line)#0b;
-    i: 0;
-    while[i < count line;
-        char: line i;
-        $[inComment;
-            (::);
-          inString;
-            $[escaped;    escaped: 0b;
-              char="\\";  escaped: 1b;
-              char="\"";  inString: 0b;
-              (::)];
-          char="\"";
-            [markers[i]: 1b; inString: 1b];
-          (char="/") and ((i=0) or line[i-1] in " \t");
-            inComment: 1b;
-          (::)];
-        i+: 1];
-    (markers; inString; escaped)
- };
-
-/ Whole-file quote-open mask. Shares the cross-line driver with
-/ .tst.static.maskLines so block-comment, script-terminator and string-state
-/ handling exists in exactly one place -- the two used to be verbatim copies,
-/ differing only in what they emit per line.
-depQuoteMasks:{[lines]
-    .tst.static.scanSourceLines[lines; {(count x)#0b}; .tst.depQuoteMaskLine]
- };
+depTokenAt: .tst.qlex.wholeIdentAt;
 
 / Bracket depth at each (ascending) position in the masked text. Used to tell
 / a top-level require from one nested inside a lambda or argument list.
@@ -168,35 +123,34 @@ emptyDepRecords:{[] ([] target:(); tail:`boolean$(); kind:`symbol$()) };
 parseDependencyRecords:{[filepath]
     filepath: $[10h = abs type filepath; `$filepath; filepath];
     if[() ~ key hsym filepath; :.tst.emptyDepRecords[]];
-    lines: read0 hsym filepath;
-    / A file whose only line is a single character (e.g. a lone "/") comes back
-    / from read0 as a char VECTOR, not a one-element list of strings. Normalize
-    / so line indexing and "\n" sv below always see a list of strings.
-    lines: $[10h = type lines; enlist lines; lines];
+    lines: .tst.qlex.toLines read0 hsym filepath;
     if[not count lines; :.tst.emptyDepRecords[]];
 
-    masked: .tst.static.maskLines lines;
-    quoteLines: .tst.depQuoteMasks lines;
+    lx: .tst.qlex.lexLines lines;
 
     targets: ();
     tails: `boolean$();
     kinds: `symbol$();
 
-    / \l directives are line-oriented: the rest of the masked line is the path.
-    lineIndex: 0;
-    while[lineIndex < count lines;
-        if[(masked lineIndex) like "\\l *";
-            / As the loader reads it: `\l dep.q / note` loads dep.q.
-            targets,: enlist .tst.loadCommandPath 3 _ lines lineIndex;
-            tails,: 0b;
-            kinds,: `load];
-        lineIndex+: 1];
+    / \l directives are line-oriented: pull live `\l` lines directly from qlex.
+    sysIdx: where lx`sys;
+    if[count sysIdx;
+        sysLines: (lx`lines) sysIdx;
+        loadLines: sysLines where sysLines like "\\l *";
+        if[count loadLines;
+            targets,: .tst.qlex.loadCommandPath each 3 _/: loadLines;
+            tails,: (count loadLines)#0b;
+            kinds,: (count loadLines)#`load]];
 
-    / .utl.require can appear mid-expression, so scan the whole masked text.
-    rawText: "\n" sv lines;
-    codeText: "\n" sv masked;
-    quotePieces: {x, 0b} each quoteLines;
-    quoteText: $[count quotePieces; -1 _ raze quotePieces; `boolean$()];
+    / .utl.require / .resq.require can appear mid-expression, so scan the whole
+    / masked text produced by qlex in one vectorized pass.
+    rawText: "\n" sv lx`lines;
+    txt: lx`txt;
+    codeText: $[count txt;
+        ?[.tst.qlex.keepNoQuotesFlat (5 * lx`states) + lx`cls; txt; count[txt]#" "];
+        ""];
+    quoteText: (count rawText)#0b;
+    if[count lx`allOpens; quoteText[lx`allOpens]: 1b];
     if[count[quoteText] <> count rawText; :.tst.emptyDepRecords[]];
 
     / resQ's own modules load through .resq.require (qutil keeps .utl.require
