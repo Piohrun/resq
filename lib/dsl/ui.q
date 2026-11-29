@@ -457,12 +457,13 @@ uiCode:(before;after;should;it;holds;perf;alt;.tst.desc;skip;pending;skipIf)
 \d .
 / Expose DSL in root for direct/root-context compatibility. init.q also captures
 / the same values under stable .tst.dsl bindings; reserved .q is untouched.
-describe: .tst.desc; should: .tst.should; it: .tst.should; shouldEach:.tst.shouldEach;
-before: .tst.before; after: .tst.after;
-beforeAll: .tst.beforeAll; afterAll: .tst.afterAll;
-holds: .tst.holds; perf: .tst.perf; alt: .tst.alt;
-skip: .tst.skip; pending: .tst.pending; skipIf: .tst.skipIf;
-retry: .tst.retry; testOnly: .tst.testOnly;
+if[.resq.exportRootDsl[];
+    describe: .tst.desc; should: .tst.should; it: .tst.should; shouldEach:.tst.shouldEach;
+    before: .tst.before; after: .tst.after;
+    beforeAll: .tst.beforeAll; afterAll: .tst.afterAll;
+    holds: .tst.holds; perf: .tst.perf; alt: .tst.alt;
+    skip: .tst.skip; pending: .tst.pending; skipIf: .tst.skipIf;
+    retry: .tst.retry; testOnly: .tst.testOnly];
 
 .tst.uiExports: `describe`should`it`shouldEach`before`after`beforeAll`afterAll`holds`perf`alt`skip`pending`skipIf`retry`testOnly!(
     .tst.desc;

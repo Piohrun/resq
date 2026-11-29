@@ -35,4 +35,24 @@
     should["restore host state after a framework setup exception"]{
         .tst.testState.embedded.run "setupFailure";
     };
+    should["preserve host root globals when .resq.noRootExports is enabled"]{
+        wd:first system "mktemp -d ",.utl.shellQuote[.utl.tempRoot[],"/resq-emb-noroot-XXXXXXXX"];
+        .tst.registerCleanup[{system "rm -rf -- ",.utl.shellQuote x};enlist wd];
+        (hsym `$wd,"/test_ok.q") 0: enlist ".tst.desc[\"ok\"]{ should[\"runs\"]{ 1 musteq 1 }; };";
+        (hsym `$wd,"/host.q") 0: (
+            "after: 999; before: 888; skip: 777; retry: 666; mock: 555;";
+            ".resq.noRootExports: 1b;";
+            "system \"l \", ",(.tst.renderValueFull .resq.HOME,"/lib/init.q"),";";
+            "if[not (after;before;skip;retry;mock) ~ 999 888 777 666 555; '\"clobbered\"];";
+            "res: .resq.run[enlist \"test_ok.q\"; ()!()];";
+            "if[not 0 = res`exitCode; '\"run failed\"];";
+            "if[not (after;before;skip;retry;mock) ~ 999 888 777 666 555; '\"clobbered after run\"];";
+            "-1 \"NOROOT_OK\";";
+            "exit 0");
+        cmd:"cd ",.utl.shellQuote[wd]," && timeout -k 2 30 q host.q -q -e 1 > out.txt 2>&1; echo $?";
+        code:"J"$last system "sh -c ",.utl.shellQuote cmd;
+        output:"\n" sv read0 hsym `$wd,"/out.txt";
+        must[0=code;output];
+        must["NOROOT_OK" in "\n" vs output;output];
+    };
 };

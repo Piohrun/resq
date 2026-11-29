@@ -324,6 +324,14 @@ $[.resq.hasQutil; .utl.require: .resq.requireOrQutil; .resq.offerUtl[`require; .
 
 .tst.die: {[x] exit x};
 
+/ Guard root-namespace DSL aliases so embedded host processes can opt out
+/ via `.resq.noRootExports: 1b` or `RESQ_NO_ROOT_EXPORTS=1` without losing
+/ `.tst.*` / `.tst.dsl.*` bindings.
+.resq.exportRootDsl:{[]
+    env: (), getenv `RESQ_NO_ROOT_EXPORTS;
+    not (1b ~ @[get; `.resq.noRootExports; 0b]) or any env ~/: (enlist "1"; "true"; "TRUE")
+ };
+
 / Canonical empty results table. Defined here so every module (bootstrap
 / order: bootstrap -> init -> dsl/internals -> runner) can call it without
 / re-typing the schema. Returns a fresh table each call -- it's a builder,

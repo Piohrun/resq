@@ -190,12 +190,13 @@ if[`uiExports in key `.tst; .tst.registerDslExports .tst.uiExports];
 
 / Root aliases preserve direct/root-context compatibility without reserving q
 / locals (only members of reserved .q have that parser behavior).
-(` sv `.,`mock) set .tst.mock;
-(` sv `.,`fixture) set .tst.fixture;
-(` sv `.,`fixtureAs) set .tst.fixtureAs;
-(` sv `.,`tempFile) set .tst.tempFile;
-(` sv `.,`registerCleanup) set .tst.registerCleanup;
-(` sv `.,`registerSpecCleanup) set .tst.registerSpecCleanup;
+if[.resq.exportRootDsl[];
+    (` sv `.,`mock) set .tst.mock;
+    (` sv `.,`fixture) set .tst.fixture;
+    (` sv `.,`fixtureAs) set .tst.fixtureAs;
+    (` sv `.,`tempFile) set .tst.tempFile;
+    (` sv `.,`registerCleanup) set .tst.registerCleanup;
+    (` sv `.,`registerSpecCleanup) set .tst.registerSpecCleanup];
 
 .tst.PKGNAME: .resq.PKGLOADING
 
