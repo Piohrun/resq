@@ -774,5 +774,14 @@
     covDoc[`summary;`statementMode] musteq 1b;
     covDoc[`summary;`linesHit] musteq 1f;
   };
+
+  should["accept symbol atoms for path config keys and keep deprecated qNamespaceExports false"]{
+    symCfg: `outDir`stateFile`flakeHistoryFile`quarantineFile`flakeProposalFile`benchmarkBaseline!(
+        `reports; `state.json; `flake.json; `q.json; `prop.json; `base.json);
+    (.tst.validateConfig symCfg) mustmatch ();
+    (.tst.invalidConfigKeys symCfg) mustmatch `symbol$();
+    .tst.applyConfig (enlist `qNamespaceExports)!enlist 1b;
+    .tst.qNamespaceExports musteq 0b;
+  };
  };
 

@@ -719,19 +719,19 @@ validateConfig:{[cfg]
       if[((not null cfg`shardCount) and cfg[`shardCount]>1) and not ((cfg`reportProfile)~`full);
         warnings,:enlist "sharded runs require reportProfile full"]]];
 
-  warnings,: raze checkType[cfg;;(10h;-10h;11h);]'[enlist `outDir; enlist "outDir must be a string or symbol"];
-  warnings,: raze checkType[cfg;;(10h;-10h);]'[enlist `stateFile; enlist "stateFile must be a nonempty string or symbol"];
+  warnings,: raze checkType[cfg;;(10h;-10h;-11h);]'[enlist `outDir; enlist "outDir must be a string or symbol"];
+  warnings,: raze checkType[cfg;;(10h;-10h;-11h);]'[enlist `stateFile; enlist "stateFile must be a nonempty string or symbol"];
   if[`stateFile in key cfg;if[0=count .tst.toString cfg`stateFile;
       warnings,:enlist "stateFile must be a nonempty string or symbol"]];
   pathNames:`flakeHistoryFile`quarantineFile`flakeProposalFile;
   pathMsgs:("flakeHistoryFile must be a nonempty string or symbol";
       "quarantineFile must be a nonempty string or symbol";
       "flakeProposalFile must be a nonempty string or symbol");
-  warnings,:raze checkType[cfg;;(10h;-10h);]'[pathNames;pathMsgs];
+  warnings,:raze checkType[cfg;;(10h;-10h;-11h);]'[pathNames;pathMsgs];
   warnings,:raze {[cfg;n]
       $[(n in key cfg) and 0=count .tst.toString cfg n;
         enlist string[n]," must be nonempty";()]}[cfg;] each pathNames;
-  warnings,:raze checkType[cfg;;(10h;-10h);]'[
+  warnings,:raze checkType[cfg;;(10h;-10h;-11h);]'[
       enlist `benchmarkBaseline;enlist "benchmarkBaseline must be a string or symbol"];
   if[(1b~$[`lastFailed in key cfg;cfg`lastFailed;0b]) and
      1b~$[`failedFirst in key cfg;cfg`failedFirst;0b];
@@ -847,17 +847,17 @@ invalidConfigKeys:{[cfg]
            cfg[`shardIndex]>=cfg`shardCount;
           invalid,:`shardIndex`shardCount]]]];
 
-  / outDir: string or symbol.
-  if[`outDir in key cfg; if[not (type cfg`outDir) in 10 -10 11h; invalid,: `outDir]];
+  / outDir: string or symbol atom.
+  if[`outDir in key cfg; if[not (type cfg`outDir) in 10 -10 -11h; invalid,: `outDir]];
   if[`stateFile in key cfg;
-    if[(not (type cfg`stateFile) in 10 -10h) or 0=count .tst.toString cfg`stateFile;
+    if[(not (type cfg`stateFile) in 10 -10 -11h) or 0=count .tst.toString cfg`stateFile;
       invalid,:`stateFile]];
   pathNames:`flakeHistoryFile`quarantineFile`flakeProposalFile;
   invalid,:pathNames where {[cfg;n]
-      (n in key cfg) and ((not (type cfg n) in 10 -10h) or 0=count .tst.toString cfg n)
+      (n in key cfg) and ((not (type cfg n) in 10 -10 -11h) or 0=count .tst.toString cfg n)
     }[cfg] each pathNames;
   if[`benchmarkBaseline in key cfg;
-    if[not (type cfg`benchmarkBaseline) in 10 -10h;invalid,:`benchmarkBaseline]];
+    if[not (type cfg`benchmarkBaseline) in 10 -10 -11h;invalid,:`benchmarkBaseline]];
   if[`shardUnit in key cfg;
     if[not $[-11h=type cfg`shardUnit;(cfg`shardUnit) in `file`test`case;0b];
       invalid,:`shardUnit]];
@@ -1020,8 +1020,7 @@ applyConfig:{[cfg]
 
     if[ok`qNamespaceExports;
         if[`setQNamespaceExports in key `.tst;
-            .tst.setQNamespaceExports cfg`qNamespaceExports;
-            .tst.qNamespaceExports: cfg`qNamespaceExports
+            .tst.setQNamespaceExports cfg`qNamespaceExports
         ];
     ];
 
