@@ -404,19 +404,17 @@
     before{
         `.tst.origCompletenessData mock .tst.coverageData;
         `.tst.origCompletenessLoaded mock .tst.coverageLoadedFiles;
-        `.tst.origCompletenessWrappers mock .tst.covWrappers;
         `.tst.origCompletenessMeasured mock .tst.stmtInstrumented;
         `.tst.origCompletenessMode mock @[get;`.tst.coverageStatements;0b];
         .tst.coverageData:(enlist `a.q)!enlist `a`b`c!0 0 0j;
         .tst.coverageLoadedFiles:enlist `a.q;
-        .tst.covWrappers:`a`b!({x};{x});
+        `.tst.coverageInstalledFunctions mock (enlist `a.q)!enlist `a`b;
         .tst.stmtInstrumented:(enlist `a.q)!enlist enlist `a;
         .tst.coverageStatements:1b;
     };
     after{
         .tst.coverageData:.tst.origCompletenessData;
         .tst.coverageLoadedFiles:.tst.origCompletenessLoaded;
-        .tst.covWrappers:.tst.origCompletenessWrappers;
         .tst.stmtInstrumented:.tst.origCompletenessMeasured;
         .tst.coverageStatements:.tst.origCompletenessMode;
     };
@@ -443,11 +441,10 @@
         fs:`$src;
         `.tst.canonicalData mock .tst.coverageData;
         `.tst.canonicalLoaded mock .tst.coverageLoadedFiles;
-        `.tst.canonicalWrappers mock .tst.covWrappers;
         `.tst.canonicalMode mock @[get;`.tst.coverageStatements;0b];
         .tst.coverageData:(enlist fs)!enlist (`$(".model.hit";".model.miss"))!2 0j;
         .tst.coverageLoadedFiles:enlist fs;
-        .tst.covWrappers:(enlist `$".model.hit")!enlist {x};
+        `.tst.coverageInstalledFunctions mock (enlist fs)!enlist enlist `.model.hit;
         .tst.coverageStatements:1b;
 
         model:.tst.coverageModel[];
@@ -464,7 +461,6 @@
 
         .tst.coverageData:.tst.canonicalData;
         .tst.coverageLoadedFiles:.tst.canonicalLoaded;
-        .tst.covWrappers:.tst.canonicalWrappers;
         .tst.coverageStatements:.tst.canonicalMode;
     };
 };
@@ -499,15 +495,11 @@
         `.tst.origCovData mock .tst.coverageData;
         `.tst.origCovEnabled mock .tst.coverageEnabled;
         `.tst.origCovFiles mock .tst.trackedFiles;
-        `.tst.origCovOrig mock .tst.origFuncs;
-        `.tst.origCovWrapLive mock .tst.covWrappers;
-        `.tst.origCovOrderLive mock .tst.coverageInstallOrder;
+        `.tst.coverageOwners mock ()!();
+        `.tst.coverageInstalledFunctions mock ()!();
         `.tst.origCovBlockedLive mock .tst.coverageBlockedValues;
         .tst.coverageData: ()!();
         .tst.trackedFiles: ();
-        .tst.origFuncs: ()!();
-        .tst.covWrappers:()!();
-        .tst.coverageInstallOrder:`symbol$();
         .tst.coverageBlockedValues:()!();
         .tst.coverageEnabled: 1b;
 
@@ -530,15 +522,12 @@
         .tst.coverageData: .tst.origCovData;
         .tst.coverageEnabled: .tst.origCovEnabled;
         .tst.trackedFiles: .tst.origCovFiles;
-        .tst.origFuncs: .tst.origCovOrig;
-        .tst.covWrappers:.tst.origCovWrapLive;
-        .tst.coverageInstallOrder:.tst.origCovOrderLive;
         .tst.coverageBlockedValues:.tst.origCovBlockedLive;
         @[{delete covscratch from `.}; ::; {}];
     };
 
     should["wrap exactly the functions, skipping the non-function global"]{
-        wrapped: key .tst.origFuncs;
+        wrapped: key .tst.coverageOwners;
         `.covscratch.expl mustin wrapped;
         `.covscratch.impl mustin wrapped;
         `.covscratch.zero mustin wrapped;
@@ -570,9 +559,8 @@
     `.tst.coverageEnabled mock 1b;
     `.tst.coverageData mock ()!();
     `.tst.trackedFiles mock ();
-    `.tst.origFuncs mock ()!();
-    `.tst.covWrappers mock ()!();
-    `.tst.coverageInstallOrder mock `symbol$();
+    `.tst.coverageOwners mock ()!();
+    `.tst.coverageInstalledFunctions mock ()!();
     `.tst.coverageInstallFailed mock 0b;
     `.tst.coverageInstallErrors mock ();
     `.tst.coverageLifecycleDiagnostics mock ();
@@ -602,7 +590,7 @@
     fData1[`.relscratch.add] musteq 1;
 
     / Reload the file: this installs a FRESH, UNWRAPPED `add`. The old guard
-    / skipped re-wrapping (name still in origFuncs) so the live fn stayed
+    / skipped re-wrapping (name still owned) so the live fn stayed
     / unwrapped and subsequent hits were lost. Re-instrument must re-wrap.
     system "l ", .tst.relSrc;
     .tst.instrumentFile .tst.relSrc;
@@ -658,7 +646,7 @@
     system "d .relabs_second";
     system "l ", src;
     .tst.instrumentFile src;
-    wrapped: (get `.relabs.total) ~ .tst.covWrappers `.relabs.total;
+    wrapped: (get `.relabs.total) ~ .tst.coverageOwners[`.relabs.total;`wrapper];
     / The live definition is the second namespace's: it reads that namespace's base.
     .relabs_second.relabsBase: 200;
     two: .relabs.total 1;
@@ -725,7 +713,7 @@
     system "d ", string origCtx;
     hits: .tst.coverageData[sym; `.relsys.total];
     statementHits: value .tst.statementCoverageData;
-    compiledIn: .tst.covFunctionContext .tst.origFuncs `.relsys.total;
+    compiledIn: .tst.covFunctionContext .tst.coverageOwners[`.relsys.total;`original];
     probed: `.relsys.total in .tst.stmtInstrumented sym;
     stray: `total in key `.relsys_load;
     @[{delete relsys from `.; delete relsys_load from `.}; ::; {}];
@@ -742,7 +730,7 @@
     `.relscratch.add set {[x;y] 0};
     .tst.wrapFunc[`.relscratch.add; .tst.relSym];
     blocked: `.relscratch.add in key .tst.coverageBlockedValues;
-    owned: `.relscratch.add in key .tst.covWrappers;
+    owned: `.relscratch.add in key .tst.coverageOwners;
     .tst.coverageInstallFailed musteq 1b;
     (count .tst.coverageInstallErrors) musteq 1;
     blocked musteq 1b;
@@ -1265,8 +1253,8 @@
         `.tst.coverageData mock ()!();
         `.tst.coverageEnabled mock 1b;
         `.tst.trackedFiles mock `symbol$();
-        `.tst.origFuncs mock ()!();
-        `.tst.covWrappers mock ()!();
+        `.tst.coverageOwners mock ()!();
+        `.tst.coverageInstalledFunctions mock ()!();
         `.tst.coverageLoadedFiles mock `symbol$();
         `.tst.lineCoverageData mock ()!();
         `.tst.stmtInstrumented mock ()!();
@@ -1465,9 +1453,8 @@
     };
 
     should["wrap 104h projections and 105h compositions without raising type"]{
-        `.tst.origFuncs mock ()!();
-        `.tst.covWrappers mock ()!();
-        `.tst.coverageInstallOrder mock `symbol$();
+        `.tst.coverageOwners mock ()!();
+        `.tst.coverageInstalledFunctions mock ()!();
         `.tst.coverageData mock ()!();
         `.tst.coverageEnabled mock 1b;
         `.covproj.add10 set +[10;];

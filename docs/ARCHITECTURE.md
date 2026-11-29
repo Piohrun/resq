@@ -107,9 +107,17 @@ lib/
 |---|---|---|
 | Add a CLI option or alias | [CLI option declarations](../lib/cli.q) and, for a setting also accepted in JSON, [configuration rules](../lib/config.q) | [Parser and launcher tests](../tests/test_cli.q) |
 | Recognize a q callable | [Static source discovery](../lib/static_analysis.q) records the name, source span, and mutation eligibility. [Coverage](../lib/coverage.q) also inventories projections and compositions. | [Discovery tests](../tests/test_static_analysis.q), [derived callable tests](../tests/test_coverage_derived.q), and [mutation tests](../tests/test_mutate.q) |
+| Change how coverage wraps a live function | [Ownership and restoration](../lib/coverage/ownership.q) controls assignments to live names. [Wrapper construction](../lib/coverage/wrappers.q) preserves callable behavior and binds probes to the installing session. | [Lifecycle tests](../tests/fixtures/coverage_lifecycle_probe.q) and [embedded host tests](../tests/test_embedded_run.q) |
 | Change a coverage report field | Capture the measurement in [coverage.q](../lib/coverage.q) and render it from that snapshot in the [coverage writers](../lib/output/coverage.q). | [Coverage gate and report tests](../tests/test_coverage_gate.q) |
 | Change how a test file loads | In [loader.q](../lib/loader.q), `.tst.prepareTestSource` pairs rewritten text with its original line numbers. `.tst.loadTestFile` restores the caller’s context and discards declarations if evaluation stops partway. | [Load-error regressions](../tests/test_load_error.q) and [comparison with native q loading](../tests/test_loader_differential.q) |
 | Change the final verdict | The shared finalizer in [runner.q](../lib/runner.q). The [isolated parent](../lib/isolate.q) supplies its discovery exit code. | [Runner tests](../tests/test_runner.q) and [isolated exit-code tests](../tests/test_isolate.q) |
+
+Coverage keeps one restoration record per live q name in `.tst.coverageOwners`.
+Reloading the same source definition in another namespace updates that record
+with the newly compiled original, so the function still resolves its globals
+in the correct namespace after teardown. Reports read
+`.tst.coverageInstalledFunctions` by source file. Two files can both have
+installed the same name during one run.
 
 ## Testing the Framework
 

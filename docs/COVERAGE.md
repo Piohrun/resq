@@ -83,7 +83,9 @@ inventory.
 
 Each coverage run owns the wrappers it installs. At finalization resQ disables
 probes, restores owned originals in reverse installation order, and clears the
-session's hit/probe state. `initCoverage` performs the same idempotent stop first,
+session's hit/probe state. Each successful installation belongs to its source
+file, including when two files define the same function name.
+`initCoverage` performs the same idempotent stop first,
 so embedded callers may safely repeat init/run/stop cycles.
 
 Instrumentation checks each definition against the source before replacing it.
@@ -92,16 +94,25 @@ keeps its runtime value. Only the lambda body is compiled for statement and
 branch coverage, so a registration expression following its closing brace
 runs once during the original load. A callback captured during the run remains
 callable after teardown, including when the application later rebinds its name.
+Calling that callback during a later run adds no hits to the later session.
 
 Functions that inspect their native frame through `.z.s` keep their original
 definition and have no entry probe. The compiler cannot reproduce the original
 file and line for such a frame. Direct recursive calls such as `.z.s[x-1]`
 remain eligible.
 
-If a live definition is no longer the wrapper resQ installed, resQ leaves that
-foreign value untouched and fails the coverage lifecycle closed. A failed
-assignment retains only the affected wrapper/original pair so the function
-remains callable and a later `stopCoverage[]` can retry it.
+If the application replaces a wrapped function or its parent namespace, resQ
+preserves the replacement and reports a coverage error. When restoring an
+owned wrapper fails, its original remains available for retry. Embedded runs
+retry with native q assignment before restoring host state. If that write also
+fails, `.resq.run` reports pending restoration on the next call. After fixing
+the cause, load `lib/coverage.q` with `.resq.require` if it was loaded only
+inside the embedded run, then call `.tst.stopCoverage[]`.
+
+A live upgrade from the earlier registry preserves the originals needed for
+restoration. For the portion of a coverage session that ran before the upgrade,
+positive hit counts identify the source file. Start a fresh session to measure
+uncalled functions with complete per-file instrumentation history.
 
 `resq watch` starts a fresh coverage session immediately before every changed-
 file rerun and tears it down in the run finalizer. The idle watcher therefore

@@ -31,8 +31,8 @@ system "l ",.tst.testState.coverageLifecycle.src;
                  "the exact original lambda must be restored after every cycle"];
         ];
         observed musteq 1 1 1j;
-        must[(0=count .tst.origFuncs) and 0=count .tst.covWrappers;
-             "clean stop must empty ownership maps"];
+        must[0=count .tst.coverageOwners;
+             "clean stop must release every owned name"];
 
         / Fail the third install. The first two assignments must unwind b,a.
         .tst.testState.coverageLifecycle.assignments:`symbol$();
@@ -69,7 +69,7 @@ system "l ",.tst.testState.coverageLifecycle.src;
              "restore failure must be visible"];
         .tst.testState.coverageLifecycle.restoreLog musteq
             `.covcycle.c`.covcycle.b`.covcycle.a;
-        (key .tst.covWrappers) musteq enlist `.covcycle.b;
+        (key .tst.coverageOwners) musteq enlist `.covcycle.b;
         .covcycle.b[1] musteq 3;
         statuses:{x`status} each .tst.eventRows .tst.coverageLifecycleDiagnostics;
         `error mustin statuses;
@@ -78,18 +78,53 @@ system "l ",.tst.testState.coverageLifecycle.src;
         / A foreign replacement is never overwritten or blessed as an original.
         / It remains blocked until loading the source produces a different value.
         .tst.initCoverage enlist src;
+        delete a from `.covcycle;
         `.covcycle.b set {[x]x+100};
+        `.covcycle.c set `resqCovMissing;
         ownershipErr:@[.tst.stopCoverage;();{[e]e}];
         must[0<count ss[.tst.toString ownershipErr;"foreign value left untouched"];
              "ownership conflict must fail closed"];
+        must[original~.covcycle.a;"deleting an owned name should restore the original"];
         .covcycle.b[1] musteq 101;
-        `.covcycle.b mustin key .tst.coverageBlockedValues;
+        (get `.covcycle.c) musteq `resqCovMissing;
+        must[all `.covcycle.b`.covcycle.c in key .tst.coverageBlockedValues;
+             "both foreign values must remain blocked"];
         mustthrow["*foreign/stale wrapper still owns the live definition";
             (.tst.initCoverage;enlist src)];
         system "l ",src;
         .tst.initCoverage enlist src;
         .covcycle.b[1] musteq 3;
         .tst.stopCoverage[];
+    };
+
+    should["publish probe locations only after the assignment succeeds"]{
+        src:.tst.tempFile ".q";
+        file:`$.tst.resolvePath src;
+        name:`.covcycle.rejected;
+        lines:enlist ".covcycle.rejected:{[x] a:x+1;$[x<3;a;0]};";
+        (hsym file) 0:lines;
+        .resq.util.loadQFile src;
+        original:get name;
+        `.resq.loaded mock ();
+        `.tst.coverageStatements mock 1b;
+        `.tst.coverageBranches mock 1b;
+        .tst.initCoverage enlist src;
+        `.tst.coverageAssign mock {[name;definition]`ok`error!(0b;"declined by host")};
+
+        .tst.covInstrumentStatements[name;file;lines;1;1] musteq 0b;
+        must[not file in key .tst.stmtProbeLines;"failed assignment published line probes"];
+        (count .tst.statementSiteInstrumented) musteq 0;
+        (count .tst.branchInstrumented) musteq 0;
+
+        .tst.instrumentFile src;
+        summary:(.tst.coverageModel[])`summary;
+        .tst.stopCoverage[];
+        must[original~get name;"failed assignment changed the host function"];
+        delete rejected from `.covcycle;
+        must[(0<summary`statementSitesFound) and 0<summary`branchSitesEligible;
+             "the source must contain measurable statements and a branch"];
+        actual:summary `functionsInstrumented`statementFunctionsInstrumented`statementSitesInstrumented`branchSitesInstrumented;
+        actual musteq 0 0 0 0j;
     };
  };
 
@@ -121,7 +156,7 @@ system "l ",.tst.testState.coverageLifecycle.src;
         helperWrapped:0b;
         do[2;
             .tst.initCoverage enlist src;
-            helperWrapped:helperWrapped or `.tst.toString in key .tst.covWrappers;
+            helperWrapped:helperWrapped or `.tst.toString in key .tst.coverageOwners;
             .covself.a[10] musteq 11;
             observed,:enlist .tst.coverageData[`$.tst.resolvePath src;`.covself.a];
             .tst.stopCoverage[];
@@ -132,9 +167,43 @@ system "l ",.tst.testState.coverageLifecycle.src;
         must[helperWrapped;
              "the probe must actually wrap a framework helper the recorder calls"];
         observed musteq 1 1j;
-        must[(0=count .tst.origFuncs) and 0=count .tst.covWrappers;
-             "self-instrumented stop must empty ownership maps"];
+        must[0=count .tst.coverageOwners;
+             "self-instrumented stop must release every owned name"];
         must[not 1b~.tst.coverageRecording;
              "the re-entrancy latch must be clear after stopCoverage"];
+    };
+ };
+
+.tst.desc["upgrading live coverage ownership"]{
+    should["validate and adopt the previous install order before retiring its maps"]{
+        names:`.covmigration.a`.covmigration.b;
+        originals:names!({x+1};{x+2});
+        wrappers:names!({1+x};{2+x});
+        `.covmigration.a mock wrappers first names;
+        `.covmigration.b mock wrappers last names;
+        `.tst.coverageOwners mock ()!();
+        `.tst.coverageInstalledFunctions mock ()!();
+        `.tst.coverageData mock (enlist `oldFile)!enlist names!2 0;
+        `.tst.origFuncs mock originals;
+        `.tst.covWrappers mock (enlist first names)#wrappers;
+        `.tst.coverageInstallOrder mock reverse names;
+        `.resq.PKGLOADING mock .resq.HOME,"/lib";
+        path:.resq.PKGLOADING,"/coverage.q";
+        delete coverageOwners from `.tst;
+        mustthrow["*incomplete coverage ownership metadata*";(.resq.util.loadQFile;path)];
+        must[not `coverageOwners in key `.tst;"incomplete metadata must remain available for recovery"];
+        .tst.origFuncs mustmatch originals;
+        .tst.covWrappers:wrappers;
+        .resq.util.loadQFile path;
+        (key .tst.coverageOwners) mustmatch reverse names;
+        .tst.coverageInstalledFunctions[`oldFile] mustmatch enlist first names;
+        .resq.util.loadQFile path;
+        (key .tst.coverageOwners) mustmatch reverse names;
+        `.covmigration.b set `resqCovMissing;
+        mustthrow["*foreign value left untouched*";(.tst.stopCoverage;())];
+        must[.covmigration.a~originals first names;"restore the exact legacy original"];
+        .covmigration.b musteq `resqCovMissing;
+        (count .tst.coverageOwners) musteq 0;
+        must[not any `origFuncs`covWrappers`coverageInstallOrder in key `.tst;"retire the old maps after a successful transfer"];
     };
  };

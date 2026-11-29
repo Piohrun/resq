@@ -199,6 +199,11 @@ setenv[`TMPDIR;.host.beforeCwd];
         "  .hostapp.saved[1] musteq 21; .hostapp.inner[1] musteq 2;";
         "  .hostapp.recur[2] musteq 2; (.hostapp.location[] like \"*/callbacks.q\") musteq 1b;";
         "  .hostapp.entry[1] musteq \"pricing-v2\"}};")];
+    / The next run loads the same source and calls only the old exported values.
+    .host.write["test_retained.q";(
+        "\\l callbacks.q";
+        ".tst.desc[\"retained callbacks\"]{should[\"keep their original behavior\"]{";
+        " .hostapp.saved[2] musteq 22; .hostapp.inner[-1] musteq 0}};")];
     opts[`coverageSources]:enlist "callbacks.q";
     {[opts;mode]
         opts:opts,`covStatements`covBranches!(mode;mode);
@@ -213,6 +218,11 @@ setenv[`TMPDIR;.host.beforeCwd];
         .hostapp.price:{[x]x+300};
         .host.check[21=.hostapp.saved 1;"captured callback depended on restored name or helpers"];
         .host.check[0=.hostapp.inner -1;"escaped lambda retained probes from a finished run"];
+        .host.expect["test_retained.q";opts;0;1];
+        summary:(.j.k raze read0 `:coverage/coverage.json)`summary;
+        .host.check[0<summary`functionsInstrumented;"expected active coverage in the second run"];
+        .host.check[all 0=summary `functionsHit`statementSitesHit`branchesHit;
+            "retained callback recorded coverage in a later run"];
     }[opts;] each 01b;
     .host.write["test_overlay.q";(
         ".hostapp.teamLoad:{[file]system \"l \",file};";
@@ -221,6 +231,35 @@ setenv[`TMPDIR;.host.beforeCwd];
         ".tst.desc[\"overlay\"]{should[\"uses installed implementation\"]{.hostapp.price[1] musteq 301}};")];
     .host.expect["test_overlay.q";opts,`covStatements`covBranches!11b;0;1];
     .host.check[301=.hostapp.price 1;"coverage replaced the installed pricing overlay"];
+ };
+/ Both source manifests claim the same q name. Only the loaded file owns it.
+.host.coverageFileOwnership:{[opts]
+    original:.application.covered;
+    .host.write["shadow.q";enlist ".application.covered:{[x] x+100};"];
+    opts[`coverageSources]:("source.q";"shadow.q");
+    .host.expect["test_coverage.q";opts;0;1];
+    report:.j.k raze read0 `:coverage/coverage.json;
+    files:report`files;
+    paths:{last "/" vs x`path} each files;
+    active:files paths?"source.q";
+    idle:files paths?"shadow.q";
+    .host.check[active[`loaded] and not idle`loaded;"expected only source.q to be loaded"];
+    .host.check[(first active`functions)`functionInstrumented;"loaded definition missing its wrapper"];
+    .host.check[not (first idle`functions)`functionInstrumented;"unloaded definition claimed a wrapper"];
+    .host.check[1=report[`summary;`functionsInstrumented];"a shared function name counted twice"];
+
+    / A reload can move the live name while an earlier callback still records hits.
+    .host.write["shadow.q";enlist ".application.covered:{[x]x+1};"];
+    .host.write["test_shared.q";(
+        "\\l source.q";".application.savedFirst:.application.covered;";"\\l shadow.q";
+        ".tst.desc[\"both files\"]{should[\"call each definition once\"]{";
+        " .application.covered[4] musteq 5; .application.savedFirst[7] musteq 8}};")];
+    .host.expect["test_shared.q";opts;0;1];
+    report:.j.k raze read0 `:coverage/coverage.json;
+    .host.check[2=report[`summary;`functionsInstrumented];"lost a previously installed wrapper"];
+    .host.check[all {fn:first x`functions;fn[`functionInstrumented] and 1=fn`hits} each report`files;
+        "each file must retain its own instrumented flag and hit"];
+    `.application.covered set original;
  };
 .host.coverage:{[]
     .host.write["source.q";("\\d .application";"covered:{[x]x+1};";"\\d .")];
@@ -234,6 +273,7 @@ setenv[`TMPDIR;.host.beforeCwd];
     .host.check[.utl.pathExists "coverage/coverage.json";"coverage evidence missing"];
     .host.expect["test_coverage.q";opts;0;1];
     .host.check[original~.application.covered;"second coverage wrapper leaked"];
+    .host.coverageFileOwnership opts;
     .host.coverageCallbacks opts;
     / A failed coverage helper must not strand a wrapper whose state is removed.
     .resq.require .resq.HOME,"/lib/coverage.q";
@@ -306,6 +346,34 @@ setenv[`TMPDIR;.host.beforeCwd];
     .host.expect["test_session.q";()!();0;2];
     .host.check[(enlist "setup")~read0 `:setup;"session setup did not run exactly once"];
     .host.check[(enlist "teardown")~read0 `:teardown;"session teardown did not run exactly once"];
+ };
+
+.host.coverageRestoreFailure:{[]
+    .host.write["quote.q";(".prices.parent.quote:{[x] x+1};";".host.loadedQuote:.prices.parent.quote;")];
+    opts:`runCoverage`coverageSources`outDir!(1b;enlist "quote.q";"coverage");
+    / The application may replace the whole namespace as well as one binding.
+    .host.write["test_parent.q";("\\l quote.q";".host.retained:.prices.parent.quote;";
+        ".prices.parent:42;";.host.ok)];
+    r:.resq.run["test_parent.q";opts];
+    .host.check[1=r`exitCode;"ancestor replacement must report a conflict"];
+    .host.check[42~.prices.parent;"cleanup overwrote a replacement namespace"];
+    .host.check[3=.host.retained 2;"callback lost its implementation"];
+    .host.expect["test_good.q";()!();0;1];
+
+    / Simulate a write failure in both the runner and the embedded fallback.
+    delete parent from `.prices;
+    .host.write["test_denied.q";("\\l quote.q";
+        ".tst.coverageAssign:{[n;v] `ok`error!(0b;\"simulated assignment failure\")};";
+        ".tst.nativeCoverageAssign:.tst.coverageAssign;";.host.ok)];
+    r:.resq.run["test_denied.q";opts];
+    .host.check[1=r`exitCode;"failed native retry passed"];
+    e:.[.resq.run;("test_good.q";()!());{[message]message}];
+    .host.check["resQ run: coverage restoration is pending"~e;"next run lost pending restoration"];
+    .host.check[3=.prices.parent.quote 2;"pending wrapper is no longer callable"];
+    .resq.require .resq.HOME,"/lib/coverage.q";
+    .tst.stopCoverage[];
+    .host.check[.host.loadedQuote~.prices.parent.quote;"retry did not restore the original"];
+    .host.expect["test_good.q";()!();0;1];
  };
 
 .host.partitionState:{[]

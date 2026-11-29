@@ -255,6 +255,28 @@
 
 .tst.desc["Coverage minimum gate #slow"]{
     skipIf[not .tst.testState.covgate.canRun;
+           "fail coverage when a later module replaces an owned name"]{
+        wd:first system "mktemp -d ",.utl.shellQuote[.utl.tempRoot[],"/resq-cov-conflict-XXXXXXXX"];
+        .tst.registerCleanup[{system "rm -rf -- ",.utl.shellQuote x};enlist wd];
+        .utl.ensureDir wd,"/src";
+        (hsym `$wd,"/src/first.q") 0:enlist ".late.price:{[x] x+1};";
+        (hsym `$wd,"/src/second.q") 0:enlist ".late.price:{[x] x+20};";
+        (hsym `$wd,"/test_app.q") 0:(
+            "\\l src/first.q";"\\l src/second.q";
+            ".tst.desc[\"host\"]{should[\"uses replacement\"]{.late.price[1] musteq 21}};");
+        cmd:"cd ",.utl.shellQuote[wd]," && timeout -k 2 60 ",
+            .utl.shellQuote[.resq.HOME,"/bin/resq"],
+            " cover test_app.q --source src -json -quiet > output 2>&1; echo $?";
+        code:"J"$last system "sh -c ",.utl.shellQuote cmd;
+        report:.j.k raze read0 hsym `$wd,"/test-results.json";
+        report[`summary;`passCount] musteq 1f;
+        code musteq 1j;
+        report[`coverage;`passed] musteq 0b;
+        must[any {("coverage"~x`type) and ("error"~x`severity) and
+                  0<count ss[x`message;".late.price"]} each report`diagnostics;
+             "the coverage error must identify the conflicting binding"];
+    };
+    skipIf[not .tst.testState.covgate.canRun;
            "include unloaded modules from an explicit source manifest"]{
         r: .tst.testState.covgate.runManifest[];
         r[`code] musteq 1;

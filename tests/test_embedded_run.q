@@ -29,6 +29,9 @@
     should["restore coverage instrumentation across repeated calls"]{
         .tst.testState.embedded.run "coverage";
     };
+    should["preserve rebound parent namespaces and retry outstanding coverage restoration"]{
+        .tst.testState.embedded.run "coverageRestoreFailure";
+    };
     should["fail cleanly when temporary history cannot be created"]{
         .tst.testState.embedded.run "tempFailure";
     };

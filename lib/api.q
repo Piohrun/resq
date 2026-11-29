@@ -98,22 +98,20 @@
         flip `file`error`type!(`symbol$();();`symbol$());message)
  };
 
-/ The runner retains ownership after a failed coverage assignment. Before
-/ restoring the host namespace (which removes that ownership), retry exact
-/ owned wrappers with native set, independently of the coverage helper.
+/ A host may override the runner's assignment helper. Retry pending restores
+/ with native set before replacing the embedded run's .tst namespace.
 .resq.api.unwindCoverage:{[]
-    names:@[key;`.tst.covWrappers;{()}];
-    raze {[name]
-        @[{
-            live:get x;
-            if[live~.tst.covWrappers x;x set .tst.origFuncs x];
-            ()};name;{[e]enlist "coverage restore: ",e}]
-    } each names
+    if[0=count @[key;`.tst.coverageOwners;{()}];:()];
+    .tst.restoreCoverageOwners .tst.nativeCoverageAssign
  };
 
 / Restore independently: one failed operation must not prevent the remaining
 / callbacks or namespaces from being restored. Return errors to the caller.
 .resq.api.restore:{[saved]
+    / Keep only outstanding restorations when both assignment attempts failed.
+    pending:@[get;`.tst.coverageOwners;{()!()}];
+    if[count pending;
+        saved[`namespaces;0]:saved[`namespaces;0],(enlist `coverageOwners)!enlist pending];
     errors:();
     errors,:raze {[n;v]
         .[{[n;v]n set v;()};(n;v);{[e]enlist e}]
@@ -135,7 +133,7 @@
     if[.resq.api.active or `running~@[get;`.tst.app.executionState;{`}];
         '"resQ run: an execution is already active"];
     if[1b~@[get;`.tst.coverageEnabled;{0b}];'"resQ run: coverage already active"];
-    if[count @[key;`.tst.covWrappers;{()}];'"resQ run: coverage restoration is pending"];
+    if[count @[key;`.tst.coverageOwners;{()}];'"resQ run: coverage restoration is pending"];
     if[(count .tst.mockState.removeList) or count (key .tst.mockState.store) except enlist `;
         '"resQ run: restore existing mocks before starting"];
     options:.resq.api.options options;

@@ -195,7 +195,7 @@
         / half the module is missing. That produced a coverage run with
         / initCoverage present but a report writer absent. Name missing entry
         / points before running tests.
-        covExports: `initCoverage`stopCoverage`instrumentFile`captureCoverageModel`writeCoverageLCOV`writeCoverageHTML`writeCoverageJSON;
+        covExports: `initCoverage`stopCoverage`restoreCoverageOwners`nativeCoverageAssign`instrumentFile`captureCoverageModel`writeCoverageLCOV`writeCoverageHTML`writeCoverageJSON;
         covMissing: covExports where not covExports in key `.tst;
         if[count covMissing;
             -1 "Coverage module loaded INCOMPLETELY - missing: ",
@@ -1324,7 +1324,8 @@
     .resq.util.ensureDir outDirStr;
 
     captured:@[{[unused] (1b;.tst.captureCoverageModel[])};::;{[e](0b;e)}];
-    errors:();
+    / Test-file loads can discover an install failure after initCoverage returned.
+    errors:@[get;`.tst.coverageInstallErrors;{()}];
     summary:()!();
     $[first captured;
         [model:last captured;
@@ -1360,7 +1361,7 @@
     .tst.app.coveragePercent:gateDecision`percent;
     .tst.app.coverageBasis:gateDecision`basis;
     .tst.app.coverageEffectiveMinimum:evaluation`effectiveFunctionMinimum;
-    .tst.app.coveragePassed:(gateDecision`measurable) and 0=count evaluation`errors;
+    .tst.app.coveragePassed:(gateDecision`measurable) and 0=count errors;
     if[gateDecision`measurable;
         headline: "Coverage: ", string[gateDecision`percent], "% functions (",
             string[gateDecision`hit], "/", string[gateDecision`found], ")";
@@ -1410,7 +1411,7 @@
     / callable for a later retry while reporting the run as failed closed.
     if[`stopCoverage in key `.tst;
         active:1b~@[get;`.tst.coverageEnabled;0b];
-        owned:0<count @[key;`.tst.covWrappers;{`symbol$()}];
+        owned:0<count @[key;`.tst.coverageOwners;{()}];
         if[(1b~@[get;`.tst.app.runCoverage;0b]) or active or owned;
             @[.tst.stopCoverage;();{[e]
                 .tst.recordCleanupError[`coverageRestore;.tst.toString e]}]]];

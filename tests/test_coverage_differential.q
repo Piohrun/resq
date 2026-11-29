@@ -47,7 +47,7 @@
 / instrumentFile pipeline a real coverage run uses (rewrite + wrapper + model).
 .tst.testState.cdiff.coverageKeys:`$((
   ".tst.coverageData";".tst.coverageEnabled";".tst.trackedFiles";
-  ".tst.origFuncs";".tst.covWrappers";".tst.coverageLoadedFiles";
+  ".tst.coverageOwners";".tst.coverageInstalledFunctions";".tst.coverageLoadedFiles";
   ".tst.lineCoverageData";".tst.stmtInstrumented";".tst.stmtProbeLines";
   ".tst.statementCoverageData";".tst.statementSiteInstrumented";
   ".tst.coverageStatements";".tst.branchCoverageData";
@@ -58,8 +58,8 @@
   .tst.coverageData:()!();
   .tst.coverageEnabled:1b;
   .tst.trackedFiles:`symbol$();
-  .tst.origFuncs:()!();
-  .tst.covWrappers:()!();
+  .tst.coverageOwners:()!();
+  .tst.coverageInstalledFunctions:()!();
   .tst.coverageLoadedFiles:`symbol$();
   .tst.lineCoverageData:()!();
   .tst.stmtInstrumented:()!();
@@ -160,7 +160,7 @@
   if[not applied; system "S 1"; :`notInstrumented];
   measured:$[fileSym in key .tst.stmtInstrumented;
     .tst.stmtInstrumented fileSym;`symbol$()];
-  if[(not name in key .tst.covWrappers) or (not name in measured);
+  if[(not name in key .tst.coverageOwners) or (not name in measured);
     system "S 1"; :`notInstrumented];
   srcLines:read0 hsym `$path;
   branchSites:.tst.covBranchSitesInFunction[

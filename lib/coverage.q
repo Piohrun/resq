@@ -1,31 +1,46 @@
 / coverage.q - runtime coverage instrumentation and measurement model
+/ Check the old ledger before loading helpers that its stop function may need.
+if[(not `coverageOwners in key `.tst) and any `origFuncs`covWrappers`coverageInstallOrder in key `.tst;
+    {[]
+        originals:@[key;`.tst.origFuncs;{()}];
+        wrappers:@[key;`.tst.covWrappers;{()}];
+        order:@[get;`.tst.coverageInstallOrder;{()}];
+        names:distinct order,originals,wrappers;
+        if[(not all names in order) or (not all names in originals) or not all names in wrappers;
+            '"Cannot upgrade incomplete coverage ownership metadata"];
+    }[]];
 .resq.require .resq.PKGLOADING,"/qlex.q"
 .resq.require .resq.PKGLOADING,"/static_analysis.q"
 .resq.require .resq.PKGLOADING,"/loader.q"
 .resq.require .resq.PKGLOADING,"/output/coverage.q"
+.resq.require .resq.PKGLOADING,"/coverage/ownership.q"
+.resq.require .resq.PKGLOADING,"/coverage/wrappers.q"
 
-/ State. Preserve live ownership on a defensive module reload: resetting these
-/ maps while wrappers are installed is precisely how a wrapper can be captured
-/ as the next session's "original" and recurse forever.
+/ A live upgrade from the previous three-map layout keeps active wrappers
+/ callable and restorable. Current installations skip this block on reload.
+if[not `coverageOwners in key `.tst;
+    {[]
+        order:distinct @[get;`.tst.coverageInstallOrder;{`symbol$()}];
+        .tst.coverageOwners:$[count order;order!{`original`wrapper!(.tst.origFuncs x;.tst.covWrappers x)} each order;()!()];
+        legacy:`origFuncs`covWrappers`coverageInstallOrder inter key `.tst;
+        if[count legacy;
+            / Only positive per-file counters prove a legacy installation.
+            hits:@[get;`.tst.coverageData;{()!()}];
+            .tst.coverageInstalledFunctions:(key hits)!{(key x) where 0<value x} each value hits;
+            ![`.tst;();0b;legacy]];
+    }[]];
 if[not `coverageData in key `.tst;.tst.coverageData:()!()]; / file -> func -> count
+if[not `coverageInstalledFunctions in key `.tst;.tst.coverageInstalledFunctions:()!()];
 if[not `coverageSources in key `.tst;.tst.coverageSources:()!()];
 if[not `coverageSourceBodies in key `.tst;.tst.coverageSourceBodies:()!()];
 if[not `coverageEnabled in key `.tst;.tst.coverageEnabled:0b];
 if[not `coverageEpoch in key `.tst;.tst.coverageEpoch:.z.p];
 if[not `trackedFiles in key `.tst;.tst.trackedFiles:()];
-if[not `origFuncs in key `.tst;.tst.origFuncs:()!()];       / name -> original
 if[not `lastCoverageSummary in key `.tst;
     .tst.lastCoverageSummary:
         `linesFound`linesHit`linePercent`functionsFound`functionsHit`functionPercent`branchesFound`branchesHit`branchPercent!(
             0j;0j;0f;0j;0j;0f;0j;0j;0f)];
 if[not `lastCoverageModel in key `.tst;.tst.lastCoverageModel:()!()];
-if[not `covWrappers in key `.tst;.tst.covWrappers:()!()]; / name -> owned wrapper
-if[not `coverageInstallOrder in key `.tst;.tst.coverageInstallOrder:`symbol$()];
-if[not `coverageBlockedValues in key `.tst;.tst.coverageBlockedValues:()!()];
-if[not `coverageLifecycleDiagnostics in key `.tst;.tst.coverageLifecycleDiagnostics:()];
-if[not `coverageLifecycleFailed in key `.tst;.tst.coverageLifecycleFailed:0b];
-if[not `coverageInstallFailed in key `.tst;.tst.coverageInstallFailed:0b];
-if[not `coverageInstallErrors in key `.tst;.tst.coverageInstallErrors:()];
 if[not `coverageLoadedFiles in key `.tst;.tst.coverageLoadedFiles:`symbol$()];
 if[not `loadingStack in key `.tst;.tst.loadingStack:()];
 if[not (`$"_covMissing") in key `.tst;.tst._covMissing:`resqCovMissing];
@@ -58,13 +73,14 @@ if[not `coverageParseFailed in key `.tst;.tst.coverageParseFailed:0b];
 .tst.coverageSkipNames: `$(".tst.initCoverage";".tst.stopCoverage";".tst.recordExecution";".tst.resolvePath";".tst.wrapFunc";".tst.instrumentFile";".tst.loadSource";".tst.generateLCOV";".tst.generateHTML";
     ".tst.covL";".tst.covS";".tst.covC";".tst.ensureCoverageEntry";
     ".tst.recordCoverageContextMetric";".tst.recordCoverageContextMetricKey";
-    ".tst.coverageMetricKey";".tst.coverageAssign";".tst.safeValue";".tst.safeSet";
-    ".tst.recordCoverageLifecycle";".tst.coverageDropOwnership";
+    ".tst.coverageMetricKey";".tst.coverageAssign";".tst.nativeCoverageAssign";".tst.safeValue";
+    ".tst.recordCoverageLifecycle";".tst.coverageBinding";".tst.coverageInstallOriginal";".tst.coverageInstallProblem";".tst.coverageBlockName";
+    ".tst.installCoverageWrapper";".tst.restoreCoverageOne";".tst.restoreCoverageOwners";".tst.coverageAncestorReplaced";
     ".tst.ensureCoverageContext";".tst.coverageCurrentContext";".tst.coverageContextMeta";
     ".tst.recordExecutionFast";".tst.recordExecutionSafe";
     ".tst.covLFast";".tst.covLSafe";".tst.covSFast";".tst.covSSafe";
     ".tst.covCFast";".tst.covCSafe";".tst.covIgnoreNoUpdate";".tst.selectCoverageProbes";
-    ".tst.covFuncArity";
+    ".tst.covFuncArity";".tst.covFunctionContext";".tst.covSameSource";
     ".tst.covEpochGuard";".tst.covNeedsOriginalFrame";".tst.covCompileIn";".tst.covLambdaWrapper";".tst.covDerivedWrapper";".tst.covDispatch";".tst.wrapCoverageBody";".tst.coverageBeginAttempt";".tst.coverageEndAttempt");
 
 / Re-entrancy latch. When resQ's own lib is an explicit coverage source, the
@@ -103,39 +119,11 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
 / contract for unbound names. (\`get\` SIGNALS on an unknown name; the trap is
 / mandatory and its handler MUST be a lambda - \`@[f;x;e]\` requires it.)
 .tst.safeValue:{[sym] @[get; sym; {[e] .tst._covMissing}] };
-/ Trapped assignment, used to put an original definition back when
-/ statement instrumentation is abandoned.
-.tst.safeSet:{[sym;val] .[set;(sym;val);{[e] ::}]; };
-
-/ One assignment boundary for installation and restoration. Returning a tagged
-/ outcome lets tests inject failures without relying on q's eager trap fallback
-/ behavior, and lets stopCoverage continue restoring every other function.
-.tst.coverageAssign:{[name;definition]
-    outcome:.[
-        {[n;v] n set v;(1b;"")};
-        (name;definition);
-        {[e](0b;.tst.toString e)}];
-    `ok`error!(first outcome;last outcome)
- };
-
-.tst.recordCoverageLifecycle:{[phase;name;status;message]
-    row:`phase`name`status`message!(
-        phase;.tst.toString name;status;.tst.toString message);
-    .tst.coverageLifecycleDiagnostics,:enlist row;
-    ::
- };
-
-.tst.coverageDropOwnership:{[name]
-    if[name in key .tst.origFuncs;.tst.origFuncs _:name];
-    if[name in key .tst.covWrappers;.tst.covWrappers _:name];
-    .tst.coverageInstallOrder:.tst.coverageInstallOrder except enlist name;
-    ::
- };
-
 / Clear measurement state only after wrapper ownership has been handled.
 .tst.resetCoverageMeasurements:{[]
     .tst.trackedFiles::`symbol$();
     .tst.coverageData::()!();
+    .tst.coverageInstalledFunctions::()!();
     .tst.coverageSources::()!();
     .tst.coverageSourceBodies::()!();
     .tst.coverageLoadedFiles::`symbol$();
@@ -165,39 +153,6 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
     ::
  };
 
-/ Restore one wrapper only when the live definition is still the wrapper resQ
-/ installed. A foreign replacement is never overwritten or captured as a new
-/ original; it is blocked until a genuine source reload changes it.
-.tst.restoreCoverageOne:{[name]
-    if[not ((name in key .tst.origFuncs) and name in key .tst.covWrappers);
-        msg:"incomplete coverage ownership metadata";
-        .tst.recordCoverageLifecycle[`restore;name;`error;msg];
-        :msg];
-    original:.tst.origFuncs name;
-    wrapper:.tst.covWrappers name;
-    live:.tst.safeValue name;
-    if[(live~wrapper) or live~.tst._covMissing;
-        assigned:.tst.coverageAssign[name;original];
-        if[not 1b~assigned`ok;
-            msg:"assignment failed: ",assigned`error;
-            .tst.recordCoverageLifecycle[`restore;name;`error;msg];
-            :msg];
-        .tst.coverageDropOwnership name;
-        if[name in key .tst.coverageBlockedValues;
-            .tst.coverageBlockedValues _:name];
-        .tst.recordCoverageLifecycle[`restore;name;`restored;""];
-        :""];
-    if[live~original;
-        .tst.coverageDropOwnership name;
-        .tst.recordCoverageLifecycle[`restore;name;`already_restored;""];
-        :""];
-    .tst.coverageBlockedValues[name]:live;
-    .tst.coverageDropOwnership name;
-    msg:"live definition is not the owned wrapper; foreign value left untouched";
-    .tst.recordCoverageLifecycle[`restore;name;`ownership_conflict;msg];
-    msg
- };
-
 / Disable probes first, restore in reverse installation order, retain ownership
 / only for wrappers whose assignment failed (so they remain callable), and then
 / clear measurement state. Repeated stop calls are safe and retry retained work.
@@ -205,11 +160,7 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
     .tst.coverageEnabled::0b;
     .tst.coverageEpoch::.z.p | .tst.coverageEpoch+0D00:00:00.000000001;
     .tst.coverageRecording::0b;
-    order:reverse .tst.coverageInstallOrder;
-    errors:$[count order;.tst.restoreCoverageOne each order;()];
-    errors:errors where 0<count each errors;
-    .tst.coverageInstallOrder::
-        .tst.coverageInstallOrder where .tst.coverageInstallOrder in key .tst.covWrappers;
+    errors:.tst.restoreCoverageOwners .tst.coverageAssign;
     .tst.resetCoverageMeasurements[];
     .tst.coverageInstallFailed::0b;
     .tst.coverageInstallErrors::();
@@ -441,12 +392,18 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
     1b
  };
 
+/ A wrapper may still run through a captured callback after another file has
+/ rebound its name. Report the installations observed over the entire session.
+.tst.coverageFunctionsForFile:{[file]
+    $[file in key .tst.coverageInstalledFunctions;.tst.coverageInstalledFunctions file;`symbol$()]
+ };
+
 / Why a discovered function lacks measured statements. This is derived from
 / canonical runtime state so every reporter uses the same classification.
 .tst.coverageFallbackReason:{[fileSym;name]
     if[not 1b~@[get;`.tst.coverageStatements;0b]; :`statement_mode_disabled];
     if[not fileSym in .tst.coverageLoadedFiles; :`source_not_loaded];
-    if[not name in key .tst.covWrappers; :`function_wrapper_unavailable];
+    if[not name in .tst.coverageFunctionsForFile fileSym; :`function_wrapper_unavailable];
     measured:$[fileSym in key .tst.stmtInstrumented;
         .tst.stmtInstrumented fileSym;`symbol$()];
     $[name in measured;`none;`rewrite_rejected]
@@ -458,7 +415,7 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
 .tst.coverageInstrumentationSummary:{[]
     files:key .tst.coverageData;
     found:sum 0,count each value .tst.coverageData;
-    wrapped:sum 0,{[d] sum 0,(key d) in key .tst.covWrappers} each value .tst.coverageData;
+    wrapped:sum 0,{[f;d] sum 0,(key d) in .tst.coverageFunctionsForFile f}'[files;value .tst.coverageData];
     measured:sum 0,{[f;d]
         names:$[f in key .tst.stmtInstrumented;.tst.stmtInstrumented f;`symbol$()];
         sum 0,(key d) in names
@@ -571,207 +528,22 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
 
 .tst.recordExecution: $[0i < system "s"; .tst.recordExecutionSafe; .tst.recordExecutionFast];
 
-/ Remaining positional arity of a q callable (lambda, primitive, projection,
-/ or composition), or 0Nj when it cannot be wrapped safely.
-.tst.covFuncArity:{[fn]
-    t: type fn;
-    $[100h = t; "j"$count (value fn) 1;
-      101h = t; 1j;
-      102h = t; 2j;
-      104h = t;
-        [p: value fn;
-         ba: .z.s first p;
-         $[null ba; 0Nj; 1j | ba - "j"$sum not (1 _ p)~\:(::)]];
-      105h = t; .z.s last value fn;
-      0Nj]
+.tst.wrapFunc:{[name;file]
+    original:.tst.coverageInstallOriginal name;
+    .tst.wrapCoverageBody[name;file;original;original]
  };
 
-/ The namespace a function resolves its unqualified globals in, as "." or
-/ ".name". q fixes it when it compiles a lambda and keeps it as the first item
-/ of the lambda's globals; a projection has that of the lambda it projects.
-.tst.covFunctionContext:{[fn]
-    f: fn;
-    / A projection of a projection still ends in one lambda or primitive.
-    while[104h = type f; f: first value f];
-    if[not 100h = type f; :enlist "."];
-    ctx: first (value f) 3;
-    $[null ctx; enlist "."; ".", string ctx]
- };
-
-/ Whether two definitions are one source definition. q keeps a lambda's
-/ namespace in the lambda, so the same text compiled in two namespaces is not
-/ `~`. Each test file has a sandbox namespace of its own: a source file a second
-/ test file loads again gives exactly such a pair, and it is a reload, not a
-/ stub. The text is the last item of a lambda's value.
-.tst.covSameSource:{[a;b]
-    if[a ~ b; :1b];
-    ta: type a;
-    if[not ta = type b; :0b];
-    if[100h = ta; :(last value a) ~ last value b];
-    if[ta in 104 105h;
-        va: value a; vb: value b;
-        if[not count[va] = count vb; :0b];
-        / Pass elements as a 1-arg pair: passing (::) (an omitted projection
-        / slot) directly to a dyadic function creates a projection instead of
-        / evaluating it.
-        :all {[p] x: p 0; y: p 1;
-            $[((::)~x) or (::)~y; x~y; .tst.covSameSource[x;y]]
-          } each flip (va; vb)];
-    0b
- };
-
-/ A retained callback must still work after its coverage session ends, even
-/ when an embedded caller restores a .tst namespace without any probe helpers.
-.tst.covEpochGuard:{[]
-    string[.tst.coverageEpoch],"~@[get;`.tst.coverageEpoch;0Np]"
- };
-
-.tst.covCompileIn:{[ns;source]
-    previous:system "d";
-    compiled:@[{[pair]system "d ",pair 0;value pair 1};(ns;source);{::}];
-    system "d ",string previous;
-    compiled
- };
-
-.tst.covNeedsOriginalFrame:{[fn]
-    source:last value fn;
-    if[0=count ss[source;".z.s"]; :0b];
-    code:"\n" sv .tst.static.maskLines "\n" vs source;
-    sites:ss[code;".z.s"];
-    sites:sites where .tst.qlex.wholeIdentAt[code;;".z.s"] each sites;
-    locals:raze (value fn)1 2;
-    any {[code;locals;site]
-        tail:ltrim (site+4) _ code;
-        / Self recursion can use its new frame. A value that escapes or
-        / inspects that frame needs the original function's native metadata.
-        if[(first tail) in "[(0123456789"; :0b];
-        word:(sum mins tail in .tst.qlex.identChars)#tail;
-        not ((0<count word) and (`$word) in locals)
-    }[code;locals;] each sites
- };
-
-.tst.covLambdaWrapper:{[name;file;original;body]
-    source:last value original;
-    / An escaped function can inspect its original file, line or function
-    / object through .z.s. Recompiling that source inside a wrapper cannot
-    / reproduce this metadata; leave such functions intact.
-    if[.tst.covNeedsOriginalFrame original; :(::)];
-    args:";" sv string (value original)1;
-    call:"[",args,"]";
-    path:ssr[ssr[string file;"\\";"\\\\"];"\"";"\\\""];
-    record:".tst.recordExecution[`$\"",path,"\";`",string[name],"]";
-    active:$[original~body;record;
-        record,";:(",last[value body],")",call];
-    text:"{",call,"if[",.tst.covEpochGuard[],";",active,"];(",source,")",call,"}";
-    .tst.covCompileIn[.tst.covFunctionContext original;text]
- };
-
-/ Projections and compositions capture bound arguments, sometimes far larger
-/ than the source file. Preserve them by reference, including their namespace.
-.tst.covDispatch:{[epoch;file;name;original;args]
-    if[epoch~@[get;`.tst.coverageEpoch;0Np]; .tst.recordExecution[file;name]];
-    original . args
- };
-
-.tst.covDerivedWrapper:{[name;file;original;arity]
-    args:";" sv "a",/:string til arity;
-    pack:$[arity=1;"enlist a0";"(",args,")"];
-    dispatch:.tst.covDispatch[.tst.coverageEpoch;file;name;original;];
-    if[(104h=type original) and arity<8;
-        / Binding the dispatcher leaves exactly the application's open slots.
-        / A unary composition applied to a hole can call its packer eagerly.
-        applyFn:value "{[fn;",args,"] fn[",pack,"]}";
-        :applyFn[dispatch;]];
-    packFn:$[arity=1;enlist;value "{[",args,"] ",pack,"}"];
-    composed:('[dispatch;packFn]);
-    / An eight-slot projection already occupies q's maximum valence. Project
-    / its eight-argument packer with q's actual omitted-argument value.
-    $[104h=type original; composed . 8#enlist last value +[;]; composed]
- };
-
-.tst.wrapFunc:{[name;fileSym]
-    .tst.wrapCoverageBody[name;fileSym;.tst.safeValue name]
- };
-
-.tst.wrapCoverageBody:{[name;fileSym;body]
-    / Skip coverage internals.
-    if[name in .tst.coverageSkipNames; :()];
-
-    live:.tst.safeValue name;
-    if[name in key .tst.coverageBlockedValues;
-        if[live~.tst.coverageBlockedValues name;
-            msg:"foreign/stale wrapper still owns the live definition";
-            .tst.recordCoverageLifecycle[`install;name;`blocked;msg];
-            .tst.coverageInstallFailed::1b;
-            .tst.coverageInstallErrors,:enlist .tst.toString[name],": ",msg;
-            :()];
-        / A source reload replaced the blocked value, so it is safe to consider
-        / the new definition for a fresh session.
-        .tst.coverageBlockedValues _:name;
-    ];
-
-    / Already-wrapped guard, RELOAD-AWARE. The old guard skipped on mere name
-    / membership in .tst.origFuncs, so after a file reload (which installs a
-    / fresh UNWRAPPED definition) re-instrumenting was a no-op: the name was
-    / still registered, the live function stayed unwrapped, and hits were zero.
-    / Instead compare the LIVE value to the wrapper we installed (kept in
-    / covWrappers). `~` on lambdas is structural and each wrapper embeds its own
-    / name, so wrappers for different names differ - a true identity test.
-    /   - live value IS our wrapper  -> already instrumented, skip.
-    /   - live value is the registered original (same-source reload) -> re-wrap.
-    /     A reload from another test file compiles the same text in that file's
-    /     sandbox namespace, so the comparison is of the source text.
-    /   - any other live value -> diagnose an ownership conflict and fail closed.
-    orig:live;
-    if[name in key .tst.covWrappers;
-        if[live~.tst.covWrappers name; :()];
-        if[not ((name in key .tst.origFuncs) and .tst.covSameSource[live;.tst.origFuncs name]);
-            msg:"live definition changed while an owned wrapper was registered";
-            .tst.coverageBlockedValues[name]:live;
-            .tst.coverageDropOwnership name;
-            .tst.recordCoverageLifecycle[`install;name;`ownership_conflict;msg];
-            .tst.coverageInstallFailed::1b;
-            .tst.coverageInstallErrors,:enlist .tst.toString[name],": ",msg;
-            :()
-        ];
-        / Wrap the definition that is live. After a reload from another test
-        / file it resolves its names in that file's namespace, and the one
-        / registered before belongs to a namespace that file cannot see.
-        orig:live;
-    ];
-    if[orig ~ .tst._covMissing; :()];
-    
-    if[not type[orig] in 100 101 102 104 105h; :()];
-    arity:@[.tst.covFuncArity;orig;{0Nj}];
-    if[(null arity) or not arity within 1 8; :()];
-
-    wrapFn:$[100h=type orig;.tst.covLambdaWrapper[name;fileSym;orig;body];
-        .tst.covDerivedWrapper[name;fileSym;orig;arity]];
-    if[(::)~wrapFn; :()];
-    .tst.origFuncs[name]:orig;
-    if[1b~@[get;`.tst.coverageContexts;0b];
-        .tst.ensureCoverageFunctionMetric[fileSym;name]];
-
-    / Install the wrapper. MUST use the .[set;args;h] (dot-apply) trap form, not
-    / @[set;args;h]: `set` is dyadic, and @[f;x;e] applies it MONADICALLY to the
-    / 2-list - a no-op that silently leaves the original in place (and so wrapped
-    / nothing, the deepest cause of the empty-coverage bug). .[set;(name;val);h]
-    / applies both args. On failure, drop the half-registered entries so a later
-    / re-instrument retries cleanly.
-    assigned:.tst.coverageAssign[name;wrapFn];
-    if[not 1b~assigned`ok;
-        msg:"Coverage wrap failed for ",string[name],": ",assigned`error;
-        -1 msg;
-        .tst.coverageDropOwnership name;
-        .tst.recordCoverageLifecycle[`install;name;`error;msg];
-        .tst.coverageInstallFailed::1b;
-        .tst.coverageInstallErrors,:enlist msg;
-        :()];
-
-    / Record the installed wrapper's identity so the reload-aware guard above can
-    / tell "still our wrapper" from "reloaded behind our back".
-    .tst.covWrappers[name]: wrapFn;
-    .tst.coverageInstallOrder:distinct .tst.coverageInstallOrder,name;
+.tst.wrapCoverageBody:{[name;file;original;body]
+    if[not type[original] in 100 101 102 104 105h;:0b];
+    arity:@[.tst.covFuncArity;original;{0Nj}];
+    if[(null arity) or not arity within 1 8;:0b];
+    wrapper:$[100h=type original;.tst.covLambdaWrapper[name;file;original;body];
+        .tst.covDerivedWrapper[name;file;original;arity]];
+    if[(::)~wrapper;:0b];
+    if[1b~@[get;`.tst.coverageContexts;0b];.tst.ensureCoverageFunctionMetric[file;name]];
+    if[not .tst.installCoverageWrapper[name;original;wrapper];:0b];
+    .tst.coverageInstalledFunctions[file]:distinct (.tst.coverageFunctionsForFile file),name;
+    1b
  };
 
 / Instrument a loaded file (analyze and wrap functions)
@@ -807,9 +579,9 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
         bodies:.tst.coverageSourceBodies;
         if[name in key bodies;if[0=count bodies name;:0b]];
         live:.tst.safeValue name;
-        if[(name in key .tst.covWrappers) and live~.tst.covWrappers name;
+        if[(name in key .tst.coverageOwners) and live~.tst.coverageOwners[name;`wrapper];
             if[actual~live;:1b];
-            live:.tst.origFuncs name];
+            live:.tst.coverageOwners[name;`original]];
         if[not live~actual;:0b];
         if[(100h=type live) and name in key bodies;
             :bodies[name]~last value live];
@@ -845,35 +617,29 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
     / Runtime-discovered files share the same denominator as explicit roots,
     / including functions that were installed but never called.
     if[not name in key .tst.coverageData file; .tst.coverageData[file;name]:0j];
-    if[name in .tst.coverageSkipNames; :()];
-    original:.tst.safeValue name;
-    if[name in key .tst.coverageBlockedValues;
-        if[original~.tst.coverageBlockedValues name; :.tst.wrapFunc[name;file]];
-        .tst.coverageBlockedValues _:name];
-    if[name in key .tst.covWrappers;
-        if[original~.tst.covWrappers name; :()];
-        if[not .tst.covSameSource[original;.tst.origFuncs name];
-            / Let the ownership guard record the conflict.
-            :.tst.wrapFunc[name;file]]];
+    original:.tst.coverageInstallOriginal name;
+    if[original~.tst._covMissing;:()];
     if[count row`expression;
         if[.tst.covDerivedMatches[source[`namespaces] row[`line]-1;row`expression;original];
-            .tst.wrapFunc[name;file]];
+            .tst.wrapCoverageBody[name;file;original;original]];
         :()];
     if[not 100h=type original;:()];
     if[.tst.covNeedsOriginalFrame original;:()];
     / A caller can replace one live definition with a stub from another file.
     if[not row[`text]~last value original;:()];
-    body:original;
+    plan:(::);
     if[(1b~@[get;`.tst.coverageStatements;0b]) or
        1b~@[get;`.tst.coverageBranches;0b];
         lines:.tst.coverageDefinitionLines[source`lines;row];
-        candidate:@[.tst.covPrepareStatements[name;file;lines;row`line;];row`endLine;{::}];
-        if[100h=type candidate;
-            body:candidate;
-            if[1b~@[get;`.tst.coverageStatements;0b];
-                measured:$[file in key .tst.stmtInstrumented;.tst.stmtInstrumented file;`symbol$()];
-                .tst.stmtInstrumented[file]:distinct measured,name]]];
-    .tst.wrapCoverageBody[name;file;body]
+        plan:@[.tst.covPrepareStatements[name;file;lines;row`line;];row`endLine;{::}]];
+    body:$[plan~(::);original;plan`body];
+    installed:.tst.wrapCoverageBody[name;file;original;body];
+    if[(not installed) or plan~(::);:()];
+    .tst.covPublishProbes[file;plan];
+    if[1b~@[get;`.tst.coverageStatements;0b];
+        measured:$[file in key .tst.stmtInstrumented;.tst.stmtInstrumented file;`symbol$()];
+        .tst.stmtInstrumented[file]:distinct measured,name];
+    ::
  };
 
 / Build a per-line active-namespace vector from a file's `\d <ns>` and top-level
@@ -1631,9 +1397,11 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
 / The low-level public helper installs its result by name. The coverage
 / lifecycle uses the preparer directly to keep the untouched original.
 .tst.covInstrumentStatements:{[name;file;lines;start;end]
-    candidate:.tst.covPrepareStatements[name;file;lines;start;end];
-    if[not 100h=type candidate; :0b];
-    (.tst.coverageAssign[name;candidate])`ok
+    plan:.tst.covPrepareStatements[name;file;lines;start;end];
+    if[plan~(::);:0b];
+    if[not (.tst.coverageAssign[name;plan`body])`ok;:0b];
+    .tst.covPublishProbes[file;plan];
+    1b
  };
 
 .tst.covPrepareStatements:{[name;fileSym;srcLines;startLine;endLine]
@@ -1651,9 +1419,6 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
     if[(::) ~ rw; :(::)];
     if[not 4 = count rw; :(::)];
     newSrc: rw 0;
-    probedLines: rw 1;
-    branchIds:rw 2;
-    statementIds:rw 3;
     if[not 10h = type newSrc; :(::)];
 
     / Compile only the lambda expression, in the original binding context.
@@ -1667,19 +1432,23 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
     if[not evalNs~.tst.covFunctionContext now; :(::)];
     if[(last value now)~last value orig; :(::)];
 
-    / Remember which lines carry a probe, so the report counts exactly those.
+    `body`lines`branches`statements!(now;rw 1;rw 2;rw 3)
+ };
+
+/ Only committed rewrites contribute measurable lines and sites to reports.
+.tst.covPublishProbes:{[fileSym;plan]
     if[1b~@[get;`.tst.coverageStatements;0b];
         pl:$[fileSym in key .tst.stmtProbeLines;
             .tst.stmtProbeLines fileSym;`long$()];
-        .tst.stmtProbeLines[fileSym]:asc distinct pl,"j"$probedLines;
+        .tst.stmtProbeLines[fileSym]:asc distinct pl,"j"$plan`lines;
         si:$[fileSym in key .tst.statementSiteInstrumented;
             .tst.statementSiteInstrumented fileSym;()];
-        .tst.statementSiteInstrumented[fileSym]:distinct si,statementIds];
+        .tst.statementSiteInstrumented[fileSym]:distinct si,plan`statements];
     if[1b~@[get;`.tst.coverageBranches;0b];
         bi:$[fileSym in key .tst.branchInstrumented;
             .tst.branchInstrumented fileSym;()];
-        .tst.branchInstrumented[fileSym]:distinct bi,branchIds];
-    now
+        .tst.branchInstrumented[fileSym]:distinct bi,plan`branches];
+    ::
  };
 
 / Aggregate the standard LCOV summary records emitted below. Keeping the gate
@@ -1798,7 +1567,7 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
         fnBranches where fnBranches`eligible;()];
     `name`line`hits`covered`functionEligible`functionInstrumented`statementEligible`statementInstrumented`fallbackReason`statementFound`statementHit`statements`statementSitesFound`statementSitesHit`statementSitesInstrumented`statementSites`branchSitesEligible`branchSitesInstrumented`branchFound`branchHit`branches!(
         fnName;"j"$row`line;hits;hits>0;1b;
-        nm in key .tst.covWrappers;1b;measured;string reason;
+        nm in .tst.coverageFunctionsForFile fileSym;1b;measured;string reason;
         count statements;statementHits;statements;
         count fnStatementSites;sum 0,$[count fnStatementSites;
             fnStatementSites`covered;`boolean$()];
