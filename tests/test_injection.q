@@ -23,5 +23,13 @@
   should["work with multiple args"; {[a;b]
     (a+b) musteq 30;
   }];
+
+  should["not inject a fixture named x into zero-arg tests"; {
+    .tst.registerFixture[`x; 99];
+    .tst.testFixtureParams[{ 1 musteq 1 }] musteq `symbol$();
+    .tst.testFixtureParams[{[] 1 musteq 1 }] musteq `symbol$();
+    .tst.testFixtureParams[{[x] x }] musteq enlist `x;
+    .tst.fixtures: `x _ .tst.fixtures;
+  }];
   
 }];

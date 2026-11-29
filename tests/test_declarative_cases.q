@@ -15,6 +15,17 @@
         (input+declaredFixture) musteq expected;
     };
 
+    shouldEach["support a single case column named x with explicit [x]";
+        ([] x:1 2 3)]{
+        [x]
+        (x>0) musteq 1b;
+    };
+
+    shouldEach["support a single case column named x with implicit x";
+        ([] x:10 20)]{
+        (x>=10) musteq 1b;
+    };
+
     should["inventory cases without executing their bodies"]{
         old:.tst.expecList;
         .tst.expecList:();

@@ -246,15 +246,30 @@ runners[`perf]:{[expec];
   expec
  }
 
+/ True when a 100h lambda declares an explicit non-empty `[...]` parameter list.
+hasExplicitParams:{[func]
+ if[not 100h=type func; :0b];
+ src:(),last value func;
+ if[(0=count src) or not "{"=first src; :0b];
+ rest:1 _ src;
+ i:0;
+ while[(i<count rest) and rest[i] in " \t\r\n"; i+:1];
+ if[(i>=count rest) or not "["=rest i; :0b];
+ rest:i _ rest;
+ closeAt:rest ? "]";
+ if[closeAt>=count rest; :0b];
+ inner:1 _ closeAt # rest;
+ any not inner in " \t\r\n"
+ }
+
 / Return the explicit fixture parameters for a test lambda.
 / The implicit x on an argument-free lambda is not a fixture dependency.
 testFixtureParams:{[func]
  params:`symbol$();
  if[not 100h=type func; :params];
- params:(),(value func) 1;
- isDefaultX:(params~enlist `x) and not `x in key .tst.fixtures;
- params:params where not (null params) or params~\:(::);
- $[isDefaultX; `symbol$(); params]
+ if[not .tst.hasExplicitParams func; :params];
+ params:`symbol$(),(value func) 1;
+ params where not (null params) or params~\:(::)
  }
 
 / Fail before setup when one or more requested fixtures are unregistered.
@@ -371,8 +386,14 @@ runners[`case]:{[expec]
  .tst.currentParameterCases:();
  .tst.currentSnapshots:();
  func:expec`code;
- allParams:.tst.testFixtureParams func;
  caseNames:`symbol$(),expec`caseNames;
+ allParams:$[100h=type func;
+   [raw:`symbol$(),(value func) 1;
+    raw:raw where not (null raw) or raw~\:(::);
+    $[.tst.hasExplicitParams func; raw;
+      (raw~enlist `x) and (caseNames~enlist `x); raw;
+      `symbol$()]];
+   `symbol$()];
  if[(count allParams)<count caseNames;
    '"Declarative case body has fewer parameters than its recorded case columns"];
  if[not caseNames~count[caseNames]#allParams;
