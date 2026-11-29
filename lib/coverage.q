@@ -31,6 +31,7 @@ if[not `coverageOwners in key `.tst;
     }[]];
 if[not `coverageData in key `.tst;.tst.coverageData:()!()]; / file -> func -> count
 if[not `coverageInstalledFunctions in key `.tst;.tst.coverageInstalledFunctions:()!()];
+if[not `coverageEntryOnly in key `.tst;.tst.coverageEntryOnly:()!()]; / file -> names
 if[not `coverageSources in key `.tst;.tst.coverageSources:()!()];
 if[not `coverageSourceBodies in key `.tst;.tst.coverageSourceBodies:()!()];
 if[not `coverageEnabled in key `.tst;.tst.coverageEnabled:0b];
@@ -81,7 +82,8 @@ if[not `coverageParseFailed in key `.tst;.tst.coverageParseFailed:0b];
     ".tst.covLFast";".tst.covLSafe";".tst.covSFast";".tst.covSSafe";
     ".tst.covCFast";".tst.covCSafe";".tst.covIgnoreNoUpdate";".tst.selectCoverageProbes";
     ".tst.covFuncArity";".tst.covFunctionContext";".tst.covSameSource";
-    ".tst.covEpochGuard";".tst.covNeedsOriginalFrame";".tst.covCompileIn";".tst.covLambdaWrapper";".tst.covDerivedWrapper";".tst.covDispatch";".tst.wrapCoverageBody";".tst.coverageBeginAttempt";".tst.coverageEndAttempt");
+    ".tst.covEpochGuard";".tst.covNeedsOriginalFrame";".tst.covCompileIn";".tst.covLambdaWrapper";".tst.covDerivedWrapper";".tst.covDispatch";".tst.wrapCoverageBody";".tst.coverageBeginAttempt";".tst.coverageEndAttempt";
+    ".tst.coverageMarkEntryOnly";".tst.coverageIsEntryOnly");
 
 / Re-entrancy latch. When resQ's own lib is an explicit coverage source, the
 / bookkeeping helpers above the probes can themselves be wrapped; a hit taken
@@ -124,6 +126,7 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
     .tst.trackedFiles::`symbol$();
     .tst.coverageData::()!();
     .tst.coverageInstalledFunctions::()!();
+    .tst.coverageEntryOnly::()!();
     .tst.coverageSources::()!();
     .tst.coverageSourceBodies::()!();
     .tst.coverageLoadedFiles::`symbol$();
@@ -404,6 +407,7 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
     if[not 1b~@[get;`.tst.coverageStatements;0b]; :`statement_mode_disabled];
     if[not fileSym in .tst.coverageLoadedFiles; :`source_not_loaded];
     if[not name in .tst.coverageFunctionsForFile fileSym; :`function_wrapper_unavailable];
+    if[.tst.coverageIsEntryOnly[fileSym;name]; :`none];
     measured:$[fileSym in key .tst.stmtInstrumented;
         .tst.stmtInstrumented fileSym;`symbol$()];
     $[name in measured;`none;`rewrite_rejected]
@@ -424,15 +428,18 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
     filesMeasured:sum 0,{[f] $[f in key .tst.stmtInstrumented;
         0<count .tst.stmtInstrumented f;0b]} each files;
     stmtMode:1b~@[get;`.tst.coverageStatements;0b];
+    entryOnly:sum 0,{[f;d] sum 0,.tst.coverageIsEntryOnly[f;] each key d}'[files;value .tst.coverageData];
+    stmtFound:found-entryOnly;
     fnPct:$[0=found;0f;100f*wrapped%found];
-    stmtPct:$[0=found;0f;100f*measured%found];
+    stmtPct:$[0=stmtFound;0f;100f*measured%stmtFound];
     reasons:raze {[f;d] .tst.coverageFallbackReason[f;] each key d}'[
         files;value .tst.coverageData];
     reasonNames:`statement_mode_disabled`source_not_loaded`function_wrapper_unavailable`rewrite_rejected;
     reasonCounts:reasonNames!{[allReasons;reason] sum 0,allReasons=reason}[
         reasons;] each reasonNames;
     `filesFound`filesLoaded`filesWithStatements`functionsEligible`functionsInstrumented`functionInstrumentationPercent`statementMode`statementFunctionsEligible`statementFunctionsInstrumented`statementInstrumentationPercent`statementInstrumentationComplete`fallbackCounts!(
-        count files;loaded;filesMeasured;found;wrapped;fnPct;stmtMode;found;measured;stmtPct;stmtMode and found=measured;reasonCounts)
+        count files;loaded;filesMeasured;found;wrapped;fnPct;stmtMode;stmtFound;measured;stmtPct;
+        stmtMode and (0<stmtFound) and stmtFound=measured;reasonCounts)
  };
 
 / Resolve explicit roots to the canonical set of source files. Empty or invalid
@@ -467,7 +474,7 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
     bodies:()!();
     if[count rows;
         byName:group rows`name;
-        bodies:(key byName)!{[texts;idx] $[1=count idx;texts first idx;""]}[
+        bodies:(key byName)!{[texts;idx] $[1=count idx;.tst.static.loadedText texts first idx;""]}[
             rows`text;] each value byName];
     .tst.coverageSourceBodies:bodies;
  };
@@ -497,7 +504,21 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
     rows:.tst.static.coverageRows[source;key .tst.coverageSourceBodies];
     missing:rows[`name] except key .tst.coverageData fileSym;
     if[count missing;.tst.coverageData[fileSym;missing]:(count missing)#0j];
+    .tst.coverageMarkEntryOnly[fileSym;] each rows[`name] where 0<count each rows`expression;
     ::
+ };
+
+/ Definitions with an entry to count and no statements of their own: a named
+/ projection or composition, and a lambda kept by reference because it hands
+/ out its own frame. They stay out of the statement-instrumentation counts,
+/ which otherwise could never be complete for a file that defines one.
+.tst.coverageMarkEntryOnly:{[file;name]
+    known:$[file in key .tst.coverageEntryOnly;.tst.coverageEntryOnly file;`symbol$()];
+    .tst.coverageEntryOnly[file]:distinct known,name;
+ };
+
+.tst.coverageIsEntryOnly:{[file;name]
+    $[file in key .tst.coverageEntryOnly;name in .tst.coverageEntryOnly file;0b]
  };
 
 / Record execution (called by wrappers)
@@ -537,8 +558,9 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
     if[not type[original] in 100 101 102 104 105h;:0b];
     arity:@[.tst.covFuncArity;original;{0Nj}];
     if[(null arity) or not arity within 1 8;:0b];
-    wrapper:$[100h=type original;.tst.covLambdaWrapper[name;file;original;body];
-        .tst.covDerivedWrapper[name;file;original;arity]];
+    byReference:$[100h=type original;.tst.covNeedsOriginalFrame original;1b];
+    wrapper:$[byReference;.tst.covDerivedWrapper[name;file;original;arity];
+        .tst.covLambdaWrapper[name;file;original;body]];
     if[(::)~wrapper;:0b];
     if[1b~@[get;`.tst.coverageContexts;0b];.tst.ensureCoverageFunctionMetric[file;name]];
     if[not .tst.installCoverageWrapper[name;original;wrapper];:0b];
@@ -584,12 +606,18 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
             live:.tst.coverageOwners[name;`original]];
         if[not live~actual;:0b];
         if[(100h=type live) and name in key bodies;
-            :bodies[name]~last value live];
+            :bodies[name]~.tst.static.loadedText last value live];
         :1b];
     / q quotes symbol literals (including symbol vectors) in the parse tree.
     if[(type expected) in 0 11h;
         if[1=count expected;:(first expected)~actual];
-        :0b];
+        / Any other list is an expression q evaluated when it bound the
+        / argument (add[1+1;]). Its value is not known without running
+        / application code; the base and the open slots identify the definition.
+        :1b];
+    / An inline lambda is parsed here and was compiled in the file's namespace
+    / there: the same text, and not the same object.
+    if[100h=type expected;:.tst.covSameSource[expected;actual]];
     expected~actual
  };
 
@@ -620,13 +648,19 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
     original:.tst.coverageInstallOriginal name;
     if[original~.tst._covMissing;:()];
     if[count row`expression;
+        .tst.coverageMarkEntryOnly[file;name];
         if[.tst.covDerivedMatches[source[`namespaces] row[`line]-1;row`expression;original];
             .tst.wrapCoverageBody[name;file;original;original]];
         :()];
     if[not 100h=type original;:()];
-    if[.tst.covNeedsOriginalFrame original;:()];
     / A caller can replace one live definition with a stub from another file.
-    if[not row[`text]~last value original;:()];
+    if[not .tst.static.loadedText[row`text]~.tst.static.loadedText last value original;:()];
+    / A function that hands out its own frame keeps its body. Its entries are
+    / counted through a wrapper that calls the original object.
+    if[.tst.covNeedsOriginalFrame original;
+        .tst.coverageMarkEntryOnly[file;name];
+        .tst.wrapCoverageBody[name;file;original;original];
+        :()];
     plan:(::);
     if[(1b~@[get;`.tst.coverageStatements;0b]) or
        1b~@[get;`.tst.coverageBranches;0b];
@@ -715,7 +749,7 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
     source:.tst.coverageSource[fileSym;1b];
     fns:source`lambdas;
     if[any {[r] live:.tst.safeValue r`name;
-        $[100h=type live;r[`text]~last value live;0b]} each fns;:1b];
+        $[100h=type live;.tst.static.loadedText[r`text]~.tst.static.loadedText last value live;0b]} each fns;:1b];
     defs:.tst.static.coverageRows[source;key .tst.coverageSourceBodies];
     derived:select from defs where 0<count each expression;
     any {[ns;r].tst.covDerivedMatches[ns[r[`line]-1];r`expression;.tst.safeValue r`name]}[
@@ -1567,7 +1601,7 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
         fnBranches where fnBranches`eligible;()];
     `name`line`hits`covered`functionEligible`functionInstrumented`statementEligible`statementInstrumented`fallbackReason`statementFound`statementHit`statements`statementSitesFound`statementSitesHit`statementSitesInstrumented`statementSites`branchSitesEligible`branchSitesInstrumented`branchFound`branchHit`branches!(
         fnName;"j"$row`line;hits;hits>0;1b;
-        nm in .tst.coverageFunctionsForFile fileSym;1b;measured;string reason;
+        nm in .tst.coverageFunctionsForFile fileSym;not .tst.coverageIsEntryOnly[fileSym;nm];measured;string reason;
         count statements;statementHits;statements;
         count fnStatementSites;sum 0,$[count fnStatementSites;
             fnStatementSites`covered;`boolean$()];

@@ -49,20 +49,18 @@
     locals:raze (value fn)1 2;
     any {[code;locals;site]
         tail:ltrim (site+4) _ code;
-        / Self recursion can use its new frame. A value that escapes or
-        / inspects that frame needs the original function's native metadata.
-        if[(first tail) in "[(0123456789"; :0b];
+        / Self recursion can use its new frame, also through an iterator
+        / (.z.s each x, .z.s'[x;y]). A value that escapes or inspects that
+        / frame needs the original function's native metadata.
+        if[(first tail) in "[(0123456789'/\\"; :0b];
         word:(sum mins tail in .tst.qlex.identChars)#tail;
+        if[(`$word) in `each`peach`over`scan`prior; :0b];
         not ((0<count word) and (`$word) in locals)
     }[code;locals;] each sites
  };
 
 .tst.covLambdaWrapper:{[name;file;original;body]
     source:last value original;
-    / An escaped function can inspect its original file, line or function
-    / object through .z.s. Recompiling that source inside a wrapper cannot
-    / reproduce this metadata; leave such functions intact.
-    if[.tst.covNeedsOriginalFrame original; :(::)];
     args:";" sv string (value original)1;
     call:"[",args,"]";
     path:ssr[ssr[string file;"\\";"\\\\"];"\"";"\\\""];
@@ -75,6 +73,9 @@
 
 / Projections and compositions capture bound arguments, sometimes far larger
 / than the source file. Preserve them by reference, including their namespace.
+/ A lambda that hands out or inspects its own frame through .z.s is kept by
+/ reference too: recompiling its source cannot reproduce the file and line of
+/ that frame, and the original object called from here still has them.
 .tst.covDispatch:{[epoch;file;name;original;args]
     if[epoch~@[get;`.tst.coverageEpoch;0Np]; .tst.recordExecution[file;name]];
     original . args

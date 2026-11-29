@@ -210,7 +210,9 @@ setenv[`TMPDIR;.host.beforeCwd];
         .host.expect["test_callbacks.q";opts;0;1];
         if[mode;
             summary:(.j.k raze read0 `:coverage/coverage.json)`summary;
-            .host.check[summary[`functionsFound]=summary`statementFunctionsEligible;
+            / location hands out its own frame. It has an entry probe and no
+            / statements to instrument, so it stays out of the statement count.
+            .host.check[summary[`statementFunctionsEligible]=summary[`functionsFound]-1;
                 "runtime files and explicit roots used different denominators"];
             .host.check[not null summary`statementFunctionsInstrumented;
                 "a file with no calls erased the instrumentation count"]];

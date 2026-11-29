@@ -77,7 +77,10 @@ instrumented.
 
 Explicit named projections and compositions can receive function-entry
 coverage. Iterator-derived functions such as `+/` are outside the static
-inventory.
+inventory. A projection or composition has entries to count and no statements
+of its own: its `statementEligible` is false and it is left out of
+`statementFunctionsEligible`, so a file that defines one can still reach
+complete statement instrumentation.
 
 ### Coverage lifecycle and watch mode
 
@@ -89,6 +92,9 @@ file, including when two files define the same function name.
 so embedded callers may safely repeat init/run/stop cycles.
 
 Instrumentation checks each definition against the source before replacing it.
+The check reads the file's text the way q loaded it: q changes a tab that
+opens a line to a space and drops the blanks that end one, so a function
+indented with tabs, or with blanks at the end of a line, is the same function.
 An application override or a registry entry containing a function and metadata
 keeps its runtime value. Only the lambda body is compiled for statement and
 branch coverage, so a registration expression following its closing brace
@@ -96,10 +102,14 @@ runs once during the original load. A callback captured during the run remains
 callable after teardown, including when the application later rebinds its name.
 Calling that callback during a later run adds no hits to the later session.
 
-Functions that inspect their native frame through `.z.s` keep their original
-definition and have no entry probe. The compiler cannot reproduce the original
-file and line for such a frame. Direct recursive calls such as `.z.s[x-1]`
-remain eligible.
+A function that hands out or inspects its own frame through `.z.s`
+(`value .z.s`, `callback: .z.s`) keeps its original definition: the compiler
+cannot reproduce the original file and line for such a frame. Its entries are
+counted through a wrapper that calls the original object. It carries no
+statement or branch probes and, like a projection, is left out of the
+statement-instrumentation counts. Recursion is not such a use, whether direct
+(`.z.s[x-1]`) or through an iterator (`.z.s each x`, `.z.s'[x;y]`); those
+functions are measured in full.
 
 If the application replaces a wrapped function or its parent namespace, resQ
 preserves the replacement and reports a coverage error. When restoring an
@@ -495,7 +505,9 @@ site instrumentation; there is deliberately no branch equivalent of
   `invertSum:('[neg;+])`). Include the module that defines a named base in
   `--source` so a projection can be identified even when both files are
   unloaded. Calling the exported name records its own entry. resQ checks the
-  live closure against the source without running bound argument expressions.
+  live closure against the source without running bound argument expressions:
+  a literal argument must match, and an argument the source computes
+  (`add[1 + 1;]`) is not compared.
   Calls to a factory that returns a function, ambiguous data indexing, and
   compiled operators such as `+/` fall outside this source inventory.
   Derived callables have function-entry coverage only.

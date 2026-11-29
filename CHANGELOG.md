@@ -28,6 +28,29 @@ All notable changes to the **resQ** project will be documented in this file.
 
 ### Fixed
 
+- Coverage measured no function that had a tab-indented line or blanks at the
+  end of a line. q changes a tab that opens a line to a space and drops the
+  blanks that end one when it loads a script, and a check added after 2.4.1
+  compared that text with the file's own characters. Such a function was
+  reported with 0 hits and `function_wrapper_unavailable`, without a
+  warning: the bundled quickstart fell from 70% to 50% function coverage.
+  Mutation set the same functions' mutants aside as `unmatched`. Both now
+  read the file's text the way q loaded it.
+- `resq cover` and `resq discover` failed with `'type` when a source
+  directory held a q file with no function, such as a file of table schemas
+  or settings.
+- A named projection or composition (`inc:add[1;]`) counted as a function
+  whose statements could not be instrumented, so `-cov-lines-min` refused
+  every run that loaded one. It has entries to count and no statements of its
+  own: `statementEligible` is false for it and it is left out of
+  `statementFunctionsEligible`. A projection whose bound argument is an
+  expression (`add[1 + 1;]`), or whose base is an inline lambda under `\d`,
+  never matched its source and stayed at 0 hits; both are measured.
+- A function that recursed through an iterator (`.z.s each x`) was treated as
+  one that inspects its own frame and reported with 0 hits. It is measured in
+  full. A function that does hand out its frame (`value .z.s`) keeps its
+  original definition and now has its entries counted through a wrapper that
+  calls the original object.
 - `resq cover` measures code a test file loads through a loader of its own
   (a function that calls `system "l ..."`, as team codebases do). Only
   `\l`, `system "l ..."` in the test file and `.utl.require` were watched,

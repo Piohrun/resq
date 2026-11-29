@@ -399,7 +399,8 @@ if[not `parent in key `.tst.mutate; .tst.mutate.parent: 0b];
 
 .tst.mutate.matches:{[live;plan;i]
     parts:value live;
-    if[not (last parts)~plan[`texts] i; :0b];
+    / The plan holds the file's characters and q holds the text it loaded.
+    if[not .tst.static.loadedText[last parts]~.tst.static.loadedText plan[`texts] i; :0b];
     .tst.mutate.sameSourceFile[first -3#parts; plan[`files] i]
  };
 

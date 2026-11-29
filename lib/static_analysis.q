@@ -196,6 +196,25 @@
     `lines`namespaces`lambdas!(raw;nsAt;rows)
  };
 
+/ The text q keeps for a definition it loads from a script: q changes a tab
+/ that opens a line to a space and drops the blanks that end one. The
+/ inventory holds the file's own characters, so a comparison of a definition
+/ in the file with the one in memory goes through this.
+.tst.static.loadedText:{[text]
+    if[not 10h=type text;:text];
+    "\n" sv {[line]
+        if[0=count line;:line];
+        if["\t"=first line;line[0]:" "];
+        (neg sum mins reverse line in " \t\r") _ line
+      } each "\n" vs text
+ };
+
+/ The last assignment of each name, in the order the names first appear.
+/ Indexing an empty table with the empty grouping signals type.
+.tst.static.lastByName:{[rows]
+    $[count rows;rows last each value group rows`name;rows]
+ };
+
 .tst.static.sourceFile:{[file]
     h:$[10h=type file;hsym `$file;hsym file];
     .tst.static.sourceInventory @[read0;h;{()}]
@@ -211,8 +230,7 @@
 .tst.static.exploreFile:{[file]
     src:.tst.static.sourceFile file;
     rows:src`lambdas;
-    / Preserve the original first-seen ordering and last assignment for a name.
-    rows:rows last each value group rows`name;
+    rows:.tst.static.lastByName rows;
     srcLines:src`lines;
     bodies:{[lines;r]
         ls:lines (r[`line]-1)+til 1+r[`endLine]-r`line;
@@ -280,8 +298,7 @@
                     endCol:n#0j;text:n#enlist "";mutable:n#0b;expression:last each found)]];
         i+:1];
     / Match exploreFile's last-definition ownership for repeated names.
-    result:`line xasc result;
-    `line xasc result last each value group result`name
+    `line xasc .tst.static.lastByName `line xasc result
  };
 
 / Public static view for a single file; cross-file callables are supplied by
