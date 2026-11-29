@@ -331,15 +331,21 @@
 .resq.gen.atomCandidates:{[generator;item]
   kind:generator`kind;
   options:generator`options;
+  tc:type item;
   target:$[`scalar~kind;.resq.gen.scalarTarget[options;item];
     `type~kind;.tst.typeFuzzN options`typeName;
+    tc in -4 -5 -6 -7 -8 -9h;(.Q.t abs tc)$0;
     0];
-  tc:type item;
   candidates:();
   if[tc in -1 -4 -5 -6 -7 -8 -9 -10 -12 -13 -14 -15 -16 -17 -18 -19h;
     candidates,:enlist target];
-  if[tc in -4 -5 -6 -7 -8 -9h;
-    candidates,:enlist item div 2];
+  if[tc in -4 -5 -6 -7h;
+    if[not null item;
+      candidates,:enlist (.Q.t abs tc)$("j"$item) div 2]];
+  if[tc in -8 -9h;
+    f:"f"$item;
+    if[(not null f) and not (0w=f) or -0w=f;
+      candidates,:enlist (.Q.t abs tc)$item % 2]];
   if[-11h=tc;candidates,:enlist `symbol];
   if[-2h=tc;candidates,:enlist 0Ng];
   .resq.gen.distinctCandidates[candidates;item]
@@ -397,12 +403,13 @@
 
 .resq.gen.tableCandidates:{[generator;item]
   if[0=count item;:()];
-  minimum:generator[`options;`minRows];
+  opts:$[99h=type generator;$[`options in key generator;generator`options;generator];()!()];
+  minimum:$[(99h=type opts) and `minRows in key opts;opts`minRows;0j];
   half:minimum|"j"$floor (count item)%2;
   candidates:enlist minimum#item;
   if[half<count item;candidates,:enlist half#item];
   if[(count[item]-half)>=minimum;candidates,:enlist half _ item];
-  schema:generator[`options;`schema];
+  schema:$[(99h=type opts) and `schema in key opts;opts`schema;()!()];
   names:key schema;
   columnIndex:0j;
   while[columnIndex<count names;

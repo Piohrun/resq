@@ -267,4 +267,18 @@
     .resq.gen.scalarTarget[`lower`upper!(0;100);42i] musteq 0i;
     .resq.gen.scalarTarget[`lower`upper!(1.5;9.5);4.2] musteq 1.5;
   };
+  should["shrink byte, short, real, float infinity, and mapped tables without type errors"]{
+    bc:.resq.gen.atomCandidates[.resq.gen.typed `byte;0x05];
+    bc musteq (0x00;0x02);
+    sc:.resq.gen.atomCandidates[.resq.gen.typed `short;5h];
+    sc musteq (0h;2h);
+    rc:.resq.gen.atomCandidates[.resq.gen.typed `real;5e];
+    rc musteq (0e;2.5e);
+    fc:.resq.gen.atomCandidates[.resq.gen.typed `float;0w];
+    fc musteq enlist 0f;
+    tc:.resq.gen.legacyCandidates ([] a:1 2 3 4);
+    must[0<count tc; "mapped/legacy table must produce shrink candidates"];
+    (([] a:`long$()) in tc) musteq 1b;
+    (([] a:1 2) in tc) musteq 1b;
+  };
  };
