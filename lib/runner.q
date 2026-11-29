@@ -4,13 +4,16 @@
 / or whose reporter fails, otherwise leaves the previous run's report in the
 / output directory: the exit status is red, and whatever publishes the
 / artifacts regardless of status picks up an older, green report.
-.tst.removeStaleReports:{[formats]
+.tst.removeStaleReports:{[formats;mode]
     several: 1 < count formats except `text;
     names: distinct raze {[several;fmt]
         $[fmt ~ `json; enlist "test-results.json";
           fmt ~ `junit; enlist $[several; "test-results.junit.xml"; "test-results.xml"];
           fmt ~ `xunit; enlist $[several; "test-results.xunit.xml"; "test-results.xml"];
           ()]}[several] each formats;
+    if[mode~`mutate; names:enlist "mutation-report.json"];
+    if[(mode~`cover) or ((mode~`test) and 1b~@[get;`.tst.app.runCoverage;0b]);
+        names,: ("coverage.lcov";"coverage.html";"coverage.json";"coverage_state.txt")];
     if[0 = count names; :()];
     dir: .tst.toString .tst.runOutputDir[];
     if[0 = count dir; dir: "."];
@@ -18,8 +21,17 @@
     dir: .resq.util.normalizePath dir;
     {[dir;name]
         target: dir, "/", name;
-        if[.resq.util.isFile target; @[hdel; hsym `$target; {[e] ::}]];
+        if[.resq.util.isFile target;
+            @[hdel; hsym `$target; {[p;e] '"Could not remove stale report ",p,": ",e}[target;]]];
     }[dir] each names;
+ };
+
+.tst.requestedReportFormats:{[reportFmt]
+    requested: @[get; `.tst.app.reportFormats; `symbol$()];
+    formats: $[count requested; requested;
+               .tst.app.xmlOutput and reportFmt ~ `text; enlist `junit;
+               enlist reportFmt];
+    distinct {$[x~`console;`text;x~`xml;`junit;x]} each formats
  };
 
 .tst.initReporting:{[]
@@ -87,11 +99,7 @@
         '"XML reporter failed: ", last buildOutcome];
      };
 
-    requested: @[get; `.tst.app.reportFormats; `symbol$()];
-    formats: $[count requested; requested;
-               .tst.app.xmlOutput and reportFmt ~ `text; enlist `junit;
-               enlist reportFmt];
-    formats: distinct {$[x~`console;`text;x~`xml;`junit;x]} each formats;
+    formats: .tst.requestedReportFormats reportFmt;
     / Console text is the HUMAN channel, not a format competing with the file
     / reporters. Selecting -junit/-json/-xunit used to REPLACE it, so the
     / recommended CI invocation (see docs/CI.md) printed no summary, no counts,
@@ -108,7 +116,7 @@
     if[`json in formats;formats:(formats except `json),`json];
     reportAvailability: .tst.loadOutputModule each formats;
     .tst.app.activeReportFormats: formats where reportAvailability;
-    .tst.removeStaleReports formats;
+    .tst.removeStaleReports[formats;`test];
 
     / Invoke one reporter under a structural tag. This lets reportSelected try
     / every requested format even when an earlier serializer or file write fails.

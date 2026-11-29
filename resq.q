@@ -93,7 +93,7 @@ if[not .resq.hasQutil; .resq.offerUtl[`PKGLOADING; .resq.PKGLOADING]];
         if[.resq.util.runInterrupted[];
             .tst.noteInterrupted[];
             / a report that was being written when the signal came
-            @[.tst.removeStaleReports; @[get; `.tst.app.activeReportFormats; {`symbol$()}]; {[err] ::}];
+            .[.tst.removeStaleReports; (@[get; `.tst.app.activeReportFormats; {`symbol$()}];.resq.mode); {[err] ::}];
             .resq.endInterruptedRun[];
             .resq.util.leaveInterrupted[]];
         -2 "'", e, "\n", .Q.sbt bt;
@@ -203,6 +203,10 @@ if[.resq.underProject;
     / the default snapshot directories are the project's
     .tst.snapDir: .tst.configProjectDir, "/tests/snapshots";
     .tst.snapTxtDir: .tst.configProjectDir, "/tests/__snapshots__"];
+/ A plugin can terminate q before initReporting; mutation never calls it.
+/ Clear the previous analysis as soon as the CLI has resolved its destination.
+if[.resq.cli[`mode] in `test`cover`mutate;
+    .tst.removeStaleReports[.tst.requestedReportFormats .tst.normalizeFmt .resq.config.fmt;.resq.cli`mode]];
 / qspec's app/spec.q loads qutil's option parser before any test file, so
 / qspec-era code can call .utl.addOpt without requiring it. bin/qspec keeps
 / that when qutil is installed.

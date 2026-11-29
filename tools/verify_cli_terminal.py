@@ -38,12 +38,12 @@ def private_state(work: Path, lane: str) -> list[str]:
 
 
 def run_command(
-    command: list[str], environment: dict[str, str], *, tty_stdin: bool,
+    command: list[str], environment: dict[str, str], *, tty_stdin: bool, cwd: Path = ROOT,
 ) -> tuple[int, str]:
     if not tty_stdin:
         completed = subprocess.run(
             command,
-            cwd=ROOT,
+            cwd=cwd,
             env=environment,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
@@ -57,7 +57,7 @@ def run_command(
     master, slave = pty.openpty()
     process = subprocess.Popen(
         command,
-        cwd=ROOT,
+        cwd=cwd,
         env=environment,
         stdin=slave,
         stdout=slave,
@@ -99,6 +99,57 @@ def assert_pass_contract(output: str, label: str) -> None:
         raise AssertionError(f"{label}: q quiet-startup banner leaked\n{output}")
 
 
+def verify_analysis_reports(work: Path, environment: dict[str, str]) -> None:
+    project = work / "analysis"
+    tests = project / "tests"
+    tests.mkdir(parents=True)
+    (project / "price.q").write_text(".shop.price:{[x] x+1};\n", encoding="utf-8")
+    test = tests / "test_price.q"
+
+    def write_test(body: str) -> None:
+        test.write_text(
+            '\\l price.q\n.tst.desc["price"]{should["quote"]{' + body + '}};\n', encoding="utf-8",
+        )
+
+    def run(args: list[str], expected: int) -> None:
+        cmd = [str(ROOT / "bin/resq"), *args, "-json", "-outDir", "reports"]
+        code, output = run_command(cmd, environment, tty_stdin=False, cwd=project)
+        if code != expected:
+            raise AssertionError(f"{args} returned {code}, expected {expected}\n{output}")
+
+    cover = ["cover", "tests", "-source", "price.q"]
+    mutate = ["mutate", "price.q", "-tests", "tests", "-mutation-min", "100"]
+    write_test(".shop.price[2] musteq 3")
+    run(cover, 0)
+    run(mutate, 0)
+    reports = project / "reports"
+    coverage = [
+        reports / name for name in ("coverage.lcov", "coverage.html", "coverage.json", "coverage_state.txt")
+    ]
+    mutation = reports / "mutation-report.json"
+    if not all(path.is_file() for path in [*coverage, mutation]):
+        raise AssertionError("passing runs must publish all expected reports")
+    keep = reports / "coverage-notes.txt"
+    keep.write_text("keep", encoding="utf-8")
+
+    write_test("exit 17")
+    run(cover, 17)
+    if any(path.exists() for path in coverage) or not mutation.is_file():
+        raise AssertionError("aborted coverage must clear its own previous reports")
+
+    write_test(".shop.price[2] musteq 4")
+    run(mutate, 1)
+    if mutation.exists() or keep.read_text(encoding="utf-8") != "keep":
+        raise AssertionError("a failing mutation baseline must clear only its previous report")
+
+    write_test(".shop.price[2] musteq 3")
+    run(cover, 0)
+    (project / "exit.q").write_text("exit 17\n", encoding="utf-8")
+    run([*cover, "-plugin", "exit.q"], 17)
+    if any(path.exists() for path in [*coverage, reports / "test-results.json"]):
+        raise AssertionError("a plugin that exits early must not leave previous coverage or test reports")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--q", default=os.environ.get("QBIN", "q"))
@@ -108,6 +159,7 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory(prefix="resq-cli-terminal-") as raw:
         work = Path(raw)
+        verify_analysis_reports(work, environment)
         passing = work / "test_terminal_pass.q"
         failing = work / "test_terminal_fail.q"
         passing.write_text(

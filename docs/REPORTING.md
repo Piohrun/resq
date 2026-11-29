@@ -61,6 +61,12 @@ resQ still attempts the others and then fails the run. An XML serialization
 failure leaves a small parseable diagnostic document when the output file can
 still be written.
 
+At startup, coverage runs clear `coverage.lcov`, `coverage.html`, `coverage.json`,
+and `coverage_state.txt` in the selected output directory. Mutation runs clear
+`mutation-report.json`. This prevents an aborted rerun from publishing an earlier
+result. Give concurrent CI jobs separate `-outDir` paths so each publishes its
+own files.
+
 ## Failure detail in the artifacts
 
 A failing comparison records its one-line summary **and** the structural diff:
