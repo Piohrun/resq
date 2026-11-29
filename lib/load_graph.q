@@ -110,7 +110,7 @@
     isNs: $[count sysIdx; sysLines like "\\d *"; `boolean$()];
     lx[`loads]: {first " " vs trim 3 _ x} each sysLines where isLoad;
     nsLine: sysIdx where isNs;
-    nsName: {n: trim 3 _ x; $[n~enlist "."; ""; n]} each sysLines where isNs;
+    nsName: {n: (), first " " vs trim 3 _ x; $[n~enlist "."; ""; n]} each sysLines where isNs;
 
     / A k) statement is k, not q: the ")" of its prefix counted as a closing
     / bracket, every depth after it was one off, and resq mutate found no

@@ -32,10 +32,11 @@
   h,: enlist "<table><thead><tr><th>Directory</th><th>Coverage (%)</th><th>Stats (Cov/Tot)</th></tr></thead><tbody>";
   
   {[r] 
-    dStr: $[(string r`dir)~""; "."; string r`dir];
+    dStr: (), $[(string r`dir)~""; enlist "."; string r`dir];
+    dEsc: ssr[ssr[ssr[dStr; "&"; "&amp;"]; "<"; "&lt;"]; ">"; "&gt;"];
     pct: floor r`pct;
     cls: $[pct < 50; "low"; pct < 80; "med"; ""];
-    row: "<tr><td>", dStr, "</td>";
+    row: "<tr><td>", dEsc, "</td>";
     row,: "<td><div class='progress-bg'><div class='progress-fill ",cls,"' style='width: ",(string pct),"%'></div></div> ";
     row,: (string pct), "%</td>";
     row,: "<td>", (string r`covered), " / ", (string r`total), "</td></tr>";
@@ -63,8 +64,8 @@
   res: `boolean$();
   i: 0;
   do[count ns;
-    nStr: .tst.toStr ns i;
-    match: nStr in tokens;
+    nStr: (), .tst.toStr ns i;
+    match: $[0 < count tokens; any tokens ~\: nStr; 0b];
     res,: match;
     i+: 1;
   ];
@@ -166,10 +167,11 @@
         xml: enlist "/ Automated Boilerplate for Untested Functions";
         xml,: enlist "/ Target: ", .tst.toStr f;
         xml,: enlist "";
+        xml,: enlist ".tst.desc[\"", baseN, "\"]", LB;
         j: 0;
         do[count fns;
           r: fns j;
-          xml,: enlist "should[\"work with ",( .tst.toStr r`name),"\"; ", LB, "[]";
+          xml,: enlist "  should[\"work with ",( .tst.toStr r`name),"\"]", LB;
 
           / Add Mock Suggestions - deps is stored as enlist of symbol list
           deps: r`dependencies;
@@ -177,19 +179,22 @@
           deps: $[0h=type deps; raze deps; deps];
           deps: deps where not null deps;
           if[0<count deps;
-              xml,: enlist "  / Dependencies detected: ", ( ", " sv string deps);
+              xml,: enlist "    / Dependencies detected: ", ( ", " sv string deps);
               / Build mock lines without lambda to avoid closure issues
-              mockLines: {[LB;RB;x] "  .tst.mock[`",string[x],"; ",LB,"[args] (::)",RB,"];"}[LB;RB] each deps;
+              mockLines: {[LB;RB;x] "    .tst.mock[`",string[x],"; ",LB,"[args] (::)",RB,"];"}[LB;RB] each deps;
               xml,: mockLines;
               xml,: enlist "";
           ];
 
-          argsP: $[0<count r`args; ";" sv (count r`args)#enlist "fixture"; ""];
-          xml,: enlist "  res: ",( .tst.toStr r`name),"[",argsP,"];";
-          xml,: enlist "  res mustmatch expectedValue;";
-          xml,: enlist RB, "];\n";
+          argsP: $[0<count r`args; ";" sv (count r`args)#enlist "(::)"; ""];
+          xml,: enlist "    / TODO: supply real inputs and expected value";
+          xml,: enlist "    / res: ",( .tst.toStr r`name),"[",argsP,"];";
+          xml,: enlist "    / res mustmatch expectedValue;";
+          xml,: enlist "    must[1b; \"TODO: implement test for ",(.tst.toStr r`name),"\"];";
+          xml,: enlist "  ", RB, ";";
           j+: 1;
         ];
+        xml,: enlist " ", RB, ";";
         hsym[`$target] 0: xml;
         -1 "  -> Created: ", target;
     ];

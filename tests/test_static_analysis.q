@@ -302,3 +302,25 @@
   };
  };
 
+.tst.desc["discover empty test dir, trailing \\d comments, and runnable scaffolds #slow"]{
+  should["handle \\d .ns / trailing comment and scaffold runnable tests when test dir is empty"]{
+    wd: .resq.util.tempRoot[], "/resq_disc_fix_", string[.z.i], "_", string `long$.z.p;
+    .resq.util.ensureDir each (wd, "/src"; wd, "/tests");
+    .tst.registerCleanup[{[d] @[system; "rm -rf -- ", .resq.util.shellQuote d; {}]}; enlist wd];
+    (hsym `$wd, "/src/foo.q") 0: ("\\d .foo / trailing comment"; "bar:{[x] x + 1};"; "\\d .");
+    fns: .tst.static.exploreFile hsym `$wd, "/src/foo.q";
+    (exec name from fns) musteq enlist `.foo.bar;
+    discCmd: "cd ", .resq.util.shellQuote[wd], " && ", .resq.util.shellQuote[.resq.HOME, "/bin/resq"],
+        " discover src tests -scaffold -outDir out < /dev/null 2>&1; echo exit=$?";
+    discOut: @[system; "sh -c ", .resq.util.shellQuote discCmd; {[e] enlist "exit=-1"}];
+    / 1 untested function -> exit 1 (not a 'length crash) and valid scaffold written
+    (last discOut) musteq "exit=1";
+    (any discOut like "*Untested: 1*") musteq 1b;
+    .resq.util.isFile[wd, "/out/missingTests/test_foo.q"] musteq 1b;
+    runCmd: "cd ", .resq.util.shellQuote[wd], " && ", .resq.util.shellQuote[.resq.HOME, "/bin/resq"],
+        " test out/missingTests -strict -quiet -state-file s.json -flake-history f.json -quarantine-file q.json -flake-proposal-file p.json < /dev/null 2>&1; echo exit=$?";
+    runOut: @[system; "sh -c ", .resq.util.shellQuote runCmd; {[e] enlist "exit=-1"}];
+    (last runOut) musteq "exit=0";
+  };
+ };
+

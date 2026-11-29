@@ -1033,4 +1033,9 @@
     (asc r[`files] reached) mustmatch .tst.testState.lg.syms ("a.q"; "b.q"; "c.q"; "t.q");
     (count reached) musteq 4;
   };
+
+  should["strip trailing comments from \\d namespace directives"]{
+    lx: .tst.loadGraph.lex ("\\d .myns / trailing comment"; "f:{x+1}"; "\\d . / back to root");
+    (lx`nsName) mustmatch (".myns"; "");
+  };
  };

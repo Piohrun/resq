@@ -257,11 +257,12 @@
     / Not inside a block: a `system "d .x"` in a desc block or a lambda runs
     / when that does, not as the file loads.
     if[(braceDepth=0) and (outerDepth=0) and live and (cleanL like "\\d *") or 0 < count systemNs;
-      newNs: $[count systemNs; systemNs; trim 3 _ cleanL];
+      rawNs: $[count systemNs; systemNs; trim 3 _ cleanL];
+      newNs: (), first " " vs rawNs;
       / `\d .` resets to the root namespace. newNs is a 1-char string ".",
       / so compare against `enlist "."` -- comparing to the char atom "."
       / never matches and leaves a stale "." prefix on later globals.
-      if[(count newNs) and not " " in newNs; currentNs: $[newNs ~ enlist "."; ""; newNs]];
+      if[0 < count newNs; currentNs: $[newNs ~ enlist "."; ""; newNs]];
     ];
     if[(not inFunc) and (braceDepth=0) and (outerDepth=0) and live;
        / Collapse whitespace around the first ":" so `name: {` (space after
