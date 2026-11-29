@@ -2015,8 +2015,9 @@ describe-only runs leave prior history intact. `-last-failed` and
 unsupported history falls back to the complete current selection and emits a
 typed rerun diagnostic. So does `-last-failed` when none of the tests that
 failed last time is in the current selection, which resQ also says on the
-console; under `-isolate` the parent decides this from the files the
-failures were in; identity-mismatched state is preserved beside the
+console. Under `-isolate`, if the failure files still exist but no child
+finds a matching expectation, the parent reloads the selected files in fresh
+children to run the full selection. Identity-mismatched state is preserved beside the
 cache for explicit migration. The default `.resq/` cache directory stays out of
 version control on its own: resQ writes a `.resq/.gitignore` that ignores
 everything except the reviewed `quarantine.json` (an existing `.gitignore` there

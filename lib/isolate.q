@@ -440,7 +440,7 @@
 / any state they publish is disposable and can never race the durable parent.
 .tst.isolate.preparePrivateRerunState:{[wd]
     state:@[get;`.tst.app.rerunState;{.tst.emptyRerunState `missing}];
-    ids:$[`ok~state`status;state`failedTestIds;()];
+    ids:$[(`ok~state`status) and not 1b~@[get;`.tst.app.lastFailedElsewhere;0b];state`failedTestIds;()];
     doc:`schemaVersion`identityAlgorithm`identityCodec`framework`runId`updatedAt`testCount`failedCount`failedTestIds!(
         .tst.rerunStateVersion;.tst.IDENTITY_ALGORITHM;.tst.identityCodecMetadata[];"resQ";
         $[`runId in key state;.tst.toString state`runId;""];
@@ -1250,6 +1250,22 @@
     1 | requested & fileCount
  };
 
+.tst.isolate.runFiles:{[files;timeoutSecs;workers]
+    n:count files;
+    $[(workers > 1) and .tst.isolate.poolAvailable[];
+        .tst.isolate.runPooled[files; timeoutSecs; workers];
+        / One at a time, or no pool on this machine: groups of `workers`.
+        [ fileGroups: workers cut files;
+          kGroups: workers cut 1 + til n;
+          {[timeoutSecs; n; fg; kg]
+              if[.resq.util.runInterrupted[]; :()];
+              if[.tst.isolate.shouldHalt[];
+                  .tst.app.executionIncompleteReason: "fail-fast";
+                  :()];
+              .tst.isolate.upsertRows .tst.isolate.runGroup[fg; kg; timeoutSecs; n]
+          }[timeoutSecs; n]'[fileGroups; kGroups] ]]
+ };
+
 / Discover, execute, merge, report, and return one granular exit code.
 .tst.isolate.runAll:{[paths]
     timeoutSecs: @[get; `.tst.app.isolateTimeout; 300];
@@ -1271,8 +1287,7 @@
     n: count files;
     .tst.app.discoveredFiles: files;
     .tst.isolate.upsertRows .tst.isolate.parentLoadRows[];
-    / A child sees one file, so whether -last-failed selects anything is
-    / decided here, from the files the earlier failures were in.
+    / If every known failure is outside these files, skip the filtered pass.
     .tst.app.lastFailedElsewhere: 0b;
     if[(1b~@[get;`.tst.app.lastFailed;0b]) and (0<n) and not .tst.rerunFilesHaveFailure files;
         .tst.noteLastFailedElsewhere count .tst.app.rerunState`failedTestIds];
@@ -1298,18 +1313,17 @@
         .tst.isolate.print "Running ", string[n], " test file(s) in isolated subprocesses (timeout ",
             string[timeoutSecs], "s each",
             $[workers > 1; ", ", string[workers], " at a time"; ""], ")";
-        $[(workers > 1) and .tst.isolate.poolAvailable[];
-            .tst.isolate.runPooled[files; timeoutSecs; workers];
-            / One at a time, or no pool on this machine: groups of `workers`.
-            [ fileGroups: workers cut files;
-              kGroups: workers cut 1 + til n;
-              {[timeoutSecs; n; fg; kg]
-                  if[.resq.util.runInterrupted[]; :()];
-                  if[.tst.isolate.shouldHalt[];
-                      .tst.app.executionIncompleteReason: "fail-fast";
-                      :()];
-                  .tst.isolate.upsertRows .tst.isolate.runGroup[fg; kg; timeoutSecs; n]
-              }[timeoutSecs; n]'[fileGroups; kGroups] ]];
+        .tst.isolate.runFiles[files;timeoutSecs;workers];
+        / A file can still exist after its failing expectation was renamed.
+        / A clean, empty first pass executed no expectations. A shard may
+        / have matched IDs assigned elsewhere, retained in the child inventory.
+        ids:.tst.app.rerunState`failedTestIds;
+        if[.tst.lastFailedSelects[] and (0<count ids) and
+            (0=count .resq.state.results) and (0=count .tst.isolate.childInventory) and
+            not .resq.util.runInterrupted[];
+            .tst.noteLastFailedElsewhere count ids;
+            .tst.app.snapshotDeclarations:();
+            .tst.isolate.runFiles[files;timeoutSecs;workers]];
     ];
 
     / An interrupted run writes no report and no state: see .tst.noteInterrupted.

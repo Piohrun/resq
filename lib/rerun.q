@@ -203,8 +203,7 @@
     if[mode~`lastFailed;
         amended:amended where 0<count each .tst.rerunExpectations each amended];
     / None of the earlier failures is in this selection. An isolated child
-    / sees one file of the parent's selection, which decided this for the
-    / whole run (see .tst.rerunFilesHaveFailure): it selects what it has.
+    / returns its own matches; the parent handles fallback across all files.
     if[(mode~`lastFailed) and (0=count amended) and not 1b~@[get;`.tst.app.isolateChild;0b];
         .tst.noteLastFailedElsewhere count ids;
         .tst.app.selectedTestCount:.tst.rerunExpectationCount specs;

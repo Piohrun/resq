@@ -321,6 +321,28 @@
   };
 
   skipIf[0=count @[system;"command -v timeout 2>/dev/null";{()}];
+         "fall back across isolated files after a failing expectation is renamed #slow"]{
+    wd:.tst.reruntest.base,"/renamed";
+    .utl.ensureDir wd,"/tests";
+    .tst.registerCleanup[{[d] @[system;"rm -rf -- ",.utl.shellQuote d;{}]};enlist wd];
+    target:hsym `$wd,"/tests/test_z.q";
+    target 0: enlist ".tst.desc[\"red\"]{ should[\"old name\"]{ 1 musteq 2 }; };";
+    (hsym `$wd,"/tests/test_other.q") 0: enlist ".tst.desc[\"green\"]{ should[\"sibling\"]{ 1 musteq 1 }; };";
+    run:.tst.reruntest.runIn wd;
+    (first run "tests") musteq 1;
+    matched:run "tests -isolate -last-failed -strict -fail-fast";
+    (matched 0) musteq 1;
+    (matched 1) musteq enlist "old name";
+    target 0: enlist ".tst.desc[\"red\"]{ should[\"new name\"]{ 1 musteq 1 }; };";
+    result:run "tests -isolate -last-failed -strict -fail-fast";
+    (result 0) musteq 0;
+    (result 1) musteq ("sibling";"new name");
+    (any (result 2) like "resQ: -last-failed:*running all of it.") musteq 1b;
+    report:.j.k "\n" sv read0 hsym `$wd,"/report/test-results.json";
+    report[`run;`selection;`applied] musteq 0b;
+  };
+
+  skipIf[0=count @[system;"command -v timeout 2>/dev/null";{()}];
          "record and rerun only failing shouldEach cases under -last-failed #slow"]{
     wd:.utl.tempRoot[],"/resq_rerun_case_",string[.z.i],"_",string `long$.z.p;
     .utl.ensureDir wd,"/tests";
