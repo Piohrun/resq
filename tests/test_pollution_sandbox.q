@@ -47,6 +47,7 @@
         ".tst.desc[\"a: changes the process\"]{";
         "  should[\"sets handlers and settings, deletes a member\"]{";
         "    .z.ts:{`tick}; system \"t 50\"; .z.pg:{`hijacked}; system \"P 3\";";
+        "    .brandnewns.secret: 999; .brandnewns.sub.deep: 42;";
         "    delete gone from `.leakapp;";
         "    1 musteq 1;";
         "  };";
@@ -57,6 +58,8 @@
         "    (@[get; `.z.pg; `unset]) musteq `unset;";
         "    (system \"t\") musteq 0i;";
         "    (system \"P\") musteq 7i;";
+        "    (@[get; `.brandnewns.secret; `gone]) musteq `gone;";
+        "    (@[get; `.brandnewns.sub.deep; `gone]) musteq `gone;";
         "    .leakapp.gone musteq 2;";
         "  };";
         " };");

@@ -296,13 +296,19 @@
     / q retains a top-level identifier after deletion, so clear non-trivial
     / values to :: and avoid warning forever about already-empty names.
     if[count newNamespaces;
-        nonTrivial: newNamespaces where {[n] not (::) ~ @[get; n; ::]} each newNamespaces;
+        nonTrivial: newNamespaces where {[n]
+            nsSym: `$".", string n;
+            0 < count @[{(key x) except `}; nsSym; {`symbol$()}]
+        } each newNamespaces;
         if[count nonTrivial;
             .tst.recordDiagnostic[`pollution;`warning;`cleanup;
                 "Suite introduced top-level names";
                 `suite`names!(.tst.toString specTitle;nonTrivial)];
             -1 "WARNING: Test '", .tst.toString[specTitle], "' introduced top-level names: ", .tst.toString nonTrivial;
-            { @[set; (x; ::); {}] } each nonTrivial;
+            {[n]
+                nsSym: `$".", string n;
+                .[set; (nsSym; (enlist `)!enlist (::)); {[e] ::}]
+            } each nonTrivial;
             -1 "  -> Cleared values (q retains the bare names).";
         ];
     ];
