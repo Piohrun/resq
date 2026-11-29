@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -9,7 +10,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 
-from coverage_contract import validate_coverage_artifact, validate_report_coverage  # noqa: E402
+from coverage_contract import (  # noqa: E402
+    validate_coverage_artifact, validate_gate, validate_report_coverage, validate_site,
+)
 from review_corpus import scale_report  # noqa: E402
 
 
@@ -217,6 +220,72 @@ class CoverageContractTests(unittest.TestCase):
         bad_report["coverage"]["linesHit"] = 0
         with self.assertRaisesRegex(ValueError, "linePercent|differs"):
             validate_coverage_artifact(self.artifact, bad_report)
+
+    def test_recorded_runs_of_every_coverage_mode_satisfy_the_contract(self) -> None:
+        """What the q runner wrote for function-only, statement-only and full coverage."""
+        recorded = json.loads((ROOT / "tests/contracts/coverage-modes.json").read_text(encoding="utf-8"))
+        measurable = {
+            "function": {"functions"},
+            "statement": {"functions", "lines", "completeness"},
+            "statementAndBranch": {"functions", "lines", "completeness", "branches", "branchCompleteness"},
+        }
+        for mode, expected in measurable.items():
+            with self.subTest(mode=mode):
+                run = recorded["modes"][mode]
+                validate_report_coverage(run["reportCoverage"])
+                validate_coverage_artifact(run["artifact"])
+                gates = run["reportCoverage"]["gates"]
+                self.assertEqual({name for name, gate in gates.items() if gate["measurable"]}, expected)
+                # The source offers statements and branches whatever the run collected.
+                self.assertTrue(all(gates[name]["found"] > 0 for name in ("completeness", "branches")))
+                # Two test files loaded the source; every function is still counted.
+                self.assertEqual(run["reportCoverage"]["functionsHit"], run["reportCoverage"]["functionsFound"])
+                # A shouldEach row's context names its parent test, as the report does.
+                test_ids = {row["testId"] for row in run["tests"]}
+                case_ids = {row["caseId"] for row in run["tests"] if row["caseId"]}
+                contexts = run["artifact"]["contextMeasurement"]["contexts"]
+                self.assertTrue(case_ids <= {context["contextId"] for context in contexts})
+                self.assertTrue({context["testId"] for context in contexts} <= test_ids)
+
+    def test_gate_of_a_mode_that_is_off_is_not_measurable(self) -> None:
+        off = {"measurable": False, "basis": "branches", "percent": 0, "hit": 0, "found": 4,
+               "minimum": 0, "passed": False}
+        validate_gate(off, "gate", collected=False)
+        with self.assertRaisesRegex(ValueError, "disagrees with denominator"):
+            validate_gate(off, "gate")
+        with self.assertRaisesRegex(ValueError, "coverage mode is off"):
+            validate_gate(dict(off, measurable=True, passed=True), "gate", collected=False)
+        # With nothing to count, a gate is not measurable in any mode.
+        validate_gate(dict(off, found=0), "gate")
+        with self.assertRaisesRegex(ValueError, "disagrees with denominator"):
+            validate_gate(dict(off, found=0, measurable=True, passed=True), "gate")
+        recorded = json.loads((ROOT / "tests/contracts/coverage-modes.json").read_text(encoding="utf-8"))
+        coverage = copy.deepcopy(recorded["modes"]["function"]["reportCoverage"])
+        coverage["gates"]["branches"].update(measurable=True, passed=True)
+        with self.assertRaisesRegex(ValueError, "gates.branches.measurable"):
+            validate_report_coverage(coverage)
+
+    def test_site_fallback_reasons_belong_to_their_kind_of_site(self) -> None:
+        recorded = json.loads((ROOT / "tests/contracts/coverage-modes.json").read_text(encoding="utf-8"))
+        artifact_off = recorded["modes"]["function"]["artifact"]
+        function_row = next(fn for fn in artifact_off["files"][0]["functions"] if fn["branches"])
+        self.assertEqual({site["fallbackReason"] for site in function_row["branches"]}, {"branch_mode_disabled"})
+        self.assertEqual({site["fallbackReason"] for site in function_row["statementSites"]},
+                         {"statement_mode_disabled"})
+        for kind, key, reason in (("statement", "statementSites", "branch_mode_disabled"),
+                                  ("branch", "branches", "statement_mode_disabled"),
+                                  ("branch", "branches", "no_such_reason")):
+            with self.subTest(kind=kind, reason=reason):
+                site = copy.deepcopy(function_row[key][0])
+                validate_site(site, "site", kind)
+                site["fallbackReason"] = reason
+                with self.assertRaisesRegex(ValueError, "fallbackReason: unknown"):
+                    validate_site(site, "site", kind)
+        for kind, key, reasons in (("statement", "statementSites", ("invalid_parameters", "rewrite_rejected")),
+                                   ("branch", "branches", ("unowned_condition", "empty_condition",
+                                                           "lambda_rewrite_rejected", "source_not_loaded"))):
+            for reason in reasons:
+                validate_site(dict(function_row[key][0], fallbackReason=reason), "site", kind)
 
     def test_empty_report_coverage_remains_valid_outside_coverage_runs(self) -> None:
         validate_report_coverage({})

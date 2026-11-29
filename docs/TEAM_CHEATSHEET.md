@@ -23,6 +23,18 @@ Put `resq.json` at the top of the project:
 failure. Commit `.resq/quarantine.json` if you ever create one; the rest of
 `.resq/` is local state and ignores itself in git.
 
+Add the report directory to `.gitignore`:
+
+```gitignore
+artifacts/
+```
+
+A test report records `run.vcs.dirty` when git lists a modified or an
+untracked file as the run starts. Reports left in the checkout by one step are
+untracked files to the next, so without the entry the second run of a job says
+`dirty: true` about a checkout nobody changed, and a tool that ties a report to
+its commit stops trusting it.
+
 ## Five commands
 
 ```bash
@@ -71,7 +83,9 @@ resq mutate src/ -since origin/main -isolateWorkers 4 -json -outDir artifacts/mu
 ```
 
 Each step's exit code is the verdict; the reports carry the detail. Workers
-each use a q licence slot. More in [Continuous Integration](CI.md).
+each use a q licence slot. The three steps write under `artifacts/`, which the
+project's `.gitignore` lists (see *Once per project*). More in
+[Continuous Integration](CI.md).
 
 ## With an AI assistant
 

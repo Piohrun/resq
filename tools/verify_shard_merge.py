@@ -26,6 +26,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 from merge_shards import (  # noqa: E402
     MergeError, merge, merge_performance, validate_results, validate_snapshot_ownership,
 )
+from coverage_contract import validate_coverage_artifact  # noqa: E402
 from validate_report import validate  # noqa: E402
 
 
@@ -65,11 +66,16 @@ def run(
     return report
 
 
-def run_coverage(q_executable: str, output: Path, flags: list[str]) -> tuple[dict[str, Any], dict[str, Any]]:
+FULL_COVERAGE = ("-cov-statements", "-cov-branches")
+
+
+def run_coverage(
+    q_executable: str, output: Path, flags: list[str], modes: tuple[str, ...] = FULL_COVERAGE,
+) -> tuple[dict[str, Any], dict[str, Any]]:
     command = [
         str(ROOT / "bin/resq"), "cover", str(COVERAGE_FIXTURE),
         "--source", str(COVERAGE_SOURCE), "-strict", "-json", "-quiet",
-        "-cov-statements", "-cov-branches", "-cov-contexts",
+        *modes, "-cov-contexts",
         "-outDir", str(output), *private_state(output), *flags,
     ]
     environment = dict(os.environ)
@@ -86,6 +92,7 @@ def run_coverage(q_executable: str, output: Path, flags: list[str]) -> tuple[dic
     report = json.loads((output / "test-results.json").read_text(encoding="utf-8"))
     validate(report)
     coverage = json.loads((output / "coverage.json").read_text(encoding="utf-8"))
+    validate_coverage_artifact(coverage, report)
     return report, coverage
 
 
@@ -245,6 +252,33 @@ def verify(q_executable: str) -> None:
             raise RuntimeError("merged aggregate coverage differs from unsharded coverage")
         if full_coverage["contextMeasurement"]["summary"] != merged_coverage["contextMeasurement"]["summary"]:
             raise RuntimeError("merged coverage contexts differ from unsharded attribution")
+
+        # A run that collects less still counts the statements and branches
+        # the source offers. Its reports are valid and its shards merge: the
+        # default `resq cover` is function-only.
+        for label, modes in (("function", ()), ("statement", ("-cov-statements",))):
+            whole_report, whole_coverage = run_coverage(q_executable, root / f"{label}-full", [], modes)
+            if not whole_coverage["summary"]["functionsHit"] > 0:
+                raise RuntimeError(f"{label}-only coverage measured no function")
+            partial_reports: list[Path] = []
+            for index in range(2):
+                output = root / f"{label}-{index}"
+                run_coverage(
+                    q_executable, output,
+                    ["-shard-unit", "test", "-shard-index", str(index), "-shard-count", "2"], modes,
+                )
+                partial_reports.append(output / "test-results.json")
+            partial_report = merged(root, label, partial_reports)
+            partial_coverage = json.loads((root / f"merged-{label}/coverage.json").read_text(encoding="utf-8"))
+            validate_coverage_artifact(partial_coverage, partial_report)
+            if verdict(partial_report) != verdict(whole_report):
+                raise RuntimeError(f"{label}-only shard verdict differs from the unsharded run")
+            for key in ("functionsFound", "functionsHit", "branchesFound", "statementSitesFound"):
+                if whole_coverage["summary"][key] != partial_coverage["summary"][key]:
+                    raise RuntimeError(f"merged {label}-only coverage differs from the unsharded run: {key}")
+            gates = partial_report["coverage"]["gates"]
+            if gates["branches"]["measurable"] or not gates["branches"]["found"] > 0:
+                raise RuntimeError(f"{label}-only merge misreports the branch gate: {gates['branches']!r}")
 
         fail_output = root / "fail-fast"
         fail_document = run(

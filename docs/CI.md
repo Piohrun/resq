@@ -196,6 +196,14 @@ or run one unsharded snapshot gate. Review removals with
 `tools/prune_snapshots.py` before `--write`; pruning moves files to recoverable
 trash rather than deleting them.
 
+Keep the report directory out of git's view: list it in `.gitignore` or write
+it outside the checkout. `run.vcs.dirty` is true when git lists a modified or
+an untracked file as the run starts, and the reports one job step leaves in the
+checkout are untracked files to the next step. A consumer that ties a report to
+its commit, such as a coverage review, treats a dirty run as unverified.
+`mutation-report.json` differs on purpose: its `vcs.dirty` counts tracked
+files only.
+
 Machine reporter flags ADD an artifact; they do not replace the console report.
 A `-junit -json` run still prints the failure list, summary and verdict, then
 the paths it wrote — so a failing job is diagnosable from the log alone. Add

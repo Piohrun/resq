@@ -119,7 +119,7 @@
         "anonymous": {"type": "boolean"},
         "eligible": {"type": "boolean"},
         "instrumented": {"type": "boolean"},
-        "fallbackReason": {"enum": ["none", "statement_mode_disabled", "source_not_loaded", "function_wrapper_unavailable", "rewrite_rejected"]}
+        "fallbackReason": {"enum": ["none", "statement_mode_disabled", "branch_mode_disabled", "source_not_loaded", "rewrite_rejected", "invalid_parameters", "unowned_condition", "empty_condition", "lambda_rewrite_rejected"]}
       }
     },
     "statementSite": {

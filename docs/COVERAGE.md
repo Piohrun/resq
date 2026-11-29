@@ -280,6 +280,23 @@ These counts appear in JSON as `coverage.fallbackCounts`; completeness appears
 as `statementFunctionsInstrumented`, `statementFunctionsEligible`, and
 `statementInstrumentationPercent`.
 
+Each statement site and branch site in `coverage.json` has a `fallbackReason`
+of its own. Besides `none`, `source_not_loaded` and `rewrite_rejected` it can be:
+
+- `statement_mode_disabled` (statement sites) or `branch_mode_disabled` (branch
+  sites): the run did not ask for that kind of probe. A function-only run lists
+  every site this way;
+- `invalid_parameters` (statement sites): the lambda the statement is in has a
+  parameter list resQ does not rewrite;
+- `unowned_condition`, `empty_condition`, `lambda_rewrite_rejected` (branch
+  sites): the condition is outside any rewritable lambda, has no text, or sits
+  in a lambda resQ does not rewrite.
+
+A gate in the report's `coverage.gates` is `measurable` only when its mode was
+on and its denominator is positive. A function-only run still counts the
+statements and branches the source offers, so `completeness`, `branches` and
+`branchCompleteness` keep a positive `found` and are not measurable.
+
 Source masking is a safety boundary for statement, branch, and anonymous-lambda
 inventory. If it throws or returns malformed lines, resQ does not attempt an
 unsafe raw-source rewrite. It still writes the aggregate artifacts, records the

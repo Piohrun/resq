@@ -260,7 +260,11 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
 .tst.coverageBeginAttempt:{[spec;expec;attempt]
     if[not 1b~@[get;`.tst.coverageContexts;0b];
         .tst.coverageActiveContext:()!();:()];
-    testId:.tst.rerunTestId[spec;expec];
+    / The parent test's identity, as the report's testId column has it. Not
+    / .tst.rerunTestId: that is the key -last-failed selects by, which for a
+    / shouldEach row is the case. A context that named the case here matched
+    / no testId in the report.
+    testId:.tst.expectationTestId[spec;expec];
     caseId:.tst.expectationCaseId[spec;expec];
     executionId:$[count caseId;caseId;testId];
     detail:1b~@[get;`.tst.coverageAttemptContexts;0b];
@@ -550,6 +554,29 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
       0Nj]
  };
 
+/ The namespace a function resolves its unqualified globals in, as "." or
+/ ".name". q fixes it when it compiles a lambda and keeps it as the first item
+/ of the lambda's globals; a projection has that of the lambda it projects.
+.tst.covFunctionContext:{[fn]
+    f: fn;
+    / A projection of a projection still ends in one lambda or primitive.
+    while[104h = type f; f: first value f];
+    if[not 100h = type f; :enlist "."];
+    ctx: first (value f) 3;
+    $[null ctx; enlist "."; ".", string ctx]
+ };
+
+/ Whether two definitions are one source definition. q keeps a lambda's
+/ namespace in the lambda, so the same text compiled in two namespaces is not
+/ `~`. Each test file has a sandbox namespace of its own: a source file a second
+/ test file loads again gives exactly such a pair, and it is a reload, not a
+/ stub. The text is the last item of a lambda's value.
+.tst.covSameSource:{[a;b]
+    if[a ~ b; :1b];
+    if[not (100h = type a) and 100h = type b; :0b];
+    (last value a) ~ last value b
+ };
+
 / @param name (symbol) Function name (e.g. `.user.create`)
 / @param fileSym (symbol) Source file symbol
 .tst.wrapFunc:{[name;fileSym]
@@ -578,11 +605,13 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
     / name, so wrappers for different names differ - a true identity test.
     /   - live value IS our wrapper  -> already instrumented, skip.
     /   - live value is the registered original (same-source reload) -> re-wrap.
+    /     A reload from another test file compiles the same text in that file's
+    /     sandbox namespace, so the comparison is of the source text.
     /   - any other live value -> diagnose an ownership conflict and fail closed.
     orig:live;
     if[name in key .tst.covWrappers;
         if[live~.tst.covWrappers name; :()];
-        if[not ((name in key .tst.origFuncs) and live~.tst.origFuncs name);
+        if[not ((name in key .tst.origFuncs) and .tst.covSameSource[live;.tst.origFuncs name]);
             msg:"live definition changed while an owned wrapper was registered";
             .tst.coverageBlockedValues[name]:live;
             .tst.coverageDropOwnership name;
@@ -591,7 +620,10 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
             .tst.coverageInstallErrors,:enlist .tst.toString[name],": ",msg;
             :()
         ];
-        orig:.tst.origFuncs name;
+        / Wrap the definition that is live. After a reload from another test
+        / file it resolves its names in that file's namespace, and the one
+        / registered before belongs to a namespace that file cannot see.
+        orig:live;
     ];
     if[orig ~ .tst._covMissing; :()];
     
@@ -1524,16 +1556,19 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
     statementIds:rw 3;
     if[not 10h = type newSrc; :0b];
 
-    / The rewritten text already carries the definition verbatim, including the
-    / name exactly as the source wrote it. Evaluate it in the same context the
-    / file used, so unqualified references inside the body resolve as before:
-    / a source that wrote `.calc.f:{...}` is evaluated at root; one that wrote
-    / `f:{...}` under a `\d .calc` is evaluated with that namespace current.
-    srcName: trim (newSrc ? ":") # newSrc;
+    / Two namespaces matter and they can differ. The body resolves its
+    / unqualified names in the one the original was compiled in, which q keeps
+    / in the function: neither the current one nor always the root, because a
+    / test file loads its sources inside its own sandbox namespace, where
+    / `.calc.f:{...}` reads the sandbox's `trade`, and instrumentation can run
+    / later from anywhere. The name is bound where the source put it, which a
+    / `system "d .calc"` earlier in the same statement moves without moving
+    / the body's namespace. So evaluate in the original's namespace and write
+    / the name in full: the rewritten text carries it as the source did, bare
+    / under `\d .calc`.
+    evalNs: .tst.covFunctionContext orig;
     nm: string name;
-    dotAt: (count nm) - (reverse nm) ? ".";
-    ns: $[dotAt > 1; dotAt - 1; 0] # nm;
-    evalNs: $[(0 < count srcName) and "." = first srcName; enlist "."; 0 < count ns; ns; enlist "."];
+    if[(0 < count nm) and "." = first nm; newSrc: nm, (newSrc ? ":") _ newSrc];
     prevCtx: system "d";
 
     ok: @[{[a]
@@ -1551,6 +1586,9 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
     if[not (type now) within 100 104h; .tst.safeSet[name; orig]; :0b];
     newShape:.tst.covBindingShape now;
     if[not origShape ~ newShape; .tst.safeSet[name; orig]; :0b];
+    / The shape leaves the namespace out. A rewrite that moved the function to
+    / another one would bind the same names to other values.
+    if[not evalNs ~ .tst.covFunctionContext now; .tst.safeSet[name; orig]; :0b];
 
     / Remember which lines carry a probe, so the report counts exactly those.
     if[1b~@[get;`.tst.coverageStatements;0b];

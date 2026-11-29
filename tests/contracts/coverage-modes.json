@@ -1,0 +1,2473 @@
+{
+ "modes": {
+  "function": {
+   "artifact": {
+    "contextMeasurement": {
+     "contextLimit": 10000,
+     "contexts": [
+      {
+       "attempt": 0,
+       "contextId": "case_3ff237837d6cec67fc6162aabfd029df",
+       "description": "clip values to the desk limit [case 1]",
+       "file": "tests/test_pricing.q",
+       "kind": "test",
+       "metrics": [
+        {
+         "contextId": "case_3ff237837d6cec67fc6162aabfd029df",
+         "edgeIndex": -1,
+         "edgeLabel": "",
+         "file": "src/pricing.q",
+         "function": ".desk.clip",
+         "hits": 1,
+         "kind": "function",
+         "metricId": "metric_1cbcad44365d71d9cba19737d27cf096",
+         "siteId": ""
+        }
+       ],
+       "suite": "Repricing",
+       "testId": "test_a31557327b2753033aa8a3176be950f8"
+      },
+      {
+       "attempt": 0,
+       "contextId": "case_97387acdf04923da16e2af055127e2bd",
+       "description": "clip values to the desk limit [case 3]",
+       "file": "tests/test_pricing.q",
+       "kind": "test",
+       "metrics": [
+        {
+         "contextId": "case_97387acdf04923da16e2af055127e2bd",
+         "edgeIndex": -1,
+         "edgeLabel": "",
+         "file": "src/pricing.q",
+         "function": ".desk.clip",
+         "hits": 1,
+         "kind": "function",
+         "metricId": "metric_1cbcad44365d71d9cba19737d27cf096",
+         "siteId": ""
+        }
+       ],
+       "suite": "Repricing",
+       "testId": "test_a31557327b2753033aa8a3176be950f8"
+      },
+      {
+       "attempt": 0,
+       "contextId": "case_f299348ddb3f7cb95c2d4b33dc1fbf2b",
+       "description": "clip values to the desk limit [case 2]",
+       "file": "tests/test_pricing.q",
+       "kind": "test",
+       "metrics": [
+        {
+         "contextId": "case_f299348ddb3f7cb95c2d4b33dc1fbf2b",
+         "edgeIndex": -1,
+         "edgeLabel": "",
+         "file": "src/pricing.q",
+         "function": ".desk.clip",
+         "hits": 1,
+         "kind": "function",
+         "metricId": "metric_1cbcad44365d71d9cba19737d27cf096",
+         "siteId": ""
+        }
+       ],
+       "suite": "Repricing",
+       "testId": "test_a31557327b2753033aa8a3176be950f8"
+      },
+      {
+       "attempt": 0,
+       "contextId": "test_74363d5f2f331ef9f79fd28fd903137d",
+       "description": "scale with size",
+       "file": "tests/test_notional.q",
+       "kind": "test",
+       "metrics": [
+        {
+         "contextId": "test_74363d5f2f331ef9f79fd28fd903137d",
+         "edgeIndex": -1,
+         "edgeLabel": "",
+         "file": "src/pricing.q",
+         "function": ".desk.notional",
+         "hits": 1,
+         "kind": "function",
+         "metricId": "metric_3b3b4f263ddbd028660ef0942c6ce918",
+         "siteId": ""
+        }
+       ],
+       "suite": "Notional sizes",
+       "testId": "test_74363d5f2f331ef9f79fd28fd903137d"
+      },
+      {
+       "attempt": 0,
+       "contextId": "test_7aa662b8101a7975ce15eaca7e6a26cc",
+       "description": "preserve the row count",
+       "file": "tests/test_pricing.q",
+       "kind": "test",
+       "metrics": [
+        {
+         "contextId": "test_7aa662b8101a7975ce15eaca7e6a26cc",
+         "edgeIndex": -1,
+         "edgeLabel": "",
+         "file": "src/pricing.q",
+         "function": ".desk.reprice",
+         "hits": 1,
+         "kind": "function",
+         "metricId": "metric_c21e5de9895616df8af96d0ee4b767ab",
+         "siteId": ""
+        }
+       ],
+       "suite": "Repricing",
+       "testId": "test_7aa662b8101a7975ce15eaca7e6a26cc"
+      }
+     ],
+     "detail": "test",
+     "enabled": true,
+     "entryLimit": 250000,
+     "schemaVersion": 1,
+     "summary": {
+      "branchHits": 0,
+      "contextsStored": 5,
+      "droppedMetricHits": 0,
+      "functionHits": 5,
+      "metricEntriesStored": 5,
+      "overflowActivations": 0,
+      "statementHits": 0,
+      "truncated": false,
+      "unattributedHits": 0
+     }
+    },
+    "files": [
+     {
+      "branchFound": 4,
+      "branchHit": 0,
+      "branchSitesEligible": 2,
+      "branchSitesInstrumented": 0,
+      "branches": [
+       {
+        "anonymous": false,
+        "block": 0,
+        "column": 5,
+        "conditionIndex": 0,
+        "edges": [
+         {
+          "covered": false,
+          "edgeId": "edge_8a133758aabf01c13b6af72467faffce",
+          "hits": 0,
+          "index": 0,
+          "label": "true"
+         },
+         {
+          "covered": false,
+          "edgeId": "edge_c3576c8971603f4f1a698f78e60d9706",
+          "hits": 0,
+          "index": 1,
+          "label": "false"
+         }
+        ],
+        "edgesFound": 2,
+        "edgesHit": 0,
+        "eligible": true,
+        "fallbackReason": "branch_mode_disabled",
+        "function": ".desk.clip",
+        "instrumented": false,
+        "kind": "if",
+        "lambdaDepth": 0,
+        "lambdaId": "",
+        "line": 6,
+        "siteId": "branch_6f519438fa73c53b6f1bb5c722202c8f"
+       },
+       {
+        "anonymous": false,
+        "block": 1,
+        "column": 4,
+        "conditionIndex": 0,
+        "edges": [
+         {
+          "covered": false,
+          "edgeId": "edge_09ff5350dca56ed790635564e98f8cec",
+          "hits": 0,
+          "index": 0,
+          "label": "true"
+         },
+         {
+          "covered": false,
+          "edgeId": "edge_2c83b55ed3bf94059773a6dbe704f516",
+          "hits": 0,
+          "index": 1,
+          "label": "false"
+         }
+        ],
+        "edgesFound": 2,
+        "edgesHit": 0,
+        "eligible": true,
+        "fallbackReason": "branch_mode_disabled",
+        "function": ".desk.clip",
+        "instrumented": false,
+        "kind": "$",
+        "lambdaDepth": 0,
+        "lambdaId": "",
+        "line": 7,
+        "siteId": "branch_b5a075851fe08b561628bcac5195d460"
+       }
+      ],
+      "functionFound": 3,
+      "functionHit": 3,
+      "functions": [
+       {
+        "branchFound": 0,
+        "branchHit": 0,
+        "branchSitesEligible": 0,
+        "branchSitesInstrumented": 0,
+        "branches": [],
+        "covered": true,
+        "fallbackReason": "statement_mode_disabled",
+        "functionEligible": true,
+        "functionInstrumented": true,
+        "hits": 1,
+        "line": 2,
+        "name": ".desk.reprice",
+        "statementEligible": true,
+        "statementFound": 0,
+        "statementHit": 0,
+        "statementInstrumented": false,
+        "statementSites": [
+         {
+          "anonymous": false,
+          "column": 2,
+          "covered": false,
+          "eligible": true,
+          "fallbackReason": "statement_mode_disabled",
+          "function": ".desk.reprice",
+          "hits": 0,
+          "instrumented": false,
+          "lambdaDepth": 0,
+          "lambdaId": "",
+          "line": 3,
+          "siteId": "statement_487b85d5263a01098572611a5a674816"
+         },
+         {
+          "anonymous": false,
+          "column": 2,
+          "covered": false,
+          "eligible": true,
+          "fallbackReason": "statement_mode_disabled",
+          "function": ".desk.reprice",
+          "hits": 0,
+          "instrumented": false,
+          "lambdaDepth": 0,
+          "lambdaId": "",
+          "line": 4,
+          "siteId": "statement_0b25c0e8a7741830af1e44ee98e1ce5c"
+         }
+        ],
+        "statementSitesFound": 2,
+        "statementSitesHit": 0,
+        "statementSitesInstrumented": 0,
+        "statements": []
+       },
+       {
+        "branchFound": 4,
+        "branchHit": 0,
+        "branchSitesEligible": 2,
+        "branchSitesInstrumented": 0,
+        "branches": [
+         {
+          "anonymous": false,
+          "block": 0,
+          "column": 5,
+          "conditionIndex": 0,
+          "edges": [
+           {
+            "covered": false,
+            "edgeId": "edge_8a133758aabf01c13b6af72467faffce",
+            "hits": 0,
+            "index": 0,
+            "label": "true"
+           },
+           {
+            "covered": false,
+            "edgeId": "edge_c3576c8971603f4f1a698f78e60d9706",
+            "hits": 0,
+            "index": 1,
+            "label": "false"
+           }
+          ],
+          "edgesFound": 2,
+          "edgesHit": 0,
+          "eligible": true,
+          "fallbackReason": "branch_mode_disabled",
+          "function": ".desk.clip",
+          "instrumented": false,
+          "kind": "if",
+          "lambdaDepth": 0,
+          "lambdaId": "",
+          "line": 6,
+          "siteId": "branch_6f519438fa73c53b6f1bb5c722202c8f"
+         },
+         {
+          "anonymous": false,
+          "block": 1,
+          "column": 4,
+          "conditionIndex": 0,
+          "edges": [
+           {
+            "covered": false,
+            "edgeId": "edge_09ff5350dca56ed790635564e98f8cec",
+            "hits": 0,
+            "index": 0,
+            "label": "true"
+           },
+           {
+            "covered": false,
+            "edgeId": "edge_2c83b55ed3bf94059773a6dbe704f516",
+            "hits": 0,
+            "index": 1,
+            "label": "false"
+           }
+          ],
+          "edgesFound": 2,
+          "edgesHit": 0,
+          "eligible": true,
+          "fallbackReason": "branch_mode_disabled",
+          "function": ".desk.clip",
+          "instrumented": false,
+          "kind": "$",
+          "lambdaDepth": 0,
+          "lambdaId": "",
+          "line": 7,
+          "siteId": "branch_b5a075851fe08b561628bcac5195d460"
+         }
+        ],
+        "covered": true,
+        "fallbackReason": "statement_mode_disabled",
+        "functionEligible": true,
+        "functionInstrumented": true,
+        "hits": 3,
+        "line": 5,
+        "name": ".desk.clip",
+        "statementEligible": true,
+        "statementFound": 0,
+        "statementHit": 0,
+        "statementInstrumented": false,
+        "statementSites": [
+         {
+          "anonymous": false,
+          "column": 2,
+          "covered": false,
+          "eligible": true,
+          "fallbackReason": "statement_mode_disabled",
+          "function": ".desk.clip",
+          "hits": 0,
+          "instrumented": false,
+          "lambdaDepth": 0,
+          "lambdaId": "",
+          "line": 6,
+          "siteId": "statement_8bb6ea0734a764e50d9241cb62a71194"
+         },
+         {
+          "anonymous": false,
+          "column": 20,
+          "covered": false,
+          "eligible": true,
+          "fallbackReason": "statement_mode_disabled",
+          "function": ".desk.clip",
+          "hits": 0,
+          "instrumented": false,
+          "lambdaDepth": 0,
+          "lambdaId": "",
+          "line": 6,
+          "siteId": "statement_471ce8e891291c4519b146580887da93"
+         },
+         {
+          "anonymous": false,
+          "column": 2,
+          "covered": false,
+          "eligible": true,
+          "fallbackReason": "statement_mode_disabled",
+          "function": ".desk.clip",
+          "hits": 0,
+          "instrumented": false,
+          "lambdaDepth": 0,
+          "lambdaId": "",
+          "line": 7,
+          "siteId": "statement_0cddc8d785b860b71684283647555e48"
+         }
+        ],
+        "statementSitesFound": 3,
+        "statementSitesHit": 0,
+        "statementSitesInstrumented": 0,
+        "statements": []
+       },
+       {
+        "branchFound": 0,
+        "branchHit": 0,
+        "branchSitesEligible": 0,
+        "branchSitesInstrumented": 0,
+        "branches": [],
+        "covered": true,
+        "fallbackReason": "statement_mode_disabled",
+        "functionEligible": true,
+        "functionInstrumented": true,
+        "hits": 1,
+        "line": 8,
+        "name": ".desk.notional",
+        "statementEligible": true,
+        "statementFound": 0,
+        "statementHit": 0,
+        "statementInstrumented": false,
+        "statementSites": [
+         {
+          "anonymous": false,
+          "column": 25,
+          "covered": false,
+          "eligible": true,
+          "fallbackReason": "statement_mode_disabled",
+          "function": ".desk.notional",
+          "hits": 0,
+          "instrumented": false,
+          "lambdaDepth": 0,
+          "lambdaId": "",
+          "line": 8,
+          "siteId": "statement_80e7d28fceb155997dc83074efe2974a"
+         }
+        ],
+        "statementSitesFound": 1,
+        "statementSitesHit": 0,
+        "statementSitesInstrumented": 0,
+        "statements": []
+       }
+      ],
+      "lineFound": 0,
+      "lineHit": 0,
+      "lines": [],
+      "loaded": true,
+      "path": "src/pricing.q",
+      "statementFunctionsInstrumented": 0,
+      "statementSites": [
+       {
+        "anonymous": false,
+        "column": 2,
+        "covered": false,
+        "eligible": true,
+        "fallbackReason": "statement_mode_disabled",
+        "function": ".desk.reprice",
+        "hits": 0,
+        "instrumented": false,
+        "lambdaDepth": 0,
+        "lambdaId": "",
+        "line": 3,
+        "siteId": "statement_487b85d5263a01098572611a5a674816"
+       },
+       {
+        "anonymous": false,
+        "column": 2,
+        "covered": false,
+        "eligible": true,
+        "fallbackReason": "statement_mode_disabled",
+        "function": ".desk.reprice",
+        "hits": 0,
+        "instrumented": false,
+        "lambdaDepth": 0,
+        "lambdaId": "",
+        "line": 4,
+        "siteId": "statement_0b25c0e8a7741830af1e44ee98e1ce5c"
+       },
+       {
+        "anonymous": false,
+        "column": 2,
+        "covered": false,
+        "eligible": true,
+        "fallbackReason": "statement_mode_disabled",
+        "function": ".desk.clip",
+        "hits": 0,
+        "instrumented": false,
+        "lambdaDepth": 0,
+        "lambdaId": "",
+        "line": 6,
+        "siteId": "statement_8bb6ea0734a764e50d9241cb62a71194"
+       },
+       {
+        "anonymous": false,
+        "column": 20,
+        "covered": false,
+        "eligible": true,
+        "fallbackReason": "statement_mode_disabled",
+        "function": ".desk.clip",
+        "hits": 0,
+        "instrumented": false,
+        "lambdaDepth": 0,
+        "lambdaId": "",
+        "line": 6,
+        "siteId": "statement_471ce8e891291c4519b146580887da93"
+       },
+       {
+        "anonymous": false,
+        "column": 2,
+        "covered": false,
+        "eligible": true,
+        "fallbackReason": "statement_mode_disabled",
+        "function": ".desk.clip",
+        "hits": 0,
+        "instrumented": false,
+        "lambdaDepth": 0,
+        "lambdaId": "",
+        "line": 7,
+        "siteId": "statement_0cddc8d785b860b71684283647555e48"
+       },
+       {
+        "anonymous": false,
+        "column": 25,
+        "covered": false,
+        "eligible": true,
+        "fallbackReason": "statement_mode_disabled",
+        "function": ".desk.notional",
+        "hits": 0,
+        "instrumented": false,
+        "lambdaDepth": 0,
+        "lambdaId": "",
+        "line": 8,
+        "siteId": "statement_80e7d28fceb155997dc83074efe2974a"
+       }
+      ],
+      "statementSitesEligible": 6,
+      "statementSitesHit": 0,
+      "statementSitesInstrumented": 0
+     }
+    ],
+    "framework": "resQ",
+    "frameworkVersion": "2.4.1",
+    "kind": "resq-coverage",
+    "runId": "run_ed39af6006fef86ddd2b9e8b18860300",
+    "schemaVersion": 2,
+    "summary": {
+     "branchInstrumentationComplete": false,
+     "branchInstrumentationPercent": 0,
+     "branchMode": false,
+     "branchPercent": 0,
+     "branchSitesEligible": 2,
+     "branchSitesInstrumented": 0,
+     "branchesFound": 4,
+     "branchesHit": 0,
+     "fallbackCounts": {
+      "function_wrapper_unavailable": 0,
+      "rewrite_rejected": 0,
+      "source_not_loaded": 0,
+      "statement_mode_disabled": 3
+     },
+     "filesFound": 1,
+     "filesLoaded": 1,
+     "filesWithStatements": 0,
+     "functionInstrumentationPercent": 100,
+     "functionPercent": 100,
+     "functionsEligible": 3,
+     "functionsFound": 3,
+     "functionsHit": 3,
+     "functionsInstrumented": 3,
+     "linePercent": 0,
+     "linesFound": 0,
+     "linesHit": 0,
+     "sourceParseComplete": true,
+     "sourceParseDiagnostics": [],
+     "statementFunctionsEligible": 3,
+     "statementFunctionsInstrumented": 0,
+     "statementInstrumentationComplete": false,
+     "statementInstrumentationPercent": 0,
+     "statementMode": false,
+     "statementSiteInstrumentationComplete": false,
+     "statementSiteInstrumentationPercent": 0,
+     "statementSitePercent": 0,
+     "statementSitesFound": 6,
+     "statementSitesHit": 0,
+     "statementSitesInstrumented": 0
+    }
+   },
+   "reportCoverage": {
+    "allowPartialLines": false,
+    "basis": "functions",
+    "branchInstrumentationComplete": false,
+    "branchInstrumentationPercent": 0,
+    "branchMode": false,
+    "branchPercent": 0,
+    "branchSitesEligible": 2,
+    "branchSitesInstrumented": 0,
+    "branchesFound": 4,
+    "branchesHit": 0,
+    "detailArtifact": "coverage.json",
+    "enabled": true,
+    "fallbackCounts": {
+     "function_wrapper_unavailable": 0,
+     "rewrite_rejected": 0,
+     "source_not_loaded": 0,
+     "statement_mode_disabled": 3
+    },
+    "filesFound": 1,
+    "filesLoaded": 1,
+    "filesWithStatements": 0,
+    "functionInstrumentationPercent": 100,
+    "functionPercent": 100,
+    "functionsEligible": 3,
+    "functionsFound": 3,
+    "functionsHit": 3,
+    "functionsInstrumented": 3,
+    "gates": {
+     "branchCompleteness": {
+      "basis": "branch_instrumentation",
+      "found": 2,
+      "hit": 0,
+      "measurable": false,
+      "minimum": 0,
+      "passed": false,
+      "percent": 0
+     },
+     "branches": {
+      "basis": "branches",
+      "found": 4,
+      "hit": 0,
+      "measurable": false,
+      "minimum": 0,
+      "passed": false,
+      "percent": 0
+     },
+     "completeness": {
+      "basis": "statement_instrumentation",
+      "found": 3,
+      "hit": 0,
+      "measurable": false,
+      "minimum": 0,
+      "passed": false,
+      "percent": 0
+     },
+     "functions": {
+      "basis": "functions",
+      "found": 3,
+      "hit": 3,
+      "measurable": true,
+      "minimum": 0,
+      "passed": true,
+      "percent": 100
+     },
+     "lines": {
+      "basis": "measured_lines",
+      "found": 0,
+      "hit": 0,
+      "measurable": false,
+      "minimum": 0,
+      "passed": false,
+      "percent": 0
+     }
+    },
+    "linePercent": 0,
+    "linesFound": 0,
+    "linesHit": 0,
+    "minimum": 0,
+    "partialBranches": false,
+    "partialLines": false,
+    "passed": true,
+    "schemaVersion": 2,
+    "sourceParseComplete": true,
+    "sourceParseDiagnostics": [],
+    "statementFunctionsEligible": 3,
+    "statementFunctionsInstrumented": 0,
+    "statementInstrumentationComplete": false,
+    "statementInstrumentationPercent": 0,
+    "statementMode": false,
+    "statementSiteInstrumentationComplete": false,
+    "statementSiteInstrumentationPercent": 0,
+    "statementSitePercent": 0,
+    "statementSitesFound": 6,
+    "statementSitesHit": 0,
+    "statementSitesInstrumented": 0
+   },
+   "tests": [
+    {
+     "caseId": "",
+     "status": "pass",
+     "testId": "test_74363d5f2f331ef9f79fd28fd903137d"
+    },
+    {
+     "caseId": "",
+     "status": "pass",
+     "testId": "test_7aa662b8101a7975ce15eaca7e6a26cc"
+    },
+    {
+     "caseId": "case_3ff237837d6cec67fc6162aabfd029df",
+     "status": "pass",
+     "testId": "test_a31557327b2753033aa8a3176be950f8"
+    },
+    {
+     "caseId": "case_f299348ddb3f7cb95c2d4b33dc1fbf2b",
+     "status": "pass",
+     "testId": "test_a31557327b2753033aa8a3176be950f8"
+    },
+    {
+     "caseId": "case_97387acdf04923da16e2af055127e2bd",
+     "status": "pass",
+     "testId": "test_a31557327b2753033aa8a3176be950f8"
+    }
+   ]
+  },
+  "statement": {
+   "artifact": {
+    "contextMeasurement": {
+     "contextLimit": 10000,
+     "contexts": [
+      {
+       "attempt": 0,
+       "contextId": "case_3ff237837d6cec67fc6162aabfd029df",
+       "description": "clip values to the desk limit [case 1]",
+       "file": "tests/test_pricing.q",
+       "kind": "test",
+       "metrics": [
+        {
+         "contextId": "case_3ff237837d6cec67fc6162aabfd029df",
+         "edgeIndex": -1,
+         "edgeLabel": "",
+         "file": "src/pricing.q",
+         "function": "",
+         "hits": 1,
+         "kind": "statement",
+         "metricId": "metric_0e6e7430273c9d99a75488d13feed1fc",
+         "siteId": "statement_0cddc8d785b860b71684283647555e48"
+        },
+        {
+         "contextId": "case_3ff237837d6cec67fc6162aabfd029df",
+         "edgeIndex": -1,
+         "edgeLabel": "",
+         "file": "src/pricing.q",
+         "function": "",
+         "hits": 1,
+         "kind": "statement",
+         "metricId": "metric_151d22c489e1a8b1a2738832ab21eecd",
+         "siteId": "statement_8bb6ea0734a764e50d9241cb62a71194"
+        },
+        {
+         "contextId": "case_3ff237837d6cec67fc6162aabfd029df",
+         "edgeIndex": -1,
+         "edgeLabel": "",
+         "file": "src/pricing.q",
+         "function": ".desk.clip",
+         "hits": 1,
+         "kind": "function",
+         "metricId": "metric_1cbcad44365d71d9cba19737d27cf096",
+         "siteId": ""
+        }
+       ],
+       "suite": "Repricing",
+       "testId": "test_a31557327b2753033aa8a3176be950f8"
+      },
+      {
+       "attempt": 0,
+       "contextId": "case_97387acdf04923da16e2af055127e2bd",
+       "description": "clip values to the desk limit [case 3]",
+       "file": "tests/test_pricing.q",
+       "kind": "test",
+       "metrics": [
+        {
+         "contextId": "case_97387acdf04923da16e2af055127e2bd",
+         "edgeIndex": -1,
+         "edgeLabel": "",
+         "file": "src/pricing.q",
+         "function": "",
+         "hits": 1,
+         "kind": "statement",
+         "metricId": "metric_0e6e7430273c9d99a75488d13feed1fc",
+         "siteId": "statement_0cddc8d785b860b71684283647555e48"
+        },
+        {
+         "contextId": "case_97387acdf04923da16e2af055127e2bd",
+         "edgeIndex": -1,
+         "edgeLabel": "",
+         "file": "src/pricing.q",
+         "function": "",
+         "hits": 1,
+         "kind": "statement",
+         "metricId": "metric_151d22c489e1a8b1a2738832ab21eecd",
+         "siteId": "statement_8bb6ea0734a764e50d9241cb62a71194"
+        },
+        {
+         "contextId": "case_97387acdf04923da16e2af055127e2bd",
+         "edgeIndex": -1,
+         "edgeLabel": "",
+         "file": "src/pricing.q",
+         "function": ".desk.clip",
+         "hits": 1,
+         "kind": "function",
+         "metricId": "metric_1cbcad44365d71d9cba19737d27cf096",
+         "siteId": ""
+        }
+       ],
+       "suite": "Repricing",
+       "testId": "test_a31557327b2753033aa8a3176be950f8"
+      },
+      {
+       "attempt": 0,
+       "contextId": "case_f299348ddb3f7cb95c2d4b33dc1fbf2b",
+       "description": "clip values to the desk limit [case 2]",
+       "file": "tests/test_pricing.q",
+       "kind": "test",
+       "metrics": [
+        {
+         "contextId": "case_f299348ddb3f7cb95c2d4b33dc1fbf2b",
+         "edgeIndex": -1,
+         "edgeLabel": "",
+         "file": "src/pricing.q",
+         "function": "",
+         "hits": 1,
+         "kind": "statement",
+         "metricId": "metric_151d22c489e1a8b1a2738832ab21eecd",
+         "siteId": "statement_8bb6ea0734a764e50d9241cb62a71194"
+        },
+        {
+         "contextId": "case_f299348ddb3f7cb95c2d4b33dc1fbf2b",
+         "edgeIndex": -1,
+         "edgeLabel": "",
+         "file": "src/pricing.q",
+         "function": ".desk.clip",
+         "hits": 1,
+         "kind": "function",
+         "metricId": "metric_1cbcad44365d71d9cba19737d27cf096",
+         "siteId": ""
+        },
+        {
+         "contextId": "case_f299348ddb3f7cb95c2d4b33dc1fbf2b",
+         "edgeIndex": -1,
+         "edgeLabel": "",
+         "file": "src/pricing.q",
+         "function": "",
+         "hits": 1,
+         "kind": "statement",
+         "metricId": "metric_aaa3fd2b91119f511ee625ac1a136e2a",
+         "siteId": "statement_471ce8e891291c4519b146580887da93"
+        }
+       ],
+       "suite": "Repricing",
+       "testId": "test_a31557327b2753033aa8a3176be950f8"
+      },
+      {
+       "attempt": 0,
+       "contextId": "test_74363d5f2f331ef9f79fd28fd903137d",
+       "description": "scale with size",
+       "file": "tests/test_notional.q",
+       "kind": "test",
+       "metrics": [
+        {
+         "contextId": "test_74363d5f2f331ef9f79fd28fd903137d",
+         "edgeIndex": -1,
+         "edgeLabel": "",
+         "file": "src/pricing.q",
+         "function": ".desk.notional",
+         "hits": 1,
+         "kind": "function",
+         "metricId": "metric_3b3b4f263ddbd028660ef0942c6ce918",
+         "siteId": ""
+        },
+        {
+         "contextId": "test_74363d5f2f331ef9f79fd28fd903137d",
+         "edgeIndex": -1,
+         "edgeLabel": "",
+         "file": "src/pricing.q",
+         "function": "",
+         "hits": 1,
+         "kind": "statement",
+         "metricId": "metric_b781b2c94f1f26a5956557e1334d777b",
+         "siteId": "statement_80e7d28fceb155997dc83074efe2974a"
+        }
+       ],
+       "suite": "Notional sizes",
+       "testId": "test_74363d5f2f331ef9f79fd28fd903137d"
+      },
+      {
+       "attempt": 0,
+       "contextId": "test_7aa662b8101a7975ce15eaca7e6a26cc",
+       "description": "preserve the row count",
+       "file": "tests/test_pricing.q",
+       "kind": "test",
+       "metrics": [
+        {
+         "contextId": "test_7aa662b8101a7975ce15eaca7e6a26cc",
+         "edgeIndex": -1,
+         "edgeLabel": "",
+         "file": "src/pricing.q",
+         "function": "",
+         "hits": 1,
+         "kind": "statement",
+         "metricId": "metric_529189ff2d570c763921265ca09a1c1d",
+         "siteId": "statement_0b25c0e8a7741830af1e44ee98e1ce5c"
+        },
+        {
+         "contextId": "test_7aa662b8101a7975ce15eaca7e6a26cc",
+         "edgeIndex": -1,
+         "edgeLabel": "",
+         "file": "src/pricing.q",
+         "function": "",
+         "hits": 1,
+         "kind": "statement",
+         "metricId": "metric_6f8d46a8e39096c36273df92140d8af5",
+         "siteId": "statement_487b85d5263a01098572611a5a674816"
+        },
+        {
+         "contextId": "test_7aa662b8101a7975ce15eaca7e6a26cc",
+         "edgeIndex": -1,
+         "edgeLabel": "",
+         "file": "src/pricing.q",
+         "function": ".desk.reprice",
+         "hits": 1,
+         "kind": "function",
+         "metricId": "metric_c21e5de9895616df8af96d0ee4b767ab",
+         "siteId": ""
+        }
+       ],
+       "suite": "Repricing",
+       "testId": "test_7aa662b8101a7975ce15eaca7e6a26cc"
+      }
+     ],
+     "detail": "test",
+     "enabled": true,
+     "entryLimit": 250000,
+     "schemaVersion": 1,
+     "summary": {
+      "branchHits": 0,
+      "contextsStored": 5,
+      "droppedMetricHits": 0,
+      "functionHits": 5,
+      "metricEntriesStored": 14,
+      "overflowActivations": 0,
+      "statementHits": 9,
+      "truncated": false,
+      "unattributedHits": 0
+     }
+    },
+    "files": [
+     {
+      "branchFound": 4,
+      "branchHit": 0,
+      "branchSitesEligible": 2,
+      "branchSitesInstrumented": 0,
+      "branches": [
+       {
+        "anonymous": false,
+        "block": 0,
+        "column": 5,
+        "conditionIndex": 0,
+        "edges": [
+         {
+          "covered": false,
+          "edgeId": "edge_8a133758aabf01c13b6af72467faffce",
+          "hits": 0,
+          "index": 0,
+          "label": "true"
+         },
+         {
+          "covered": false,
+          "edgeId": "edge_c3576c8971603f4f1a698f78e60d9706",
+          "hits": 0,
+          "index": 1,
+          "label": "false"
+         }
+        ],
+        "edgesFound": 2,
+        "edgesHit": 0,
+        "eligible": true,
+        "fallbackReason": "branch_mode_disabled",
+        "function": ".desk.clip",
+        "instrumented": false,
+        "kind": "if",
+        "lambdaDepth": 0,
+        "lambdaId": "",
+        "line": 6,
+        "siteId": "branch_6f519438fa73c53b6f1bb5c722202c8f"
+       },
+       {
+        "anonymous": false,
+        "block": 1,
+        "column": 4,
+        "conditionIndex": 0,
+        "edges": [
+         {
+          "covered": false,
+          "edgeId": "edge_09ff5350dca56ed790635564e98f8cec",
+          "hits": 0,
+          "index": 0,
+          "label": "true"
+         },
+         {
+          "covered": false,
+          "edgeId": "edge_2c83b55ed3bf94059773a6dbe704f516",
+          "hits": 0,
+          "index": 1,
+          "label": "false"
+         }
+        ],
+        "edgesFound": 2,
+        "edgesHit": 0,
+        "eligible": true,
+        "fallbackReason": "branch_mode_disabled",
+        "function": ".desk.clip",
+        "instrumented": false,
+        "kind": "$",
+        "lambdaDepth": 0,
+        "lambdaId": "",
+        "line": 7,
+        "siteId": "branch_b5a075851fe08b561628bcac5195d460"
+       }
+      ],
+      "functionFound": 3,
+      "functionHit": 3,
+      "functions": [
+       {
+        "branchFound": 0,
+        "branchHit": 0,
+        "branchSitesEligible": 0,
+        "branchSitesInstrumented": 0,
+        "branches": [],
+        "covered": true,
+        "fallbackReason": "none",
+        "functionEligible": true,
+        "functionInstrumented": true,
+        "hits": 1,
+        "line": 2,
+        "name": ".desk.reprice",
+        "statementEligible": true,
+        "statementFound": 2,
+        "statementHit": 2,
+        "statementInstrumented": true,
+        "statementSites": [
+         {
+          "anonymous": false,
+          "column": 2,
+          "covered": true,
+          "eligible": true,
+          "fallbackReason": "none",
+          "function": ".desk.reprice",
+          "hits": 1,
+          "instrumented": true,
+          "lambdaDepth": 0,
+          "lambdaId": "",
+          "line": 3,
+          "siteId": "statement_487b85d5263a01098572611a5a674816"
+         },
+         {
+          "anonymous": false,
+          "column": 2,
+          "covered": true,
+          "eligible": true,
+          "fallbackReason": "none",
+          "function": ".desk.reprice",
+          "hits": 1,
+          "instrumented": true,
+          "lambdaDepth": 0,
+          "lambdaId": "",
+          "line": 4,
+          "siteId": "statement_0b25c0e8a7741830af1e44ee98e1ce5c"
+         }
+        ],
+        "statementSitesFound": 2,
+        "statementSitesHit": 2,
+        "statementSitesInstrumented": 2,
+        "statements": [
+         {
+          "covered": true,
+          "hits": 1,
+          "line": 3
+         },
+         {
+          "covered": true,
+          "hits": 1,
+          "line": 4
+         }
+        ]
+       },
+       {
+        "branchFound": 4,
+        "branchHit": 0,
+        "branchSitesEligible": 2,
+        "branchSitesInstrumented": 0,
+        "branches": [
+         {
+          "anonymous": false,
+          "block": 0,
+          "column": 5,
+          "conditionIndex": 0,
+          "edges": [
+           {
+            "covered": false,
+            "edgeId": "edge_8a133758aabf01c13b6af72467faffce",
+            "hits": 0,
+            "index": 0,
+            "label": "true"
+           },
+           {
+            "covered": false,
+            "edgeId": "edge_c3576c8971603f4f1a698f78e60d9706",
+            "hits": 0,
+            "index": 1,
+            "label": "false"
+           }
+          ],
+          "edgesFound": 2,
+          "edgesHit": 0,
+          "eligible": true,
+          "fallbackReason": "branch_mode_disabled",
+          "function": ".desk.clip",
+          "instrumented": false,
+          "kind": "if",
+          "lambdaDepth": 0,
+          "lambdaId": "",
+          "line": 6,
+          "siteId": "branch_6f519438fa73c53b6f1bb5c722202c8f"
+         },
+         {
+          "anonymous": false,
+          "block": 1,
+          "column": 4,
+          "conditionIndex": 0,
+          "edges": [
+           {
+            "covered": false,
+            "edgeId": "edge_09ff5350dca56ed790635564e98f8cec",
+            "hits": 0,
+            "index": 0,
+            "label": "true"
+           },
+           {
+            "covered": false,
+            "edgeId": "edge_2c83b55ed3bf94059773a6dbe704f516",
+            "hits": 0,
+            "index": 1,
+            "label": "false"
+           }
+          ],
+          "edgesFound": 2,
+          "edgesHit": 0,
+          "eligible": true,
+          "fallbackReason": "branch_mode_disabled",
+          "function": ".desk.clip",
+          "instrumented": false,
+          "kind": "$",
+          "lambdaDepth": 0,
+          "lambdaId": "",
+          "line": 7,
+          "siteId": "branch_b5a075851fe08b561628bcac5195d460"
+         }
+        ],
+        "covered": true,
+        "fallbackReason": "none",
+        "functionEligible": true,
+        "functionInstrumented": true,
+        "hits": 3,
+        "line": 5,
+        "name": ".desk.clip",
+        "statementEligible": true,
+        "statementFound": 2,
+        "statementHit": 2,
+        "statementInstrumented": true,
+        "statementSites": [
+         {
+          "anonymous": false,
+          "column": 2,
+          "covered": true,
+          "eligible": true,
+          "fallbackReason": "none",
+          "function": ".desk.clip",
+          "hits": 3,
+          "instrumented": true,
+          "lambdaDepth": 0,
+          "lambdaId": "",
+          "line": 6,
+          "siteId": "statement_8bb6ea0734a764e50d9241cb62a71194"
+         },
+         {
+          "anonymous": false,
+          "column": 20,
+          "covered": true,
+          "eligible": true,
+          "fallbackReason": "none",
+          "function": ".desk.clip",
+          "hits": 1,
+          "instrumented": true,
+          "lambdaDepth": 0,
+          "lambdaId": "",
+          "line": 6,
+          "siteId": "statement_471ce8e891291c4519b146580887da93"
+         },
+         {
+          "anonymous": false,
+          "column": 2,
+          "covered": true,
+          "eligible": true,
+          "fallbackReason": "none",
+          "function": ".desk.clip",
+          "hits": 2,
+          "instrumented": true,
+          "lambdaDepth": 0,
+          "lambdaId": "",
+          "line": 7,
+          "siteId": "statement_0cddc8d785b860b71684283647555e48"
+         }
+        ],
+        "statementSitesFound": 3,
+        "statementSitesHit": 3,
+        "statementSitesInstrumented": 3,
+        "statements": [
+         {
+          "covered": true,
+          "hits": 4,
+          "line": 6
+         },
+         {
+          "covered": true,
+          "hits": 2,
+          "line": 7
+         }
+        ]
+       },
+       {
+        "branchFound": 0,
+        "branchHit": 0,
+        "branchSitesEligible": 0,
+        "branchSitesInstrumented": 0,
+        "branches": [],
+        "covered": true,
+        "fallbackReason": "none",
+        "functionEligible": true,
+        "functionInstrumented": true,
+        "hits": 1,
+        "line": 8,
+        "name": ".desk.notional",
+        "statementEligible": true,
+        "statementFound": 1,
+        "statementHit": 1,
+        "statementInstrumented": true,
+        "statementSites": [
+         {
+          "anonymous": false,
+          "column": 25,
+          "covered": true,
+          "eligible": true,
+          "fallbackReason": "none",
+          "function": ".desk.notional",
+          "hits": 1,
+          "instrumented": true,
+          "lambdaDepth": 0,
+          "lambdaId": "",
+          "line": 8,
+          "siteId": "statement_80e7d28fceb155997dc83074efe2974a"
+         }
+        ],
+        "statementSitesFound": 1,
+        "statementSitesHit": 1,
+        "statementSitesInstrumented": 1,
+        "statements": [
+         {
+          "covered": true,
+          "hits": 1,
+          "line": 8
+         }
+        ]
+       }
+      ],
+      "lineFound": 5,
+      "lineHit": 5,
+      "lines": [
+       {
+        "covered": true,
+        "hits": 1,
+        "line": 3
+       },
+       {
+        "covered": true,
+        "hits": 1,
+        "line": 4
+       },
+       {
+        "covered": true,
+        "hits": 4,
+        "line": 6
+       },
+       {
+        "covered": true,
+        "hits": 2,
+        "line": 7
+       },
+       {
+        "covered": true,
+        "hits": 1,
+        "line": 8
+       }
+      ],
+      "loaded": true,
+      "path": "src/pricing.q",
+      "statementFunctionsInstrumented": 3,
+      "statementSites": [
+       {
+        "anonymous": false,
+        "column": 2,
+        "covered": true,
+        "eligible": true,
+        "fallbackReason": "none",
+        "function": ".desk.reprice",
+        "hits": 1,
+        "instrumented": true,
+        "lambdaDepth": 0,
+        "lambdaId": "",
+        "line": 3,
+        "siteId": "statement_487b85d5263a01098572611a5a674816"
+       },
+       {
+        "anonymous": false,
+        "column": 2,
+        "covered": true,
+        "eligible": true,
+        "fallbackReason": "none",
+        "function": ".desk.reprice",
+        "hits": 1,
+        "instrumented": true,
+        "lambdaDepth": 0,
+        "lambdaId": "",
+        "line": 4,
+        "siteId": "statement_0b25c0e8a7741830af1e44ee98e1ce5c"
+       },
+       {
+        "anonymous": false,
+        "column": 2,
+        "covered": true,
+        "eligible": true,
+        "fallbackReason": "none",
+        "function": ".desk.clip",
+        "hits": 3,
+        "instrumented": true,
+        "lambdaDepth": 0,
+        "lambdaId": "",
+        "line": 6,
+        "siteId": "statement_8bb6ea0734a764e50d9241cb62a71194"
+       },
+       {
+        "anonymous": false,
+        "column": 20,
+        "covered": true,
+        "eligible": true,
+        "fallbackReason": "none",
+        "function": ".desk.clip",
+        "hits": 1,
+        "instrumented": true,
+        "lambdaDepth": 0,
+        "lambdaId": "",
+        "line": 6,
+        "siteId": "statement_471ce8e891291c4519b146580887da93"
+       },
+       {
+        "anonymous": false,
+        "column": 2,
+        "covered": true,
+        "eligible": true,
+        "fallbackReason": "none",
+        "function": ".desk.clip",
+        "hits": 2,
+        "instrumented": true,
+        "lambdaDepth": 0,
+        "lambdaId": "",
+        "line": 7,
+        "siteId": "statement_0cddc8d785b860b71684283647555e48"
+       },
+       {
+        "anonymous": false,
+        "column": 25,
+        "covered": true,
+        "eligible": true,
+        "fallbackReason": "none",
+        "function": ".desk.notional",
+        "hits": 1,
+        "instrumented": true,
+        "lambdaDepth": 0,
+        "lambdaId": "",
+        "line": 8,
+        "siteId": "statement_80e7d28fceb155997dc83074efe2974a"
+       }
+      ],
+      "statementSitesEligible": 6,
+      "statementSitesHit": 6,
+      "statementSitesInstrumented": 6
+     }
+    ],
+    "framework": "resQ",
+    "frameworkVersion": "2.4.1",
+    "kind": "resq-coverage",
+    "runId": "run_15218185c437d35ed4d3cbca532dba53",
+    "schemaVersion": 2,
+    "summary": {
+     "branchInstrumentationComplete": false,
+     "branchInstrumentationPercent": 0,
+     "branchMode": false,
+     "branchPercent": 0,
+     "branchSitesEligible": 2,
+     "branchSitesInstrumented": 0,
+     "branchesFound": 4,
+     "branchesHit": 0,
+     "fallbackCounts": {
+      "function_wrapper_unavailable": 0,
+      "rewrite_rejected": 0,
+      "source_not_loaded": 0,
+      "statement_mode_disabled": 0
+     },
+     "filesFound": 1,
+     "filesLoaded": 1,
+     "filesWithStatements": 1,
+     "functionInstrumentationPercent": 100,
+     "functionPercent": 100,
+     "functionsEligible": 3,
+     "functionsFound": 3,
+     "functionsHit": 3,
+     "functionsInstrumented": 3,
+     "linePercent": 100,
+     "linesFound": 5,
+     "linesHit": 5,
+     "sourceParseComplete": true,
+     "sourceParseDiagnostics": [],
+     "statementFunctionsEligible": 3,
+     "statementFunctionsInstrumented": 3,
+     "statementInstrumentationComplete": true,
+     "statementInstrumentationPercent": 100,
+     "statementMode": true,
+     "statementSiteInstrumentationComplete": true,
+     "statementSiteInstrumentationPercent": 100,
+     "statementSitePercent": 100,
+     "statementSitesFound": 6,
+     "statementSitesHit": 6,
+     "statementSitesInstrumented": 6
+    }
+   },
+   "reportCoverage": {
+    "allowPartialLines": false,
+    "basis": "functions",
+    "branchInstrumentationComplete": false,
+    "branchInstrumentationPercent": 0,
+    "branchMode": false,
+    "branchPercent": 0,
+    "branchSitesEligible": 2,
+    "branchSitesInstrumented": 0,
+    "branchesFound": 4,
+    "branchesHit": 0,
+    "detailArtifact": "coverage.json",
+    "enabled": true,
+    "fallbackCounts": {
+     "function_wrapper_unavailable": 0,
+     "rewrite_rejected": 0,
+     "source_not_loaded": 0,
+     "statement_mode_disabled": 0
+    },
+    "filesFound": 1,
+    "filesLoaded": 1,
+    "filesWithStatements": 1,
+    "functionInstrumentationPercent": 100,
+    "functionPercent": 100,
+    "functionsEligible": 3,
+    "functionsFound": 3,
+    "functionsHit": 3,
+    "functionsInstrumented": 3,
+    "gates": {
+     "branchCompleteness": {
+      "basis": "branch_instrumentation",
+      "found": 2,
+      "hit": 0,
+      "measurable": false,
+      "minimum": 0,
+      "passed": false,
+      "percent": 0
+     },
+     "branches": {
+      "basis": "branches",
+      "found": 4,
+      "hit": 0,
+      "measurable": false,
+      "minimum": 0,
+      "passed": false,
+      "percent": 0
+     },
+     "completeness": {
+      "basis": "statement_instrumentation",
+      "found": 3,
+      "hit": 3,
+      "measurable": true,
+      "minimum": 0,
+      "passed": true,
+      "percent": 100
+     },
+     "functions": {
+      "basis": "functions",
+      "found": 3,
+      "hit": 3,
+      "measurable": true,
+      "minimum": 0,
+      "passed": true,
+      "percent": 100
+     },
+     "lines": {
+      "basis": "measured_lines",
+      "found": 5,
+      "hit": 5,
+      "measurable": true,
+      "minimum": 0,
+      "passed": true,
+      "percent": 100
+     }
+    },
+    "linePercent": 100,
+    "linesFound": 5,
+    "linesHit": 5,
+    "minimum": 0,
+    "partialBranches": false,
+    "partialLines": false,
+    "passed": true,
+    "schemaVersion": 2,
+    "sourceParseComplete": true,
+    "sourceParseDiagnostics": [],
+    "statementFunctionsEligible": 3,
+    "statementFunctionsInstrumented": 3,
+    "statementInstrumentationComplete": true,
+    "statementInstrumentationPercent": 100,
+    "statementMode": true,
+    "statementSiteInstrumentationComplete": true,
+    "statementSiteInstrumentationPercent": 100,
+    "statementSitePercent": 100,
+    "statementSitesFound": 6,
+    "statementSitesHit": 6,
+    "statementSitesInstrumented": 6
+   },
+   "tests": [
+    {
+     "caseId": "",
+     "status": "pass",
+     "testId": "test_74363d5f2f331ef9f79fd28fd903137d"
+    },
+    {
+     "caseId": "",
+     "status": "pass",
+     "testId": "test_7aa662b8101a7975ce15eaca7e6a26cc"
+    },
+    {
+     "caseId": "case_3ff237837d6cec67fc6162aabfd029df",
+     "status": "pass",
+     "testId": "test_a31557327b2753033aa8a3176be950f8"
+    },
+    {
+     "caseId": "case_f299348ddb3f7cb95c2d4b33dc1fbf2b",
+     "status": "pass",
+     "testId": "test_a31557327b2753033aa8a3176be950f8"
+    },
+    {
+     "caseId": "case_97387acdf04923da16e2af055127e2bd",
+     "status": "pass",
+     "testId": "test_a31557327b2753033aa8a3176be950f8"
+    }
+   ]
+  },
+  "statementAndBranch": {
+   "artifact": {
+    "contextMeasurement": {
+     "contextLimit": 10000,
+     "contexts": [
+      {
+       "attempt": 0,
+       "contextId": "case_3ff237837d6cec67fc6162aabfd029df",
+       "description": "clip values to the desk limit [case 1]",
+       "file": "tests/test_pricing.q",
+       "kind": "test",
+       "metrics": [
+        {
+         "contextId": "case_3ff237837d6cec67fc6162aabfd029df",
+         "edgeIndex": 1,
+         "edgeLabel": "false",
+         "file": "src/pricing.q",
+         "function": ".desk.clip",
+         "hits": 1,
+         "kind": "branch",
+         "metricId": "metric_082563d3f49f162383ce7fd738b95fc0",
+         "siteId": "branch_b5a075851fe08b561628bcac5195d460"
+        },
+        {
+         "contextId": "case_3ff237837d6cec67fc6162aabfd029df",
+         "edgeIndex": -1,
+         "edgeLabel": "",
+         "file": "src/pricing.q",
+         "function": "",
+         "hits": 1,
+         "kind": "statement",
+         "metricId": "metric_0e6e7430273c9d99a75488d13feed1fc",
+         "siteId": "statement_0cddc8d785b860b71684283647555e48"
+        },
+        {
+         "contextId": "case_3ff237837d6cec67fc6162aabfd029df",
+         "edgeIndex": 1,
+         "edgeLabel": "false",
+         "file": "src/pricing.q",
+         "function": ".desk.clip",
+         "hits": 1,
+         "kind": "branch",
+         "metricId": "metric_1042a9e2d0757c7a42a8201f8926d90c",
+         "siteId": "branch_6f519438fa73c53b6f1bb5c722202c8f"
+        },
+        {
+         "contextId": "case_3ff237837d6cec67fc6162aabfd029df",
+         "edgeIndex": -1,
+         "edgeLabel": "",
+         "file": "src/pricing.q",
+         "function": "",
+         "hits": 1,
+         "kind": "statement",
+         "metricId": "metric_151d22c489e1a8b1a2738832ab21eecd",
+         "siteId": "statement_8bb6ea0734a764e50d9241cb62a71194"
+        },
+        {
+         "contextId": "case_3ff237837d6cec67fc6162aabfd029df",
+         "edgeIndex": -1,
+         "edgeLabel": "",
+         "file": "src/pricing.q",
+         "function": ".desk.clip",
+         "hits": 1,
+         "kind": "function",
+         "metricId": "metric_1cbcad44365d71d9cba19737d27cf096",
+         "siteId": ""
+        }
+       ],
+       "suite": "Repricing",
+       "testId": "test_a31557327b2753033aa8a3176be950f8"
+      },
+      {
+       "attempt": 0,
+       "contextId": "case_97387acdf04923da16e2af055127e2bd",
+       "description": "clip values to the desk limit [case 3]",
+       "file": "tests/test_pricing.q",
+       "kind": "test",
+       "metrics": [
+        {
+         "contextId": "case_97387acdf04923da16e2af055127e2bd",
+         "edgeIndex": -1,
+         "edgeLabel": "",
+         "file": "src/pricing.q",
+         "function": "",
+         "hits": 1,
+         "kind": "statement",
+         "metricId": "metric_0e6e7430273c9d99a75488d13feed1fc",
+         "siteId": "statement_0cddc8d785b860b71684283647555e48"
+        },
+        {
+         "contextId": "case_97387acdf04923da16e2af055127e2bd",
+         "edgeIndex": 1,
+         "edgeLabel": "false",
+         "file": "src/pricing.q",
+         "function": ".desk.clip",
+         "hits": 1,
+         "kind": "branch",
+         "metricId": "metric_1042a9e2d0757c7a42a8201f8926d90c",
+         "siteId": "branch_6f519438fa73c53b6f1bb5c722202c8f"
+        },
+        {
+         "contextId": "case_97387acdf04923da16e2af055127e2bd",
+         "edgeIndex": -1,
+         "edgeLabel": "",
+         "file": "src/pricing.q",
+         "function": "",
+         "hits": 1,
+         "kind": "statement",
+         "metricId": "metric_151d22c489e1a8b1a2738832ab21eecd",
+         "siteId": "statement_8bb6ea0734a764e50d9241cb62a71194"
+        },
+        {
+         "contextId": "case_97387acdf04923da16e2af055127e2bd",
+         "edgeIndex": -1,
+         "edgeLabel": "",
+         "file": "src/pricing.q",
+         "function": ".desk.clip",
+         "hits": 1,
+         "kind": "function",
+         "metricId": "metric_1cbcad44365d71d9cba19737d27cf096",
+         "siteId": ""
+        },
+        {
+         "contextId": "case_97387acdf04923da16e2af055127e2bd",
+         "edgeIndex": 0,
+         "edgeLabel": "true",
+         "file": "src/pricing.q",
+         "function": ".desk.clip",
+         "hits": 1,
+         "kind": "branch",
+         "metricId": "metric_5e305a7cbb71c4e869bf9e596ad17e00",
+         "siteId": "branch_b5a075851fe08b561628bcac5195d460"
+        }
+       ],
+       "suite": "Repricing",
+       "testId": "test_a31557327b2753033aa8a3176be950f8"
+      },
+      {
+       "attempt": 0,
+       "contextId": "case_f299348ddb3f7cb95c2d4b33dc1fbf2b",
+       "description": "clip values to the desk limit [case 2]",
+       "file": "tests/test_pricing.q",
+       "kind": "test",
+       "metrics": [
+        {
+         "contextId": "case_f299348ddb3f7cb95c2d4b33dc1fbf2b",
+         "edgeIndex": -1,
+         "edgeLabel": "",
+         "file": "src/pricing.q",
+         "function": "",
+         "hits": 1,
+         "kind": "statement",
+         "metricId": "metric_151d22c489e1a8b1a2738832ab21eecd",
+         "siteId": "statement_8bb6ea0734a764e50d9241cb62a71194"
+        },
+        {
+         "contextId": "case_f299348ddb3f7cb95c2d4b33dc1fbf2b",
+         "edgeIndex": -1,
+         "edgeLabel": "",
+         "file": "src/pricing.q",
+         "function": ".desk.clip",
+         "hits": 1,
+         "kind": "function",
+         "metricId": "metric_1cbcad44365d71d9cba19737d27cf096",
+         "siteId": ""
+        },
+        {
+         "contextId": "case_f299348ddb3f7cb95c2d4b33dc1fbf2b",
+         "edgeIndex": -1,
+         "edgeLabel": "",
+         "file": "src/pricing.q",
+         "function": "",
+         "hits": 1,
+         "kind": "statement",
+         "metricId": "metric_aaa3fd2b91119f511ee625ac1a136e2a",
+         "siteId": "statement_471ce8e891291c4519b146580887da93"
+        },
+        {
+         "contextId": "case_f299348ddb3f7cb95c2d4b33dc1fbf2b",
+         "edgeIndex": 0,
+         "edgeLabel": "true",
+         "file": "src/pricing.q",
+         "function": ".desk.clip",
+         "hits": 1,
+         "kind": "branch",
+         "metricId": "metric_fc3002bbd3e20eb00ba35cea5cc9911e",
+         "siteId": "branch_6f519438fa73c53b6f1bb5c722202c8f"
+        }
+       ],
+       "suite": "Repricing",
+       "testId": "test_a31557327b2753033aa8a3176be950f8"
+      },
+      {
+       "attempt": 0,
+       "contextId": "test_74363d5f2f331ef9f79fd28fd903137d",
+       "description": "scale with size",
+       "file": "tests/test_notional.q",
+       "kind": "test",
+       "metrics": [
+        {
+         "contextId": "test_74363d5f2f331ef9f79fd28fd903137d",
+         "edgeIndex": -1,
+         "edgeLabel": "",
+         "file": "src/pricing.q",
+         "function": ".desk.notional",
+         "hits": 1,
+         "kind": "function",
+         "metricId": "metric_3b3b4f263ddbd028660ef0942c6ce918",
+         "siteId": ""
+        },
+        {
+         "contextId": "test_74363d5f2f331ef9f79fd28fd903137d",
+         "edgeIndex": -1,
+         "edgeLabel": "",
+         "file": "src/pricing.q",
+         "function": "",
+         "hits": 1,
+         "kind": "statement",
+         "metricId": "metric_b781b2c94f1f26a5956557e1334d777b",
+         "siteId": "statement_80e7d28fceb155997dc83074efe2974a"
+        }
+       ],
+       "suite": "Notional sizes",
+       "testId": "test_74363d5f2f331ef9f79fd28fd903137d"
+      },
+      {
+       "attempt": 0,
+       "contextId": "test_7aa662b8101a7975ce15eaca7e6a26cc",
+       "description": "preserve the row count",
+       "file": "tests/test_pricing.q",
+       "kind": "test",
+       "metrics": [
+        {
+         "contextId": "test_7aa662b8101a7975ce15eaca7e6a26cc",
+         "edgeIndex": -1,
+         "edgeLabel": "",
+         "file": "src/pricing.q",
+         "function": "",
+         "hits": 1,
+         "kind": "statement",
+         "metricId": "metric_529189ff2d570c763921265ca09a1c1d",
+         "siteId": "statement_0b25c0e8a7741830af1e44ee98e1ce5c"
+        },
+        {
+         "contextId": "test_7aa662b8101a7975ce15eaca7e6a26cc",
+         "edgeIndex": -1,
+         "edgeLabel": "",
+         "file": "src/pricing.q",
+         "function": "",
+         "hits": 1,
+         "kind": "statement",
+         "metricId": "metric_6f8d46a8e39096c36273df92140d8af5",
+         "siteId": "statement_487b85d5263a01098572611a5a674816"
+        },
+        {
+         "contextId": "test_7aa662b8101a7975ce15eaca7e6a26cc",
+         "edgeIndex": -1,
+         "edgeLabel": "",
+         "file": "src/pricing.q",
+         "function": ".desk.reprice",
+         "hits": 1,
+         "kind": "function",
+         "metricId": "metric_c21e5de9895616df8af96d0ee4b767ab",
+         "siteId": ""
+        }
+       ],
+       "suite": "Repricing",
+       "testId": "test_7aa662b8101a7975ce15eaca7e6a26cc"
+      }
+     ],
+     "detail": "test",
+     "enabled": true,
+     "entryLimit": 250000,
+     "schemaVersion": 1,
+     "summary": {
+      "branchHits": 5,
+      "contextsStored": 5,
+      "droppedMetricHits": 0,
+      "functionHits": 5,
+      "metricEntriesStored": 19,
+      "overflowActivations": 0,
+      "statementHits": 9,
+      "truncated": false,
+      "unattributedHits": 0
+     }
+    },
+    "files": [
+     {
+      "branchFound": 4,
+      "branchHit": 4,
+      "branchSitesEligible": 2,
+      "branchSitesInstrumented": 2,
+      "branches": [
+       {
+        "anonymous": false,
+        "block": 0,
+        "column": 5,
+        "conditionIndex": 0,
+        "edges": [
+         {
+          "covered": true,
+          "edgeId": "edge_8a133758aabf01c13b6af72467faffce",
+          "hits": 1,
+          "index": 0,
+          "label": "true"
+         },
+         {
+          "covered": true,
+          "edgeId": "edge_c3576c8971603f4f1a698f78e60d9706",
+          "hits": 2,
+          "index": 1,
+          "label": "false"
+         }
+        ],
+        "edgesFound": 2,
+        "edgesHit": 2,
+        "eligible": true,
+        "fallbackReason": "none",
+        "function": ".desk.clip",
+        "instrumented": true,
+        "kind": "if",
+        "lambdaDepth": 0,
+        "lambdaId": "",
+        "line": 6,
+        "siteId": "branch_6f519438fa73c53b6f1bb5c722202c8f"
+       },
+       {
+        "anonymous": false,
+        "block": 1,
+        "column": 4,
+        "conditionIndex": 0,
+        "edges": [
+         {
+          "covered": true,
+          "edgeId": "edge_09ff5350dca56ed790635564e98f8cec",
+          "hits": 1,
+          "index": 0,
+          "label": "true"
+         },
+         {
+          "covered": true,
+          "edgeId": "edge_2c83b55ed3bf94059773a6dbe704f516",
+          "hits": 1,
+          "index": 1,
+          "label": "false"
+         }
+        ],
+        "edgesFound": 2,
+        "edgesHit": 2,
+        "eligible": true,
+        "fallbackReason": "none",
+        "function": ".desk.clip",
+        "instrumented": true,
+        "kind": "$",
+        "lambdaDepth": 0,
+        "lambdaId": "",
+        "line": 7,
+        "siteId": "branch_b5a075851fe08b561628bcac5195d460"
+       }
+      ],
+      "functionFound": 3,
+      "functionHit": 3,
+      "functions": [
+       {
+        "branchFound": 0,
+        "branchHit": 0,
+        "branchSitesEligible": 0,
+        "branchSitesInstrumented": 0,
+        "branches": [],
+        "covered": true,
+        "fallbackReason": "none",
+        "functionEligible": true,
+        "functionInstrumented": true,
+        "hits": 1,
+        "line": 2,
+        "name": ".desk.reprice",
+        "statementEligible": true,
+        "statementFound": 2,
+        "statementHit": 2,
+        "statementInstrumented": true,
+        "statementSites": [
+         {
+          "anonymous": false,
+          "column": 2,
+          "covered": true,
+          "eligible": true,
+          "fallbackReason": "none",
+          "function": ".desk.reprice",
+          "hits": 1,
+          "instrumented": true,
+          "lambdaDepth": 0,
+          "lambdaId": "",
+          "line": 3,
+          "siteId": "statement_487b85d5263a01098572611a5a674816"
+         },
+         {
+          "anonymous": false,
+          "column": 2,
+          "covered": true,
+          "eligible": true,
+          "fallbackReason": "none",
+          "function": ".desk.reprice",
+          "hits": 1,
+          "instrumented": true,
+          "lambdaDepth": 0,
+          "lambdaId": "",
+          "line": 4,
+          "siteId": "statement_0b25c0e8a7741830af1e44ee98e1ce5c"
+         }
+        ],
+        "statementSitesFound": 2,
+        "statementSitesHit": 2,
+        "statementSitesInstrumented": 2,
+        "statements": [
+         {
+          "covered": true,
+          "hits": 1,
+          "line": 3
+         },
+         {
+          "covered": true,
+          "hits": 1,
+          "line": 4
+         }
+        ]
+       },
+       {
+        "branchFound": 4,
+        "branchHit": 4,
+        "branchSitesEligible": 2,
+        "branchSitesInstrumented": 2,
+        "branches": [
+         {
+          "anonymous": false,
+          "block": 0,
+          "column": 5,
+          "conditionIndex": 0,
+          "edges": [
+           {
+            "covered": true,
+            "edgeId": "edge_8a133758aabf01c13b6af72467faffce",
+            "hits": 1,
+            "index": 0,
+            "label": "true"
+           },
+           {
+            "covered": true,
+            "edgeId": "edge_c3576c8971603f4f1a698f78e60d9706",
+            "hits": 2,
+            "index": 1,
+            "label": "false"
+           }
+          ],
+          "edgesFound": 2,
+          "edgesHit": 2,
+          "eligible": true,
+          "fallbackReason": "none",
+          "function": ".desk.clip",
+          "instrumented": true,
+          "kind": "if",
+          "lambdaDepth": 0,
+          "lambdaId": "",
+          "line": 6,
+          "siteId": "branch_6f519438fa73c53b6f1bb5c722202c8f"
+         },
+         {
+          "anonymous": false,
+          "block": 1,
+          "column": 4,
+          "conditionIndex": 0,
+          "edges": [
+           {
+            "covered": true,
+            "edgeId": "edge_09ff5350dca56ed790635564e98f8cec",
+            "hits": 1,
+            "index": 0,
+            "label": "true"
+           },
+           {
+            "covered": true,
+            "edgeId": "edge_2c83b55ed3bf94059773a6dbe704f516",
+            "hits": 1,
+            "index": 1,
+            "label": "false"
+           }
+          ],
+          "edgesFound": 2,
+          "edgesHit": 2,
+          "eligible": true,
+          "fallbackReason": "none",
+          "function": ".desk.clip",
+          "instrumented": true,
+          "kind": "$",
+          "lambdaDepth": 0,
+          "lambdaId": "",
+          "line": 7,
+          "siteId": "branch_b5a075851fe08b561628bcac5195d460"
+         }
+        ],
+        "covered": true,
+        "fallbackReason": "none",
+        "functionEligible": true,
+        "functionInstrumented": true,
+        "hits": 3,
+        "line": 5,
+        "name": ".desk.clip",
+        "statementEligible": true,
+        "statementFound": 2,
+        "statementHit": 2,
+        "statementInstrumented": true,
+        "statementSites": [
+         {
+          "anonymous": false,
+          "column": 2,
+          "covered": true,
+          "eligible": true,
+          "fallbackReason": "none",
+          "function": ".desk.clip",
+          "hits": 3,
+          "instrumented": true,
+          "lambdaDepth": 0,
+          "lambdaId": "",
+          "line": 6,
+          "siteId": "statement_8bb6ea0734a764e50d9241cb62a71194"
+         },
+         {
+          "anonymous": false,
+          "column": 20,
+          "covered": true,
+          "eligible": true,
+          "fallbackReason": "none",
+          "function": ".desk.clip",
+          "hits": 1,
+          "instrumented": true,
+          "lambdaDepth": 0,
+          "lambdaId": "",
+          "line": 6,
+          "siteId": "statement_471ce8e891291c4519b146580887da93"
+         },
+         {
+          "anonymous": false,
+          "column": 2,
+          "covered": true,
+          "eligible": true,
+          "fallbackReason": "none",
+          "function": ".desk.clip",
+          "hits": 2,
+          "instrumented": true,
+          "lambdaDepth": 0,
+          "lambdaId": "",
+          "line": 7,
+          "siteId": "statement_0cddc8d785b860b71684283647555e48"
+         }
+        ],
+        "statementSitesFound": 3,
+        "statementSitesHit": 3,
+        "statementSitesInstrumented": 3,
+        "statements": [
+         {
+          "covered": true,
+          "hits": 4,
+          "line": 6
+         },
+         {
+          "covered": true,
+          "hits": 2,
+          "line": 7
+         }
+        ]
+       },
+       {
+        "branchFound": 0,
+        "branchHit": 0,
+        "branchSitesEligible": 0,
+        "branchSitesInstrumented": 0,
+        "branches": [],
+        "covered": true,
+        "fallbackReason": "none",
+        "functionEligible": true,
+        "functionInstrumented": true,
+        "hits": 1,
+        "line": 8,
+        "name": ".desk.notional",
+        "statementEligible": true,
+        "statementFound": 1,
+        "statementHit": 1,
+        "statementInstrumented": true,
+        "statementSites": [
+         {
+          "anonymous": false,
+          "column": 25,
+          "covered": true,
+          "eligible": true,
+          "fallbackReason": "none",
+          "function": ".desk.notional",
+          "hits": 1,
+          "instrumented": true,
+          "lambdaDepth": 0,
+          "lambdaId": "",
+          "line": 8,
+          "siteId": "statement_80e7d28fceb155997dc83074efe2974a"
+         }
+        ],
+        "statementSitesFound": 1,
+        "statementSitesHit": 1,
+        "statementSitesInstrumented": 1,
+        "statements": [
+         {
+          "covered": true,
+          "hits": 1,
+          "line": 8
+         }
+        ]
+       }
+      ],
+      "lineFound": 5,
+      "lineHit": 5,
+      "lines": [
+       {
+        "covered": true,
+        "hits": 1,
+        "line": 3
+       },
+       {
+        "covered": true,
+        "hits": 1,
+        "line": 4
+       },
+       {
+        "covered": true,
+        "hits": 4,
+        "line": 6
+       },
+       {
+        "covered": true,
+        "hits": 2,
+        "line": 7
+       },
+       {
+        "covered": true,
+        "hits": 1,
+        "line": 8
+       }
+      ],
+      "loaded": true,
+      "path": "src/pricing.q",
+      "statementFunctionsInstrumented": 3,
+      "statementSites": [
+       {
+        "anonymous": false,
+        "column": 2,
+        "covered": true,
+        "eligible": true,
+        "fallbackReason": "none",
+        "function": ".desk.reprice",
+        "hits": 1,
+        "instrumented": true,
+        "lambdaDepth": 0,
+        "lambdaId": "",
+        "line": 3,
+        "siteId": "statement_487b85d5263a01098572611a5a674816"
+       },
+       {
+        "anonymous": false,
+        "column": 2,
+        "covered": true,
+        "eligible": true,
+        "fallbackReason": "none",
+        "function": ".desk.reprice",
+        "hits": 1,
+        "instrumented": true,
+        "lambdaDepth": 0,
+        "lambdaId": "",
+        "line": 4,
+        "siteId": "statement_0b25c0e8a7741830af1e44ee98e1ce5c"
+       },
+       {
+        "anonymous": false,
+        "column": 2,
+        "covered": true,
+        "eligible": true,
+        "fallbackReason": "none",
+        "function": ".desk.clip",
+        "hits": 3,
+        "instrumented": true,
+        "lambdaDepth": 0,
+        "lambdaId": "",
+        "line": 6,
+        "siteId": "statement_8bb6ea0734a764e50d9241cb62a71194"
+       },
+       {
+        "anonymous": false,
+        "column": 20,
+        "covered": true,
+        "eligible": true,
+        "fallbackReason": "none",
+        "function": ".desk.clip",
+        "hits": 1,
+        "instrumented": true,
+        "lambdaDepth": 0,
+        "lambdaId": "",
+        "line": 6,
+        "siteId": "statement_471ce8e891291c4519b146580887da93"
+       },
+       {
+        "anonymous": false,
+        "column": 2,
+        "covered": true,
+        "eligible": true,
+        "fallbackReason": "none",
+        "function": ".desk.clip",
+        "hits": 2,
+        "instrumented": true,
+        "lambdaDepth": 0,
+        "lambdaId": "",
+        "line": 7,
+        "siteId": "statement_0cddc8d785b860b71684283647555e48"
+       },
+       {
+        "anonymous": false,
+        "column": 25,
+        "covered": true,
+        "eligible": true,
+        "fallbackReason": "none",
+        "function": ".desk.notional",
+        "hits": 1,
+        "instrumented": true,
+        "lambdaDepth": 0,
+        "lambdaId": "",
+        "line": 8,
+        "siteId": "statement_80e7d28fceb155997dc83074efe2974a"
+       }
+      ],
+      "statementSitesEligible": 6,
+      "statementSitesHit": 6,
+      "statementSitesInstrumented": 6
+     }
+    ],
+    "framework": "resQ",
+    "frameworkVersion": "2.4.1",
+    "kind": "resq-coverage",
+    "runId": "run_4d3ae5236dc7420c86a83e3e12b5a2bb",
+    "schemaVersion": 2,
+    "summary": {
+     "branchInstrumentationComplete": true,
+     "branchInstrumentationPercent": 100,
+     "branchMode": true,
+     "branchPercent": 100,
+     "branchSitesEligible": 2,
+     "branchSitesInstrumented": 2,
+     "branchesFound": 4,
+     "branchesHit": 4,
+     "fallbackCounts": {
+      "function_wrapper_unavailable": 0,
+      "rewrite_rejected": 0,
+      "source_not_loaded": 0,
+      "statement_mode_disabled": 0
+     },
+     "filesFound": 1,
+     "filesLoaded": 1,
+     "filesWithStatements": 1,
+     "functionInstrumentationPercent": 100,
+     "functionPercent": 100,
+     "functionsEligible": 3,
+     "functionsFound": 3,
+     "functionsHit": 3,
+     "functionsInstrumented": 3,
+     "linePercent": 100,
+     "linesFound": 5,
+     "linesHit": 5,
+     "sourceParseComplete": true,
+     "sourceParseDiagnostics": [],
+     "statementFunctionsEligible": 3,
+     "statementFunctionsInstrumented": 3,
+     "statementInstrumentationComplete": true,
+     "statementInstrumentationPercent": 100,
+     "statementMode": true,
+     "statementSiteInstrumentationComplete": true,
+     "statementSiteInstrumentationPercent": 100,
+     "statementSitePercent": 100,
+     "statementSitesFound": 6,
+     "statementSitesHit": 6,
+     "statementSitesInstrumented": 6
+    }
+   },
+   "reportCoverage": {
+    "allowPartialLines": false,
+    "basis": "functions",
+    "branchInstrumentationComplete": true,
+    "branchInstrumentationPercent": 100,
+    "branchMode": true,
+    "branchPercent": 100,
+    "branchSitesEligible": 2,
+    "branchSitesInstrumented": 2,
+    "branchesFound": 4,
+    "branchesHit": 4,
+    "detailArtifact": "coverage.json",
+    "enabled": true,
+    "fallbackCounts": {
+     "function_wrapper_unavailable": 0,
+     "rewrite_rejected": 0,
+     "source_not_loaded": 0,
+     "statement_mode_disabled": 0
+    },
+    "filesFound": 1,
+    "filesLoaded": 1,
+    "filesWithStatements": 1,
+    "functionInstrumentationPercent": 100,
+    "functionPercent": 100,
+    "functionsEligible": 3,
+    "functionsFound": 3,
+    "functionsHit": 3,
+    "functionsInstrumented": 3,
+    "gates": {
+     "branchCompleteness": {
+      "basis": "branch_instrumentation",
+      "found": 2,
+      "hit": 2,
+      "measurable": true,
+      "minimum": 0,
+      "passed": true,
+      "percent": 100
+     },
+     "branches": {
+      "basis": "branches",
+      "found": 4,
+      "hit": 4,
+      "measurable": true,
+      "minimum": 0,
+      "passed": true,
+      "percent": 100
+     },
+     "completeness": {
+      "basis": "statement_instrumentation",
+      "found": 3,
+      "hit": 3,
+      "measurable": true,
+      "minimum": 0,
+      "passed": true,
+      "percent": 100
+     },
+     "functions": {
+      "basis": "functions",
+      "found": 3,
+      "hit": 3,
+      "measurable": true,
+      "minimum": 0,
+      "passed": true,
+      "percent": 100
+     },
+     "lines": {
+      "basis": "measured_lines",
+      "found": 5,
+      "hit": 5,
+      "measurable": true,
+      "minimum": 0,
+      "passed": true,
+      "percent": 100
+     }
+    },
+    "linePercent": 100,
+    "linesFound": 5,
+    "linesHit": 5,
+    "minimum": 0,
+    "partialBranches": false,
+    "partialLines": false,
+    "passed": true,
+    "schemaVersion": 2,
+    "sourceParseComplete": true,
+    "sourceParseDiagnostics": [],
+    "statementFunctionsEligible": 3,
+    "statementFunctionsInstrumented": 3,
+    "statementInstrumentationComplete": true,
+    "statementInstrumentationPercent": 100,
+    "statementMode": true,
+    "statementSiteInstrumentationComplete": true,
+    "statementSiteInstrumentationPercent": 100,
+    "statementSitePercent": 100,
+    "statementSitesFound": 6,
+    "statementSitesHit": 6,
+    "statementSitesInstrumented": 6
+   },
+   "tests": [
+    {
+     "caseId": "",
+     "status": "pass",
+     "testId": "test_74363d5f2f331ef9f79fd28fd903137d"
+    },
+    {
+     "caseId": "",
+     "status": "pass",
+     "testId": "test_7aa662b8101a7975ce15eaca7e6a26cc"
+    },
+    {
+     "caseId": "case_3ff237837d6cec67fc6162aabfd029df",
+     "status": "pass",
+     "testId": "test_a31557327b2753033aa8a3176be950f8"
+    },
+    {
+     "caseId": "case_f299348ddb3f7cb95c2d4b33dc1fbf2b",
+     "status": "pass",
+     "testId": "test_a31557327b2753033aa8a3176be950f8"
+    },
+    {
+     "caseId": "case_97387acdf04923da16e2af055127e2bd",
+     "status": "pass",
+     "testId": "test_a31557327b2753033aa8a3176be950f8"
+    }
+   ]
+  }
+ },
+ "note": "coverage.json and the report's coverage block from native q 4.1 for one small project: two test files load one source, one test is a shouldEach table. Recorded per coverage mode.",
+ "schemaVersion": 1
+}

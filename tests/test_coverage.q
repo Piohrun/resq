@@ -221,6 +221,30 @@
         (count .tst.coverageContextEntryCache) musteq 1;
     };
 
+    should["name the parent test, and the case as the context, for a shouldEach row"]{
+        spec:`title`tstPath!(`case_suite;`$"tests/cases.q");
+        row:`desc`parentDesc`type`caseIndex`parameters!(
+            `$"clips [case 2]";`clips;`case;1j;`x`expected!250 100);
+        parent:.tst.expectationTestId[spec;row];
+        case:.tst.expectationCaseId[spec;row];
+        must[(case like "case_*") and parent like "test_*";"a case row has both identities"];
+        .tst.coverageBeginAttempt[spec;row;1j];
+        context:.tst.coverageActiveContext;
+        .tst.coverageEndAttempt[];
+        / The report lists this execution with testId = parent and caseId = case.
+        (context`testId) mustmatch parent;
+        (context`contextId) mustmatch case;
+        / An ordinary test is its own context.
+        plain:enlist[`desc]!enlist `ordinary;
+        .tst.coverageBeginAttempt[spec;plain;1j];
+        ordinary:.tst.coverageActiveContext;
+        .tst.coverageEndAttempt[];
+        (ordinary`testId) mustmatch .tst.expectationTestId[spec;plain];
+        (ordinary`contextId) mustmatch ordinary`testId;
+        / -last-failed still selects the failing row by its case.
+        .tst.rerunTestId[spec;row] mustmatch case;
+    };
+
     should["share retries by test by default and split them only when requested"]{
         spec:`title`tstPath!(`retry_suite;`$"tests/retry.q");
         expec:enlist[`desc]!enlist `eventually_passes;
@@ -593,6 +617,112 @@
     / ...and the call must be counted (cumulative: 1 from before + 1 now).
     fData2: .tst.coverageData[.tst.relSym];
     must[fData2[`.relscratch.add] > 1; "hits must keep accruing after reload+re-instrument"];
+  };
+
+  should["keep counting when a second test file's namespace loads the source again"]{
+    / Two test files that each load one source file compile its functions in
+    / two sandbox namespaces. The source names its function absolutely and
+    / reads an unqualified global, which belongs to whichever namespace loaded it.
+    src: .tst.tempFile ".q";
+    (hsym `$src) 0: ("relabsBase:100;"; ".relabs.total:{[x] x + relabsBase};");
+    sym: `$.tst.resolvePath src;
+    origCtx: system "d";
+    system "d .relabs_first";
+    system "l ", src;
+    .tst.instrumentFile src;
+    one: .relabs.total 1;
+    system "d .relabs_second";
+    system "l ", src;
+    .tst.instrumentFile src;
+    wrapped: (get `.relabs.total) ~ .tst.covWrappers `.relabs.total;
+    / The live definition is the second namespace's: it reads that namespace's base.
+    .relabs_second.relabsBase: 200;
+    two: .relabs.total 1;
+    system "d ", string origCtx;
+    hits: .tst.coverageData[sym; `.relabs.total];
+    failed: .tst.coverageInstallFailed;
+    @[{delete relabs from `.; delete relabs_first from `.; delete relabs_second from `.}; ::; {}];
+    one musteq 101;
+    two musteq 201;
+    wrapped musteq 1b;
+    hits musteq 2;
+    failed musteq 0b;
+  };
+
+  should["keep statement and function hits across a reload from a second namespace"]{
+    `.tst.coverageStatements mock 1b;
+    `.tst.stmtProbeLines mock ()!();
+    `.tst.statementSiteInstrumented mock ()!();
+    `.tst.stmtInstrumented mock ()!();
+    `.tst.statementCoverageData mock (`symbol$())!`long$();
+    src: .tst.tempFile ".q";
+    (hsym `$src) 0: ("relstmtBase:100;"; ".relstmt.total:{[x]"; "  y: x + relstmtBase;"; "  y};");
+    sym: `$.tst.resolvePath src;
+    origCtx: system "d";
+    system "d .relstmt_first";
+    system "l ", src;
+    .tst.instrumentFile src;
+    one: .relstmt.total 1;
+    system "d .relstmt_second";
+    system "l ", src;
+    .tst.instrumentFile src;
+    .relstmt_second.relstmtBase: 200;
+    two: .relstmt.total 1;
+    system "d ", string origCtx;
+    hits: .tst.coverageData[sym; `.relstmt.total];
+    probed: `.relstmt.total in .tst.stmtInstrumented sym;
+    statementHits: value .tst.statementCoverageData;
+    @[{delete relstmt from `.; delete relstmt_first from `.; delete relstmt_second from `.}; ::; {}];
+    one musteq 101;
+    two musteq 201;
+    hits musteq 2;
+    probed musteq 1b;
+    / Both statements of the body ran once before the reload and once after it.
+    statementHits mustmatch 2 2;
+  };
+
+  should["probe a function whose name a system d in the same statement moved"]{
+    / q parses a statement before it runs it. The indented lines continue the
+    / first one, so `total` is bound in .relsys and compiled in the namespace
+    / the statement was read in. The probes must reach the bound name.
+    `.tst.coverageStatements mock 1b;
+    `.tst.stmtProbeLines mock ()!();
+    `.tst.statementSiteInstrumented mock ()!();
+    `.tst.stmtInstrumented mock ()!();
+    `.tst.statementCoverageData mock (`symbol$())!`long$();
+    src: .tst.tempFile ".q";
+    (hsym `$src) 0: ("system \"d .relsys\";"; "  total:{[x]"; "    y: x + 1;"; "    y};"; "system \"d .\";");
+    sym: `$.tst.resolvePath src;
+    origCtx: system "d";
+    system "d .relsys_load";
+    system "l ", src;
+    .tst.instrumentFile src;
+    res: .relsys.total 1;
+    system "d ", string origCtx;
+    hits: .tst.coverageData[sym; `.relsys.total];
+    statementHits: value .tst.statementCoverageData;
+    compiledIn: .tst.covFunctionContext .tst.origFuncs `.relsys.total;
+    probed: `.relsys.total in .tst.stmtInstrumented sym;
+    stray: `total in key `.relsys_load;
+    @[{delete relsys from `.; delete relsys_load from `.}; ::; {}];
+    res musteq 2;
+    hits musteq 1;
+    probed musteq 1b;
+    statementHits mustmatch 1 1;
+    compiledIn mustmatch ".relsys_load";
+    stray musteq 0b;
+  };
+
+  should["refuse a different definition a test put under a source function's name"]{
+    / First pass wrapped the source's add. A stub replaces it: that is not a reload.
+    `.relscratch.add set {[x;y] 0};
+    .tst.wrapFunc[`.relscratch.add; .tst.relSym];
+    blocked: `.relscratch.add in key .tst.coverageBlockedValues;
+    owned: `.relscratch.add in key .tst.covWrappers;
+    .tst.coverageBlockedValues _: `.relscratch.add;
+    `.tst.coverageInstallFailed mock 0b;
+    blocked musteq 1b;
+    owned musteq 0b;
   };
 
   should["not double-count a single call after re-instrument"]{
@@ -1372,23 +1502,72 @@
         (.tst.covFunctionSpan[src; 1; 1 6]) musteq (1; 5);
     };
 
-    should["evaluate root and qualified statement rewrites in root context even from a non-root namespace"]{
-        @[{system "d ."; `covctxRootHelper set {[x] x * 10}; .covctx.fn:{[x] a: covctxRootHelper x; a + 1}}; ::; {}];
-        src: (".covctx.fn:{[x]"; "  a: covctxRootHelper x;"; "  a + 1"; " }");
+    should["evaluate a statement rewrite in the namespace its function was compiled in"]{
         `.tst.coverageStatements mock 1b;
         `.tst.stmtProbeLines mock ()!();
         `.tst.statementSiteInstrumented mock ()!();
         `.tst.stmtInstrumented mock ()!();
         origCtx: system "d";
+        / A lambda written in this file is compiled in the file's sandbox
+        / namespace, whatever name it is given. Compile each original from text:
+        / one at the root, and one in a namespace of its own, as a source that a
+        / test file loads is compiled in that file's sandbox.
+        system "d .";
+        value "covctxHelper:{[x] x * 10}";
+        value ".covctx.rootFn:{[x] a: covctxHelper x; a + 1}";
+        system "d .covctx_load";
+        value "covctxHelper:{[x] x * 100}";
+        value ".covctx.loadedFn:{[x] a: covctxHelper x; a + 1}";
+        / Instrument both while a third namespace is current.
         system "d .covctx_other";
-        ok: .tst.covInstrumentStatements[`.covctx.fn; `$"/tmp/covctx.q"; src; 1; 4];
+        okRoot: .tst.covInstrumentStatements[`.covctx.rootFn; `$"/tmp/covctx.q";
+            (".covctx.rootFn:{[x]"; "  a: covctxHelper x;"; "  a + 1"; " }"); 1; 4];
+        okLoaded: .tst.covInstrumentStatements[`.covctx.loadedFn; `$"/tmp/covctx.q";
+            (".covctx.loadedFn:{[x]"; "  a: covctxHelper x;"; "  a + 1"; " }"); 1; 4];
         curAfter: system "d";
         system "d ", string origCtx;
-        res: .covctx.fn 3;
-        delete covctxRootHelper from `.;
-        ok musteq 1b;
+        resRoot: .covctx.rootFn 3;
+        resLoaded: .covctx.loadedFn 3;
+        ctxRoot: .tst.covFunctionContext .covctx.rootFn;
+        ctxLoaded: .tst.covFunctionContext .covctx.loadedFn;
+        @[{delete covctxHelper from `.; delete covctx from `.; delete covctx_load from `.;
+           delete covctx_other from `.}; ::; {}];
+        okRoot musteq 1b;
+        okLoaded musteq 1b;
         curAfter musteq `.covctx_other;
-        res musteq 31;
+        / Each still reads the helper of the namespace it was compiled in.
+        resRoot musteq 31;
+        resLoaded musteq 301;
+        ctxRoot mustmatch enlist ".";
+        ctxLoaded mustmatch ".covctx_load";
+    };
+
+    should["tell one source definition compiled in two namespaces from a different definition"]{
+        origCtx: system "d";
+        system "d .covsame_a";
+        a: value "{[x] x + base}";
+        system "d .covsame_b";
+        b: value "{[x] x + base}";
+        other: value "{[x] x - base}";
+        pair: value "{[x;y] x + y + base}";
+        system "d ", string origCtx;
+        @[{delete covsame_a from `.; delete covsame_b from `.}; ::; {}];
+        / q keeps the namespace in the lambda, so the two are not identical.
+        (a ~ b) musteq 0b;
+        .tst.covSameSource[a; b] musteq 1b;
+        .tst.covSameSource[a; a] musteq 1b;
+        .tst.covSameSource[a; other] musteq 0b;
+        .tst.covSameSource[a; .tst._covMissing] musteq 0b;
+        .tst.covSameSource[+[1;]; +[1;]] musteq 1b;
+        .tst.covSameSource[+[1;]; +[2;]] musteq 0b;
+        (.tst.covFunctionContext a) mustmatch ".covsame_a";
+        / A projection resolves names where its lambda does.
+        (.tst.covFunctionContext pair[;1]) mustmatch ".covsame_b";
+        triple: value "{[x;y;z] x + y + z}";
+        (.tst.covFunctionContext triple[1;;][2;]) mustmatch string system "d";
+        / A lambda written here belongs to the namespace this file is loaded in.
+        (.tst.covFunctionContext {x}) mustmatch string system "d";
+        .tst.covFunctionContext[+] mustmatch enlist ".";
     };
  };
 

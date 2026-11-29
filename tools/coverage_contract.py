@@ -19,6 +19,19 @@ FALLBACKS = {
     "function_wrapper_unavailable",
     "rewrite_rejected",
 }
+# Why one statement or branch site carries no probe. A site has its own
+# reasons beside the function-level ones: its mode can be off, and the lambda
+# or condition it sits in can be one resQ does not rewrite.
+SITE_FALLBACKS = {
+    "statement": {
+        "none", "statement_mode_disabled", "source_not_loaded", "rewrite_rejected",
+        "invalid_parameters",
+    },
+    "branch": {
+        "none", "branch_mode_disabled", "source_not_loaded", "rewrite_rejected",
+        "unowned_condition", "empty_condition", "lambda_rewrite_rejected",
+    },
+}
 
 SUMMARY_COUNTS = {
     "linesFound", "linesHit", "functionsFound", "functionsHit",
@@ -154,7 +167,21 @@ def validate_summary(summary: Any, where: str = "coverage.summary") -> dict[str,
     return value
 
 
-def validate_gate(gate: Any, where: str) -> dict[str, Any]:
+# The coverage mode that has to be on for a gate's dimension to be measured.
+# Function and line gates are measured by every coverage run.
+GATE_MODES = {
+    "completeness": "statementMode",
+    "branches": "branchMode",
+    "branchCompleteness": "branchMode",
+}
+
+
+def validate_gate(gate: Any, where: str, *, collected: bool = True) -> dict[str, Any]:
+    """Check one gate. `collected` is False when its coverage mode was off.
+
+    The source still offers statements and branches to a function-only run, so
+    such a gate keeps its denominator and is not measurable.
+    """
     value = require(gate, {"measurable", "basis", "percent", "hit", "found", "minimum", "passed"}, where)
     boolean(value["measurable"], f"{where}.measurable")
     boolean(value["passed"], f"{where}.passed")
@@ -164,7 +191,9 @@ def validate_gate(gate: Any, where: str) -> dict[str, Any]:
         raise ValueError(f"{where}.hit: exceeds found")
     equal_percent(value["percent"], hit, found, f"{where}.percent")
     minimum = percent(value["minimum"], f"{where}.minimum")
-    if value["measurable"] != (found > 0):
+    if value["measurable"] and not collected:
+        raise ValueError(f"{where}.measurable: set although its coverage mode is off")
+    if value["measurable"] != (collected and found > 0):
         raise ValueError(f"{where}.measurable: disagrees with denominator")
     if value["passed"] != bool(value["measurable"] and float(value["percent"]) >= minimum):
         raise ValueError(f"{where}.passed: disagrees with measurable/threshold")
@@ -196,7 +225,13 @@ def validate_report_coverage(value: Any, where: str = "coverage") -> None:
         {"functions", "lines", "completeness", "branches", "branchCompleteness"},
         f"{where}.gates",
     )
-    checked = {name: validate_gate(gates[name], f"{where}.gates.{name}") for name in gates}
+    checked = {
+        name: validate_gate(
+            gates[name], f"{where}.gates.{name}",
+            collected=coverage[GATE_MODES[name]] is True if name in GATE_MODES else True,
+        )
+        for name in gates
+    }
     expected = {
         "functions": ("functions", "functionsHit", "functionsFound"),
         "lines": ("measured_lines", "linesHit", "linesFound"),
@@ -272,7 +307,7 @@ def validate_site(row: Any, where: str, kind: str) -> dict[str, Any]:
         nonnegative_int(value[name], f"{where}.{name}")
     for name in ("anonymous", "eligible", "instrumented"):
         boolean(value[name], f"{where}.{name}")
-    if value["fallbackReason"] not in FALLBACKS:
+    if value["fallbackReason"] not in SITE_FALLBACKS[kind]:
         raise ValueError(f"{where}.fallbackReason: unknown")
     if value["instrumented"] and not value["eligible"]:
         raise ValueError(f"{where}: ineligible site cannot be instrumented")

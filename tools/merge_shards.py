@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
 
-from coverage_contract import validate_coverage_artifact
+from coverage_contract import GATE_MODES, validate_coverage_artifact
 from validate_report import parse_timestamp, validate
 
 
@@ -922,7 +922,10 @@ def merge(report_paths: list[Path], destination: Path) -> tuple[dict[str, Any], 
             gate = gates[name]
             hit = int(report_coverage[hit_key])
             found = int(report_coverage[found_key])
-            measured = found > 0
+            # A dimension whose coverage mode is off keeps the denominator the
+            # source offers and is not measured, as the q runner reports it.
+            mode = GATE_MODES.get(name)
+            measured = found > 0 and (mode is None or bool(report_coverage[mode]))
             percentage = pct(hit, found)
             gate.update(
                 measurable=measured,

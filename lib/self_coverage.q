@@ -40,7 +40,7 @@
         "resq-self-coverage";
         "resQ";
         .tst.toString @[get;`.resq.VERSION;{"unknown"}];
-        .tst.isoTimestamp .z.P;
+        .tst.isoTimestamp .z.p;
         .tst.formatQVersion .z.K;
         measurement;
         summary;

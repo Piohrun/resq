@@ -26,6 +26,40 @@ All notable changes to the **resQ** project will be documented in this file.
   file defines it, and that was not instrumented on the way in, is
   instrumented. A stub a test defines under a source function's name does
   not count.
+- `resq cover` keeps counting a function after a second test file loads its
+  source again. Each test file has a sandbox namespace of its own, and q keeps
+  the namespace in a compiled function, so the reloaded definition was not
+  the one resQ had wrapped: it was taken for a stub, left unwrapped, and the
+  run reported `Coverage: 0% functions` for code its passing tests called.
+  The same source text compiled in another namespace is now a reload.
+- Statement and branch probes go into a function in the namespace the
+  function was compiled in. They went in at the root for a function named
+  with a leading dot, so `.desk.reprice` loaded by a test file no longer
+  found that file's `trade`, and a test that passed without `-cov-statements`
+  ended in `'trade` with it. The rewrite is now refused when it would move a
+  function to another namespace.
+- A coverage context for a `shouldEach` row names its parent test in `testId`,
+  as the report does. It named the case since `-last-failed` began to select
+  rows by case, so `tools/validate_coverage.py` rejected the `coverage.json`
+  of any run with a `shouldEach` table and `-cov-contexts`.
+- Reports of `resq cover` without `-cov-statements`, or without
+  `-cov-branches`, pass `tools/validate_report.py` and
+  `tools/validate_coverage.py`, and their shards merge with `resq-merge`. The
+  validators took a gate with a positive denominator for measurable and knew
+  the function-level fallback reasons only. A gate is measurable when its
+  mode was on; a site can also say `branch_mode_disabled`,
+  `invalid_parameters`, `unowned_condition`, `empty_condition` or
+  `lambda_rewrite_rejected`, which `resq-coverage-v2.schema.json` now lists.
+- `generatedAt` in `mutation-report.json` and in the self-coverage artifact is
+  UTC. It was local time with a `Z` suffix.
+
+### Documentation
+
+- The cheatsheet and the CI guide say to list the report directory in
+  `.gitignore`: reports one job step leaves in the checkout are untracked
+  files to the next, whose report then records `run.vcs.dirty`.
+- `docs/IDENTITY.md` says what `repoRelativeFile` is relative to: the project
+  directory, which can be a subdirectory of a git repository.
 
 ## [2.4.1] - 2026-11-25 - Loader and Process Fixes
 

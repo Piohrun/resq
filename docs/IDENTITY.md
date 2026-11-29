@@ -23,6 +23,15 @@ payload = frame("file", repoRelativeFile) +
 "test_" + hex(md5(frame("resq-test-id-v3", payload)))
 ```
 
+`repoRelativeFile` is the test file's path below the project directory, with
+forward slashes. The project directory is the directory of `resq.json` when one
+is found at or above the directory resQ starts in, and that start directory
+otherwise. The same path appears as `file` in reports and in `coverage.json`.
+The project directory can be a subdirectory of a git repository: a project kept
+in `kdb/` reports `tests/test_orders.q`, which git tracks as
+`kdb/tests/test_orders.q`. A consumer that joins reports to git paths adds that
+directory. `run.cwd` in the report records the directory resQ started in.
+
 `caseId` is:
 
 ```text

@@ -1092,7 +1092,7 @@ if[not `parent in key `.tst.mutate; .tst.mutate.parent: 0b];
     prov: @[get; `.tst.mutate.provenanceRecord; {[e] .tst.mutate.noProvenance[]}];
     doc: `schemaVersion`kind`framework`frameworkVersion`generatedAt`vcs`sources`summary`testFiles`filesChanged`mutants!(
         1j; "resq-mutation-report"; "resQ"; .tst.toString @[get; `.resq.VERSION; {"unknown"}];
-        .tst.isoTimestamp .z.P; prov`vcs; prov`sources; summary;
+        .tst.isoTimestamp .z.p; prov`vcs; prov`sources; summary;
         {[r] `file`usable`reason!(.tst.mutate.display r`file; r`usable; r`why)} each base;
         {[c] `path`change`mutants!(c`path; string c`change; c`mutants)} each changes;
         {[fns;i;m]
