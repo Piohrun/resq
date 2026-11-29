@@ -1305,6 +1305,32 @@
         must[0 < count ss[flat; ".app.run_do<x; y]"]; "run_do call must remain untouched"];
         must[0 < count ss[flat; "calc2while<x; y]"]; "calc2while call must remain untouched"];
     };
+
+    should["track system d resets and ignore block comments and lambdas in coverageSysDNamespaces"]{
+        lines: (
+            "system \"d .foo\";";
+            "inFoo:{[x] x + 1};";
+            "system \"d .\";";
+            "inRoot:{[x] x + 2};";
+            "/";
+            "system \"d .commented\"";
+            "\\";
+            "afterComment:{[x] x + 3};";
+            "switchInside:{[]";
+            "  system \"d .tmp\";";
+            "  1";
+            " };";
+            "afterLambda:{[x] x + 4};";
+            "system \"d .bar\";";
+            "\\d .";
+            "afterSlashD:{[x] x + 5};");
+        nsAt: .tst.coverageSysDNamespaces lines;
+        .tst.coverageQualifyName[nsAt; 2; `inFoo] musteq `.foo.inFoo;
+        .tst.coverageQualifyName[nsAt; 4; `inRoot] musteq `inRoot;
+        .tst.coverageQualifyName[nsAt; 8; `afterComment] musteq `afterComment;
+        .tst.coverageQualifyName[nsAt; 13; `afterLambda] musteq `afterLambda;
+        .tst.coverageQualifyName[nsAt; 16; `afterSlashD] musteq `afterSlashD;
+    };
  };
 
 .tst.desc["coverage repeated lifecycle"]{

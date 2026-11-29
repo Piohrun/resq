@@ -699,24 +699,36 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
 / one per source line, giving the namespace string ("" at root, ".user", ...)
 / in effect ON that line. `system "d ."` / `system "d \`."` resets to root.
 .tst.coverageSysDNamespaces:{[lines]
-    {[acc;ln]
-        cur: last acc;
+    if[0 = count lines; :enlist ""];
+    masked: @[.tst.static.maskLines; lines; {lines}];
+    cur: "";
+    depth: 0j;
+    out: enlist "";
+    i: 0;
+    while[i < count lines;
+        ln: (), lines i;
+        ml: (), masked i;
+        live: any not ml in " \t";
         t: trim ln;
-        / Match a `system "d <ns>"` directive and pull <ns> from between the two
-        / double-quotes. "d ." / "d `." reset to root.
-        if[t like "system \"d *";
-            q1: t ? "\"";
-            rest: (q1+1) _ t;
-            q2: rest ? "\"";
-            arg: trim q2 # rest;                / e.g. "d .user"
-            if[arg like "d *";
-                ns: trim 2 _ arg;
-                ns: $[ns like "`*"; 1 _ ns; ns]; / tolerate `.user spelling
-                cur: $[(ns ~ ".") or (0 = count ns); ""; ns];
-            ];
-        ];
-        acc, enlist cur
-    }/[enlist ""; lines]
+        if[(depth = 0j) and live;
+            $[t like "\\d *";
+                [ns: (), first " " vs trim 3 _ t;
+                 cur: $[(ns ~ enlist ".") or (0 = count ns); ""; ns]];
+              t like "system \"d *";
+                [q1: t ? "\"";
+                 rest: (q1+1) _ t;
+                 q2: rest ? "\"";
+                 arg: trim q2 # rest;
+                 if[arg like "d *";
+                     ns: (), first " " vs trim 2 _ arg;
+                     ns: $[ns like "`*"; (), 1 _ ns; ns];
+                     cur: $[(ns ~ enlist ".") or (0 = count ns); ""; ns]]];
+              ::]];
+        depth+: sum (ml = "{") - (ml = "}");
+        if[depth < 0j; depth: 0j];
+        out,: enlist cur;
+        i+: 1];
+    out
  };
 
 / Qualify a bare function name with the runtime-`d` namespace active at `line`
