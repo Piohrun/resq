@@ -1331,6 +1331,35 @@
         .tst.coverageQualifyName[nsAt; 13; `afterLambda] musteq `afterLambda;
         .tst.coverageQualifyName[nsAt; 16; `afterSlashD] musteq `afterSlashD;
     };
+
+    should["wrap 104h projections and 105h compositions without raising type"]{
+        `.tst.origFuncs mock ()!();
+        `.tst.covWrappers mock ()!();
+        `.tst.coverageInstallOrder mock `symbol$();
+        `.tst.coverageData mock ()!();
+        `.tst.coverageEnabled mock 1b;
+        `.covproj.add10 set +[10;];
+        `.covproj.sum3 set {[a;b;c] a + b + c};
+        `.covproj.part2 set .covproj.sum3[1];
+        `.covproj.negAdd set ('[neg; +]);
+        fileSym: `$"/tmp/resq_proj_wrap.q";
+        .tst.wrapFunc[`.covproj.add10; fileSym];
+        .tst.wrapFunc[`.covproj.part2; fileSym];
+        .tst.wrapFunc[`.covproj.negAdd; fileSym];
+        r1: .covproj.add10 5;
+        r2: .covproj.part2[2; 3];
+        r3: .covproj.negAdd[4; 6];
+        hits1: .tst.coverageData[fileSym; `.covproj.add10];
+        hits2: .tst.coverageData[fileSym; `.covproj.part2];
+        hits3: .tst.coverageData[fileSym; `.covproj.negAdd];
+        .tst.stopCoverage[];
+        r1 musteq 15;
+        r2 musteq 6;
+        r3 musteq -10;
+        hits1 musteq 1;
+        hits2 musteq 1;
+        hits3 musteq 1;
+    };
  };
 
 .tst.desc["coverage repeated lifecycle"]{

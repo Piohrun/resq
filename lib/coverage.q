@@ -62,6 +62,7 @@ if[not `coverageParseFailed in key `.tst;.tst.coverageParseFailed:0b];
     ".tst.recordExecutionFast";".tst.recordExecutionSafe";
     ".tst.covLFast";".tst.covLSafe";".tst.covSFast";".tst.covSSafe";
     ".tst.covCFast";".tst.covCSafe";".tst.covIgnoreNoUpdate";".tst.selectCoverageProbes";
+    ".tst.covFuncArity";
     ".tst.coverageBeginAttempt";".tst.coverageEndAttempt");
 
 / Re-entrancy latch. When resQ's own lib is an explicit coverage source, the
@@ -536,6 +537,21 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
 
 .tst.recordExecution: $[0i < system "s"; .tst.recordExecutionSafe; .tst.recordExecutionFast];
 
+/ Remaining positional arity of a q callable (lambda, primitive, projection,
+/ or composition), or 0Nj when it cannot be wrapped safely.
+.tst.covFuncArity:{[fn]
+    t: type fn;
+    $[100h = t; "j"$count (value fn) 1;
+      101h = t; 1j;
+      102h = t; 2j;
+      104h = t;
+        [p: value fn;
+         ba: .z.s first p;
+         $[null ba; 0Nj; 1j | ba - "j"$sum not (1 _ p)~\:(::)]];
+      105h = t; .z.s last value fn;
+      0Nj]
+ };
+
 / @param name (symbol) Function name (e.g. `.user.create`)
 / @param fileSym (symbol) Source file symbol
 .tst.wrapFunc:{[name;fileSym]
@@ -584,17 +600,17 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
     / Handle potential projections or lists with metadata
     if[0h = type orig; orig: first orig];
     
-    if[not type[orig] within (100h;104h); :()];
+    if[not type[orig] within (100h;105h); :()];
 
     / Introspect the original to recover its argument names so the wrapper can
-    / forward them positionally. `value[f] 1` resolves BOTH explicit ({[x;y]..})
-    / and implicit ({x+y} -> `x`y) lambdas to their canonical arg names, so the
-    / rebuilt {[x;y] ...} preserves the original rank and call semantics. But it
-    / SIGNALS 'type for compiled operators/derived functions (102h/103h), which
-    / pass the type guard above; trap it and skip rather than crash. The handler
-    / must be a lambda (q's @[f;x;e] requires it).
-    args: @[{value[x] 1}; orig; {(::)}];
-    if[args ~ (::); :()];
+    / forward them positionally. For 100h lambdas, `value[f] 1` gives exact
+    / parameter names; for 104h projections and 105h compositions, synthesize
+    / positional argument names matching the remaining arity.
+    args: $[100h = type orig;
+        @[{(), value[x] 1}; orig; {(::)}];
+        [ar: @[.tst.covFuncArity; orig; {0Nj}];
+         $[(null ar) or (ar < 1j) or (ar > 8j); (::); `$"a",/:string til ar]]];
+    if[(args ~ (::)) or not 11h = type args; :()];
 
     .tst.origFuncs[name]: orig;
 
