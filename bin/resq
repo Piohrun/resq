@@ -175,6 +175,16 @@ signal_run() {
     kill -s "$signal_name" -- "-$pid" 2>/dev/null || true
     kill -s "$signal_name" -- "$pid" 2>/dev/null || true
   done
+  # A finalizer has reaped its child group. On hosts without session-wide
+  # signalling, the wrapper may still be publishing when q is stopped.
+  local retired_group
+  for pid_file in "$isolate_root"/*/finishing.pid; do
+    [ -f "$pid_file" ] || continue
+    { read -r retired_group && read -r pid; } < "$pid_file" || continue
+    [ ! -f "${pid_file%/*}/rc.txt" ] || continue
+    [[ "$pid" =~ ^[1-9][0-9]*$ ]] || continue
+    kill -s "$signal_name" -- "$pid" 2>/dev/null || true
+  done
 }
 
 terminate_for_signal() {

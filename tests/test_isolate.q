@@ -912,6 +912,32 @@
     ({[d;k] first read0 hsym `$d, "/job", string[k], "/rc.txt"}[base] each til 5) musteq 5 # enlist enlist "0";
     (any {[d;k] not () ~ key hsym `$d, "/job", string[k], "/pid.txt"}[base] each til 5) musteq 0b;
   };
+  should["retire the PID before publishing the worker exit code"]{
+    base: .tst.isotest.workDir[];
+    wd: base,"/job";
+    sq: .utl.shellQuote;
+    / Sample the PID exactly at publication. An observation after pool returns
+    / can miss a cleanup race if the wrapper happens to run first.
+    realMv: first system "command -v mv";
+    shim: .tst.isotest.writeFixture[base;"mv";(
+        "#!/bin/sh";
+        "for dest do :; done";
+        "if [ \"$dest\" = ",sq[wd,"/rc.txt"]," ]; then";
+        "  if [ -e ",sq[wd,"/pid.txt"]," ]; then echo present; else echo absent; fi > ",sq[base,"/pid-at-publish"];
+        "fi";
+        "exec ",sq[realMv]," \"$@\"")];
+    .tst.registerCleanup[{[d] system "rm -rf -- ",.utl.shellQuote d};enlist base];
+    system "chmod +x ",sq shim;
+    cmd: "export PATH=",sq[base],":\"$PATH\"; (exit 17)";
+    source: {[wd;cmd;unused]
+        if[.utl.pathExists wd; :()];
+        .utl.ensureDir wd;
+        (0;wd;cmd)
+    }[wd;cmd;];
+    .tst.isolate.pool[1;source;{[id;dir] ::}] musteq 1b;
+    (first read0 hsym `$base,"/pid-at-publish") musteq "absent";
+    (first read0 hsym `$wd,"/rc.txt") musteq "17";
+  };
   should["take a child as ended when its wrapper has, and not while the wrapper runs"]{
     wd: .resq.util.ensureDir .tst.isotest.workDir[];
     long: .z.p - 0D00:01;
@@ -926,10 +952,25 @@
     / the wrapper is gone too
     (hsym `$wd, "/pid.txt") 0: ("999999999"; "999999998");
     .tst.isolate.childEnded[wd; long] musteq 1b;
-    / the exit code is there
-    (hsym `$wd, "/pid.txt") 0: ("999999999"; string .z.i);
+    / While the exit code is staged, the retired record still names the
+    / wrapper. A dead finalizer, or an orphaned temp file, must be bounded.
+    hdel hsym `$wd, "/pid.txt";
+    (hsym `$wd, "/rc.tmp") 0: enlist "17";
+    .tst.isolate.childEnded[wd; long] musteq 1b;
+    (hsym `$wd, "/finishing.pid") 0: ("999999999"; string .z.i);
+    .tst.isolate.workerPids[wd] mustmatch ("";string .z.i);
+    .tst.isolate.childEnded[wd; long] musteq 0b;
+    (hsym `$wd, "/finishing.pid") 0: ("999999999"; "999999998");
+    .tst.isolate.childEnded[wd; long] musteq 1b;
+    / Published workers have no signal targets; retries clear staging records.
     (hsym `$wd, "/rc.txt") 0: enlist "000";
+    .tst.isolate.workerPids[wd] mustmatch ();
+    (hsym `$wd, "/pid.txt") 0: ("999999999"; string .z.i);
     .tst.isolate.childEnded[wd; .z.p] musteq 1b;
+    .tst.isolate.resetScratch wd;
+    .utl.pathExists[wd,"/pid.txt"] musteq 0b;
+    .utl.pathExists[wd,"/rc.tmp"] musteq 0b;
+    .utl.pathExists[wd,"/finishing.pid"] musteq 0b;
     / a process that is running, and one that is not
     .tst.isolate.processAlive[string .z.i] musteq 1b;
     .tst.isolate.processAlive["999999999"] musteq 0b;

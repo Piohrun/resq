@@ -578,6 +578,9 @@
     @[hdel; hsym `$wd, "/out.txt.keep"; {}];
     @[hdel; hsym `$wd, "/test-results.json"; {}];
     @[hdel; hsym `$wd, "/rc.txt"; {}];
+    @[hdel; hsym `$wd, "/rc.tmp"; {}];
+    @[hdel; hsym `$wd, "/pid.txt"; {}];
+    @[hdel; hsym `$wd, "/finishing.pid"; {}];
     @[hdel; hsym `$wd, "/supervisor.txt"; {}];
     @[hdel; hsym `$wd, "/progress.txt"; {}];
     @[hdel; hsym `$wd, "/partial-results.json"; {}];
@@ -1110,7 +1113,10 @@
         "wait \"$p0\"; echo $? > ", sq[wd, "/rc.tmp"], "; ",
         "date +%s > ", sq[wd, "/end.txt"], " 2>/dev/null; ",
         .tst.isolate.reapLeftovers["p0";wd], " ", .tst.isolate.outputWatchStop,
-        " mv ", sq[wd, "/rc.tmp"], " ", sq[wd, "/rc.txt"], "; rm -f ", sq[wd, "/pid.txt"];
+        / The final rename releases scratch to the pool. Retire the process
+        / group first, keeping the wrapper PID observable until publication.
+        " trap - INT TERM HUP; mv ", sq[wd, "/pid.txt"], " ", sq[wd, "/finishing.pid"],
+        " && exec mv ", sq[wd, "/rc.tmp"], " ", sq[wd, "/rc.txt"];
     @[system; "sh -c ", sq[script], " < /dev/null > /dev/null 2>&1 &"; {[e] ()}];
  };
 
@@ -1122,20 +1128,30 @@
     "0" ~ first last @[system; "sh -c 'kill -0 ", pid, " 2>/dev/null; echo $?'"; {[e] enlist "0"}]
  };
 
+/ While the child runs both its group and the wrapper can be stopped. Once
+/ cleanup finishes only the wrapper can still be publishing the exit code.
+.tst.isolate.workerPids:{[wd]
+    pids: @[read0; hsym `$wd, "/pid.txt"; {()}];
+    if[count pids; :pids];
+    retiring: @[read0; hsym `$wd, "/finishing.pid"; {()}];
+    if[2 <> count retiring; :()];
+    if[@[.resq.util.pathExists; wd, "/rc.txt"; {0b}]; :()];
+    (""; retiring 1)
+ };
+
 / A child has ended when its wrapper has left rc.txt. A wrapper that never
 / got going leaves neither that nor pid.txt, and one that was killed leaves
 / pid.txt behind with nothing running under it: both count as ended, with no
 / exit code, rather than being waited for until the end of time.
 .tst.isolate.childEnded:{[wd;started]
-    has: {[wd;name] not () ~ @[key; hsym `$wd, "/", name; {[e] ()}]}[wd];
-    if[has "rc.txt"; :1b];
+    if[@[.resq.util.pathExists; wd, "/rc.txt"; {0b}]; :1b];
     waited: .z.p - started;
     if[waited < 0D00:00:05; :0b];
-    pids: @[read0; hsym `$wd, "/pid.txt"; {[e] ()}];
+    pids: .tst.isolate.workerPids wd;
     / no wrapper on record: one that never got going, given half a minute
-    if[2 > count pids; :(waited > 0D00:00:30) and not has "rc.tmp"];
+    if[2 > count pids; :waited > 0D00:00:30];
     wrapper: pids 1;
-    if[not .tst.cli.isIntegerText wrapper; :0b];
+    if[not .tst.cli.isIntegerText wrapper; :waited > 0D00:00:30];
     if[.tst.isolate.processAlive wrapper; :0b];
     / the wrapper is gone; it may have finished just now
     1b
@@ -1144,7 +1160,7 @@
 / Stop children that are still running: their process groups, by the PIDs
 / the wrappers wrote down.
 .tst.isolate.stopChildren:{[wds]
-    pids: raze {[wd] @[read0; hsym `$wd, "/pid.txt"; {[e] ()}]} each wds;
+    pids: raze .tst.isolate.workerPids each wds;
     pids: pids where .tst.cli.isIntegerText each pids;
     if[0 = count pids; :()];
     each1: {[sig;pid] "kill -", sig, " -- -", pid, " 2>/dev/null; kill -", sig, " -- ", pid, " 2>/dev/null;"};
