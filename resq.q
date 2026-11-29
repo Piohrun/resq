@@ -170,10 +170,16 @@ if[not .resq.textReporterLoaded; -1 "WARNING: Falling back to built-in text repo
 / Parse exactly once. Invalid input exits before mode dispatch, test loading, or
 / reporter initialization, so malformed CLI input cannot run tests or create
 / output artifacts.
+/ A rejected command is an intentional failure, including when the test
+/ completion guard is already armed for plugin loading.
+.resq.rejectCLI:{[message]
+    -2 "CLI ERROR: ", message;
+    .resq.completeExitGuard[];
+    exit .resq.EXIT.FAIL
+ };
 .resq.cli: .tst.parseCLI .z.x;
 if[not .resq.cli`ok;
-    -2 "CLI ERROR: ", .resq.cli`error;
-    exit .resq.EXIT.FAIL];
+    .resq.rejectCLI .resq.cli`error];
 
 / resq.json was found above the start directory, so the project directory is
 / that file's directory (.tst.projectDir). A relative path typed on the
@@ -188,6 +194,8 @@ if[.resq.underProject;
     .resq.cli[`options]: (.resq.cli`options), .resq.cliPathNames!.resq.fromStart each (.resq.cli`options) .resq.cliPathNames];
 
 .tst.initCLI .resq.cli;
+/ Plugin and compatibility initialization can execute application code.
+if[.resq.cli[`mode] in `test`cover; .resq.armExitGuard[]];
 if[.resq.underProject;
     .resq.config.outDir: .resq.fromStart .tst.toString .resq.config.outDir;
     / the default snapshot directories are the project's
@@ -201,9 +209,7 @@ if[.resq.hasQutil and 1b~@[get;`.tst.app.qspecDiscovery;0b];
       {[e] -2 "resQ WARNING: could not preload qutil/opts.q as qspec does: ",.tst.toString e}]];
 / A plugin that is not there, or does not load, is a mistake on the command
 / line or in resq.json: one line, not a q trace.
-@[.resq.loadPluginFiles; ::; {[e]
-    -2 "CLI ERROR: ", e;
-    exit .resq.EXIT.FAIL}];
+@[.resq.loadPluginFiles; ::; .resq.rejectCLI];
 .resq.mode: .resq.cli`mode;
 .tst.app.args: .resq.cli`args;
 / Test paths are made absolute when the project directory is above the start
@@ -220,8 +226,7 @@ if[.resq.underProject and (.resq.mode in `test`cover`mutate`watch`discover) and
 / An empty path, as from an unset shell variable (resq test "$DIR"), was
 / dropped without a word, and the run tested the default directory instead.
 if[any 0 = count each .resq.util.pathToString each .tst.app.args;
-    -2 "CLI ERROR: an empty path was given. Leave the path out to use tests/, or name a file or directory.";
-    exit .resq.EXIT.FAIL];
+    .resq.rejectCLI "an empty path was given. Leave the path out to use tests/, or name a file or directory."];
 / Options that only say how -isolate runs change nothing without it.
 if[(.resq.mode in `test`cover) and not 1b ~ @[get; `.tst.app.isolate; 0b];
     .resq.unusedIsolate: (),{[name] $[0 < count (.resq.cli`options) name; enlist "-", string name; ()]} each `isolateTimeout`isolateWorkers;
@@ -254,14 +259,11 @@ if[.resq.mode ~ `test;
     / test loading so no report/coverage artifact can be created.
     if[(1b ~ @[get; `.tst.app.isolate; 0b]) and
        (1b ~ @[get; `.tst.app.runCoverage; 0b]);
-        -2 "CLI ERROR: process isolation cannot be combined with coverage; use paired isolated-correctness and non-isolated-coverage lanes";
-        exit .resq.EXIT.FAIL];
+        .resq.rejectCLI "process isolation cannot be combined with coverage; use paired isolated-correctness and non-isolated-coverage lanes"];
     if[(1b ~ @[get; `.tst.app.isolate; 0b]) and
        (1b ~ @[get; `.tst.app.describeOnly; 0b]);
-        -2 "CLI ERROR: process isolation cannot be combined with describe mode";
-        exit .resq.EXIT.FAIL];
+        .resq.rejectCLI "process isolation cannot be combined with describe mode"];
 
-    .resq.armExitGuard[];
     .tst.initReporting[];
     / Process-isolation mode (-isolate): each discovered FILE runs in its own q
     / subprocess and the parent aggregates. runAll reports once and returns the
@@ -310,8 +312,7 @@ if[.resq.mode ~ `discover;
     / project bundled with resQ and write its report into the caller's
     / directory, which answers a question nobody asked.
     if[(2 > count .tst.app.args) and not .resq.cli[`options; `interactive];
-        -2 "CLI ERROR: discover needs a source path and a test path: resq discover src tests";
-        exit .resq.EXIT.FAIL];
+        .resq.rejectCLI "discover needs a source path and a test path: resq discover src tests"];
     .resq.discoverSrc: $[0<count .tst.app.args; .tst.app.args 0; "src"];
     .resq.discoverTst: $[1<count .tst.app.args; .tst.app.args 1; "tests"];
     if[.resq.cli[`options; `interactive]; .tst.start[]; exit 0];
@@ -336,8 +337,7 @@ if[.resq.mode ~ `watch;
     / A path that is not there was watched for ever, with nothing in it.
     .resq.watchMissing: .resq.watchDirs where not .resq.util.pathExists each .resq.watchDirs;
     if[count .resq.watchMissing;
-        -2 "CLI ERROR: watch path not found: ", ", " sv .resq.watchMissing;
-        exit .resq.EXIT.FAIL];
+        .resq.rejectCLI "watch path not found: ", ", " sv .resq.watchMissing];
     / Watch owns repeated full runAll invocations in this process. runnerCmd
     / composes reporters and starts coverage immediately before each rerun, so
     / the idle watcher never holds live instrumentation wrappers.

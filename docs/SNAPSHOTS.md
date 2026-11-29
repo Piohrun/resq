@@ -114,11 +114,14 @@ This writes `artifacts/snapshot-manifest.json` and embeds the same versioned
 object as `snapshotInventory` in `test-results.json`. It classifies both binary
 and text snapshots as `referenced`, `missing`, `obsolete`, or `unverified`.
 
-Only an unfiltered, unsharded, successful, completed run is complete. Filters,
-last-failed selection, native shards, interrupted/failed runs, describe mode,
-and isolate children are explicitly partial, so they never call an unseen file
-obsolete. `tools/merge_shards.py` reconstructs a complete inventory only from a
-validated complete shard set.
+A complete audit must cover every discoverable test file under the project
+directory, using the run's test filename patterns. Running from the project
+root, `resq test . -snapshot-audit` covers that tree. A file or subtree
+selection that omits another test file records `partial-test-paths`; its
+unseen snapshots stay `unverified` and the prune tool refuses the manifest.
+Filters, last-failed selection, native shards, interrupted/failed runs,
+describe mode, and isolate children also produce partial inventories.
+Merging partial shard inventories preserves this status.
 
 Use `-snapshot-gate` in CI. It implies audit and fails closed when the inventory
 is partial or contains missing, obsolete, or unsafe paths. The underlying test

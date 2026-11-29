@@ -124,6 +124,18 @@ if[not `snapshot in key `.resq;.resq.snapshot.init_:1b];
     .tst.snapshotRows out
  };
 
+/ An explicit file or subtree may omit other owners of the same snapshot root.
+/ Compare discovery sets using the same filename patterns as the runner.
+.tst.snapshotCoversProject:{[]
+    project:.tst.app.baseDir;
+    selected:.tst.app.discoveredFiles;
+    if[0=count selected;:0b];
+    if[any project~/:.tst.snapshotAbsolutePath each .tst.app.args;:1b];
+    candidates:.tst.suffixMatch[".q";project];
+    expected:candidates where .tst.matchesTestPatterns[.tst.app.testFilePatternsUsed;] each candidates;
+    (0<count expected) and 0=count expected except selected
+ };
+
 .tst.snapshotCompletenessReasons:{[]
     reasons:();
     if[not 1b~@[get;`.tst.app.passed;0b];reasons,:enlist "run-failed"];
@@ -137,6 +149,8 @@ if[not `snapshot in key `.resq;.resq.snapshot.init_:1b];
     if[1<"j"$@[get;`.tst.app.shardCount;1j];reasons,:enlist "sharded"];
     if[1b~@[get;`.tst.app.isolateChild;0b];reasons,:enlist "isolate-child"];
     if[1b~@[get;`.tst.app.describeOnly;0b];reasons,:enlist "describe-only"];
+    if[0=count reasons;
+        if[not .tst.snapshotCoversProject[];reasons,:enlist "partial-test-paths"]];
     distinct reasons
  };
 

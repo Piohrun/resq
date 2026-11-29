@@ -1034,31 +1034,33 @@
     / with --verbose the supervisor's own line is the evidence, not the status
     `.tst.isolate.timeoutVerbose mock 1b;
     .tst.isolate.supervisorTimedOut[wd] musteq 0b;
-    (hsym `$wd, "/out.txt") 0: ("some output"; "timeout: sending signal TERM to command 'q'");
+    (hsym `$wd, "/out.txt") 0: enlist "timeout: sending signal TERM to command 'q'";
+    .tst.isolate.supervisorTimedOut[wd] musteq 0b;
+    (hsym `$wd, "/supervisor.txt") 0: enlist "timeout: sending signal TERM to command 'q'";
     .tst.isolate.supervisorTimedOut[wd] musteq 1b;
   };
  };
 
 .tst.desc["isolation and mutation forward q runtime flags #slow"]{
-  should["preserve -s 2 in isolated test children and mutation baseline children"]{
+  should["preserve thread count and random seed in isolated and mutation children"]{
     root: .resq.util.tempRoot[], "/resq_iso_rtflags_", string[.z.i], "_", string `long$.z.p;
     .resq.util.ensureDir each (root, "/src"; root, "/tests");
     .tst.registerCleanup[{[d] @[system; "rm -rf -- ", .resq.util.shellQuote d; {}]}; enlist root];
     (hsym `$root, "/src/th.q") 0: (
         "\\d .th";
-        "check:{[x] if[2i <> system \"s\"; '\"wrong threads\"]; x + 1 };";
+        "check:{[x] if[2i <> system \"s\"; '\"wrong threads\"]; if[4321i <> system \"S\"; '\"wrong seed\"]; x + 1 };";
         "\\d .");
     (hsym `$root, "/tests/test_th.q") 0: (
         "\\l src/th.q";
         ".tst.desc[\"th\"]{";
-        "  should[\"inherits -s 2\"]{ (.th.check 4) musteq 5 };";
+        "  should[\"inherits q runtime flags\"]{ (.th.check 4) musteq 5 };";
         " }");
     isoCmd: "cd ", .resq.util.shellQuote[root], " && ", .resq.util.shellQuote[.resq.HOME, "/bin/resq"],
-        " test tests -isolate -s 2 -strict -quiet -state-file s.json -flake-history f.json -quarantine-file q.json -flake-proposal-file p.json 2>&1; echo exit=$?";
+        " test tests -isolate -s 2 -S 4321 -strict -quiet -state-file s.json -flake-history f.json -quarantine-file q.json -flake-proposal-file p.json 2>&1; echo exit=$?";
     isoOut: @[system; "sh -c ", .resq.util.shellQuote isoCmd; {[e] enlist "exit=-1"}];
     (last isoOut) musteq "exit=0";
     mutCmd: "cd ", .resq.util.shellQuote[root], " && ", .resq.util.shellQuote[.resq.HOME, "/bin/resq"],
-        " mutate src/th.q -tests tests -s 2 2>&1; echo exit=$?";
+        " mutate src/th.q -tests tests -s 2 -S 4321 2>&1; echo exit=$?";
     mutOut: @[system; "sh -c ", .resq.util.shellQuote mutCmd; {[e] enlist "exit=-1"}];
     (last mutOut) musteq "exit=0";
   };

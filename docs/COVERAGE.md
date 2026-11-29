@@ -61,9 +61,8 @@ useful when testing resQ itself.
 
 Before loading tests, `--source` builds the static function inventory. When a
 test file then loads a source file via `\l path` or `system "l ", path`, the
-coverage-aware loader intercepts the load, instruments every named function
-defined in that file (wrapping it to record a hit), then makes the function
-available as normal. The test file does not need to be modified.
+coverage-aware loader wraps eligible named functions after the file loads.
+Calling a wrapped function records an entry hit.
 
 A test file that loads its code through a loader of its own — a function
 that calls `system "l ..."`, as most team codebases have — needs nothing
@@ -76,7 +75,9 @@ defines itself under a source function's name (a stub) does not count as the
 source being loaded. Code evaluated from strings with `value` is not
 instrumented.
 
-Compiled operators and derived functions (e.g. `+/`, `each`) are skipped — they cannot be wrapped.
+Explicit named projections and compositions can receive function-entry
+coverage. Iterator-derived functions such as `+/` are outside the static
+inventory.
 
 ### Coverage lifecycle and watch mode
 
@@ -84,6 +85,18 @@ Each coverage run owns the wrappers it installs. At finalization resQ disables
 probes, restores owned originals in reverse installation order, and clears the
 session's hit/probe state. `initCoverage` performs the same idempotent stop first,
 so embedded callers may safely repeat init/run/stop cycles.
+
+Instrumentation checks each definition against the source before replacing it.
+An application override or a registry entry containing a function and metadata
+keeps its runtime value. Only the lambda body is compiled for statement and
+branch coverage, so a registration expression following its closing brace
+runs once during the original load. A callback captured during the run remains
+callable after teardown, including when the application later rebinds its name.
+
+Functions that inspect their native frame through `.z.s` keep their original
+definition and have no entry probe. The compiler cannot reproduce the original
+file and line for such a frame. Direct recursive calls such as `.z.s[x-1]`
+remain eligible.
 
 If a live definition is no longer the wrapper resQ installed, resQ leaves that
 foreign value untouched and fails the coverage lifecycle closed. A failed
@@ -465,7 +478,16 @@ site instrumentation; there is deliberately no branch equivalent of
   the legacy `-cov-min` gate stays function-based. `-cov-lines-min` is available
   for CI and refuses partial instrumentation unless explicitly acknowledged.
 - **`\l` / `system "l "` only** — the loader intercepts these two forms. Custom loaders are not auto-detected unless loader hijacking is explicitly enabled (experimental, see below).
-- **Compiled operators skipped** — `+/`, `each`, `':'`, etc. cannot be wrapped. User projections (`104h`) and compositions (`105h`) are wrapped for function-entry coverage.
+- **Projections and compositions** contribute function entries when their source
+  explicitly assigns a projection with an omitted argument (such as
+  `addTax:base[2;]`) or composes known callables (such as
+  `invertSum:('[neg;+])`). Include the module that defines a named base in
+  `--source` so a projection can be identified even when both files are
+  unloaded. Calling the exported name records its own entry. resQ checks the
+  live closure against the source without running bound argument expressions.
+  Calls to a factory that returns a function, ambiguous data indexing, and
+  compiled operators such as `+/` fall outside this source inventory.
+  Derived callables have function-entry coverage only.
 - **Multi-threaded `peach` (`-s N`)** — kdb+ forbids updating globals from secondary threads (`'noupdate`). When `system "s"` is positive, resQ automatically switches its coverage probes to thread-safe mode so `peach` workloads run without crashing, while skipping probe counter updates on secondary threads. Main-thread hits remain accurate; run `resq cover` without `-s` (single-threaded) for complete hit accounting across `peach` bodies.
 - **Branch coverage is conditional-edge coverage** — no path or MC/DC records.
   Eligible anonymous-lambda conditions are included under their enclosing

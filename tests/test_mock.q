@@ -85,6 +85,7 @@
     outcome: @[{.tst.mock[`resqViewDoubled; 999]; "mocked"}; ::; {x}];
     .tst.context: saved;
     (outcome like "cannot mock the view resqViewDoubled*") musteq 1b;
+    mustthrow["cannot mock the view*"; {.tst.mock[`..resqViewDoubled;999]}];
     / the view is untouched and still follows its base
     @[`.; `resqViewBase; :; 50];
     here: system "d";

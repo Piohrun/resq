@@ -121,6 +121,15 @@ def main() -> int:
             encoding="utf-8",
         )
 
+        plugin = work / "early_exit.q"
+        plugin.write_text("exit 0\n", encoding="utf-8")
+        code, output = run_command(
+            [str(ROOT / "bin/resq"), "test", str(failing), "-plugin", str(plugin)],
+            environment, tty_stdin=False,
+        )
+        if code == 0 or "exited before resQ completed" not in output or APPLICATION_MARKER in output:
+            raise AssertionError(f"plugin exited before the suite, but the launcher lost its verdict\n{output}")
+
         observed: dict[tuple[str, bool], int] = {}
         for fixture, expected in ((passing, 0), (failing, 1)):
             for tty_stdin in (False, True):

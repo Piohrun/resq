@@ -25,7 +25,7 @@ ensureFixtureRegistry:{[]
 testFilePath:{[parts] ` sv (` vs .resq.util.pathToHsym .tst.tstPath)[0],parts};
 
 currentDirFixture: `
-savedDir: `directory`vars`context`tables`memTables!("";(`,())!(),(::);`.;`symbol$();(enlist `)!enlist (::))
+savedDir: ()!()
 
 fixtureAs:{[fixtureName;name]
     / Get directory of current test file (tstPath should be absolute from loader)
@@ -74,26 +74,29 @@ fixtureInDir:{[fname;dir]
 
 / Register a fixture - 2-arg version (simple case)
 registerFixture:{[name;val]
-    d: `val`scope`setup`teardown`instance!(val;`test;{};{};(::));
+    d: `val`scope`setup`teardown`instance`initialized!(val;`test;{};{};(::);0b);
     .tst.ensureFixtureRegistry[];
     .tst.fixtures[name]: d
  }
 
 / Register a fixture with options - 3-arg version
 registerFixtureWithOpts:{[name;val;opts]
-    d: `val`scope`setup`teardown`instance!(val;`test;{};{};(::));
+    d: `val`scope`setup`teardown`instance`initialized!(val;`test;{};{};(::);0b);
     if[(99h = type opts) and (0 < count opts); d: d, opts];
     .tst.ensureFixtureRegistry[];
     .tst.fixtures[name]: d
  }
 
+/ Registries created before the flag used a non-null instance as their marker.
+fixtureInitialized:{[f] $[`initialized in key f; f`initialized; not (::) ~ f`instance]}
+
 getFixture:{[name]
     if[not name in key .tst.fixtures; '"Fixture not found: ", string[name]];
     f: .tst.fixtures[name];
-    if[(f[`scope]~`session) and not (::)~f`instance; :f`instance];
+    if[(f[`scope]~`session) and .tst.fixtureInitialized f; :f`instance];
     v: f`val;
     if[not f[`setup]~{}; v: @[f[`setup]; v; {[name;e] '"Setup failed for '", string[name], "': ", e}[name]]];
-    if[f[`scope]~`session; .tst.fixtures[name;`instance]: v];
+    if[f[`scope]~`session; .tst.fixtures[name]: f,`instance`initialized!(v;1b)];
     v
  }
 
@@ -116,13 +119,15 @@ cleanupAllFixtures:{[]
         if[f ~ `invalid; :0b];
         if[-11h = type f; :0b];  / Just a symbol reference, not a dict
         if[not 99h = type f; :0b];  / Not a dictionary
-        (f[`scope] ~ `session) and not (::) ~ f`instance
+        (f[`scope] ~ `session) and .tst.fixtureInitialized f
     } each fks;
     if[0 < count sFixtures;
         {[fname]
             f: @[{.tst.fixtures x}; fname; {(::)}];
             if[(::) ~ f; :()];
-            if[99h = type f; .tst.teardownFixture[fname; f`instance]; .tst.fixtures[fname;`instance]: (::)];
+            if[99h = type f;
+                .tst.fixtures[fname]: f,`instance`initialized!((::);0b);
+                .tst.teardownFixture[fname; f`instance]];
         } each sFixtures;
     ];
  }
@@ -200,27 +205,27 @@ loadFixtureFile:{[f;name]
     fname
  }
 
+/ q's directory loader sets these process-wide partition and segment values,
+/ including the current .Q.view and the cached table/partition counts.
+fixtureDbKeys: `d`D`P`PD`PV`PN`pd`pv`pf`pt`pn`u`vp
+
 saveDir:{
   origCtx: system "d";
   ctx: $[`context in key `.tst; .tst.context; origCtx];
   system "d ", string ctx;
   dirVars: .tst.findDirVars[];
   tbls: tables[];
-  if[(not () ~ dirVars) or (0 < count tbls);
-    tblNames: $[ctx ~ `.; ` sv' `.,'tbls; ` sv' (enlist ctx),'tbls];
-    memMask: {[nm]
-      v: @[get; nm; {::}];
-      if[not (type v) in 98 99h; :0b];
-      not -1h = type @[.Q.qp; v; {0}]
-    } each tblNames;
-    memNames: tblNames where memMask;
-    memTables: (enlist `)!enlist (::);
-    if[count memNames; memTables,: memNames!get each memNames];
-    .tst.savedDir:`directory`vars`context`tables`memTables!(
-      system "cd";(!).(::;get each) @\:` sv' `.,'dirVars;ctx;tbls;memTables);
-    if[0 < count tbls; ![ctx; (); 0b; tbls]];
-    if[not () ~ dirVars; .tst.removeDirVars dirVars];
-  ];
+  / Save table values by qualified name. For a splay this retains the table's
+  / original mapped path. A partitioned table also requires q's database
+  / metadata, which is shared even when the fixture runs in another namespace.
+  tblNames: ` sv' ctx,'tbls;
+  dirNames: ` sv' `.,'dirVars;
+  metaKeys:.tst.fixtureDbKeys inter key `.Q;
+  .tst.savedDir:`directory`context`vars`tables`dbMetadata!(
+      system "cd"; ctx;
+      dirNames!get each dirNames;tblNames!get each tblNames;metaKeys#(get `.Q));
+  if[count tbls; ![ctx; (); 0b; tbls]];
+  if[count dirVars; .tst.removeDirVars dirVars];
   system "d ", string origCtx;
  }
 
@@ -234,57 +239,28 @@ removeDirVars:{
   v:v where not null v;
   if[0<count v; {value "delete ",string[x]," from `."} each v]}
 
-/ A saved in-memory table does not imply the process cwd is a q database. Reload
-/ only when at least one captured table has a corresponding on-disk directory;
-/ this distinguishes a loaded partition/splay from an ordinary project checkout.
-/ The directory and the "/" are joined first. Written `dir,"/",/:names`, q
-/ read it right to left: the directory's characters became separate items,
-/ "/" among them, "/" is a directory, and the answer was always yes. After
-/ any directory fixture, restoreDir then ran `\l` on the current directory
-/ whenever the test's namespace held an in-memory table: it loaded the
-/ project root as a database, which runs the q scripts it finds there.
-savedDirHasDiskTables:{[]
- dir:.tst.savedDir.directory;
- if["" ~ dir;:0b];
- names:string .tst.savedDir.tables;
- if[0=count names;:0b];
- / a splayed table: <dir>/<table>
- if[any .resq.util.isDir each (dir,"/"),/:names;:1b];
- / a partitioned database: <dir>/<partition>/<table>, or a par.txt
- if[.resq.util.isFile dir,"/par.txt";:1b];
- entries:string @[key;hsym `$dir;{[e]`symbol$()}];
- parts:entries where .tst.isPartitionName each entries;
- if[0=count parts;:0b];
- any .resq.util.isDir each raze {[dir;names;p](dir,"/",p,"/"),/:names}[dir;names] each -3#asc parts
- }
-
-/ A directory name q takes for a partition: a date, a month, a year or an
-/ integer.
-isPartitionName:{[n]
- if[0=count n;:0b];
- $[not null "D"$n;1b;(7=count n) and not null "M"$n;1b;all n in .Q.n]
- }
-
 restoreDir:{
- origCtx: system "d";
- if[not ` ~ .tst.currentDirFixture; .tst.removeDirVars ` ; .tst.currentDirFixture: ` ];
- if[not "" ~ .tst.savedDir.directory;
-  ctx: .tst.savedDir.context;
+  origCtx: system "d";
+  if[not ` ~ .tst.currentDirFixture; .tst.removeDirVars `; .tst.currentDirFixture: `];
+  saved:.tst.savedDir;
+  if[0=count saved; :()];
+  ctx:saved`context;
   system "d ", string ctx;
-  tbls: tables[];
+  tbls:tables[];
   if[count tbls; ![ctx; (); 0b; tbls]];
-  loadOutcome:(0b;"");
-  $[.tst.savedDirHasDiskTables[];
-    loadOutcome:@[{.resq.util.loadQFile x;(0b;"")};.tst.savedDir.directory;{[e](1b;e)}];
-    if[.resq.util.isDir .tst.savedDir.directory;
-      @[system;"cd ",.tst.savedDir.directory;{}]]];
-  (key .tst.savedDir.vars) set' value .tst.savedDir.vars;
-  if[`memTables in key .tst.savedDir;
-    mt: (enlist `) _ .tst.savedDir.memTables;
-    if[count mt; (key mt) set' value mt]];
-  system "d ", string origCtx;
-  .tst.savedDir: `directory`vars`context`tables`memTables!("";(`,())!(),(::);`.;`symbol$();(enlist `)!enlist (::));
-  if[first loadOutcome;'last loadOutcome]]
+  / Restore the live table handles and metadata. Opening this directory as
+  / a database could load unrelated files when the caller had changed cwd.
+  outcome:@[{system "cd ",x;(0b;"")};saved`directory;{[e](1b;e)}];
+  metadata:saved`dbMetadata;
+  introduced:.tst.fixtureDbKeys except key metadata;
+  .Q:(introduced _ .Q),metadata;
+  vars:saved`vars;
+  (key vars) set' value vars;
+  originalTables:saved`tables;
+  (key originalTables) set' value originalTables;
+  system "d ",string origCtx;
+  .tst.savedDir:()!();
+  if[first outcome;'last outcome];
  }
 
 findDirVars:{

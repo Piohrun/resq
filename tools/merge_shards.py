@@ -985,21 +985,27 @@ def merge(report_paths: list[Path], destination: Path) -> tuple[dict[str, Any], 
             prior["executionIds"] = sorted(set(prior.get("executionIds", [])) | set(entry.get("executionIds", [])))
             prior["observedStatuses"] = sorted(set(prior.get("observedStatuses", [])) | set(entry.get("observedStatuses", [])))
     merged_entries = [inventory_entries[key] for key in sorted(inventory_entries)]
+    inventory_complete = bool(snapshot_inventories) and all(
+        bool(item.get("enabled")) and bool(item.get("complete"))
+        for item in snapshot_inventories
+    )
     for entry in merged_entries:
         referenced = bool(entry.get("referenced")) or bool(entry.get("declared"))
         entry["status"] = (
             "referenced" if referenced and entry.get("exists") else
-            "missing" if referenced else "obsolete"
+            "missing" if referenced else
+            "obsolete" if inventory_complete else "unverified"
         )
     snapshot_counts = {
         "referenced": sum(entry["status"] == "referenced" for entry in merged_entries),
         "missing": sum(entry["status"] == "missing" for entry in merged_entries),
         "obsolete": sum(entry["status"] == "obsolete" for entry in merged_entries),
-        # Unverified paths are deliberately absent from entries, so their
-        # cardinality must be carried from every shard rather than recomputed
-        # from the union above.
-        "unverified": sum(
-            int(item.get("counts", {}).get("unverified", 0))
+        # Count a shared path once. Older member reports may expose only a
+        # count for some unverified paths, whose identities cannot be merged.
+        "unverified": sum(entry["status"] == "unverified" for entry in merged_entries) + sum(
+            max(0, item["counts"]["unverified"] - sum(
+                entry["status"] == "unverified" for entry in item.get("entries", [])
+            ))
             for item in snapshot_inventories
         ),
         "unsafe": sum(bool(entry.get("unsafe")) for entry in merged_entries) +
@@ -1008,10 +1014,6 @@ def merge(report_paths: list[Path], destination: Path) -> tuple[dict[str, Any], 
         "declared": sum(bool(entry.get("declared")) for entry in merged_entries),
     }
     snapshot_gate_enabled = any(bool(item.get("gate", {}).get("enabled")) for item in snapshot_inventories)
-    inventory_complete = bool(snapshot_inventories) and all(
-        bool(item.get("enabled")) and bool(item.get("complete"))
-        for item in snapshot_inventories
-    )
     completeness_reasons = sorted({
         str(reason)
         for item in snapshot_inventories
@@ -1074,7 +1076,7 @@ def merge(report_paths: list[Path], destination: Path) -> tuple[dict[str, Any], 
         and not bool(row.get("quarantine", {}).get("nonBlocking"))
     ]
     passed = (
-        not blocking and coverage_passed and snapshot_inventory["gate"]["passed"]
+        bool(rows) and not blocking and coverage_passed and snapshot_inventory["gate"]["passed"]
         and benchmark_analysis["gate"]["passed"]
     )
     return report, passed

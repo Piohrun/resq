@@ -65,50 +65,39 @@
   };
 };
 
-/ restoreDir reloads the database a directory fixture displaced, when there
-/ was one. The check joined the directory and its table names right to left:
-/ "/" became one of the paths it looked at, and it always said yes. With a
-/ table in the test's namespace, the project directory was loaded as a
-/ database, which runs the q scripts it finds there.
-.tst.desc["what counts as a database to put back after a directory fixture"]{
- before{
-  `dbRoot mock .utl.tempRoot[], "/resq_dirfix_db_", string[.z.i], "_", string `long$.z.p;
-  .utl.ensureDir dbRoot, "/src";
-  .tst.registerCleanup[{[d] @[system; "rm -rf -- ", .utl.shellQuote d; {}]}; enlist dbRoot];
-  `.tst.savedDir mock `directory`vars`context`tables!(dbRoot;(`,())!(),(::);`.;`trade`quote);
-  };
- should["not take a project directory for one because a test holds a table"]{
-  .tst.savedDirHasDiskTables[] musteq 0b;
-  };
- should["take a directory with a splayed table of that name"]{
-  .utl.ensureDir dbRoot, "/quote";
-  .tst.savedDirHasDiskTables[] musteq 1b;
-  };
- should["take a partitioned database"]{
-  .utl.ensureDir dbRoot, "/2024.01.02/trade";
-  .tst.savedDirHasDiskTables[] musteq 1b;
-  };
- should["take a database with a par.txt"]{
-  (hsym `$dbRoot, "/par.txt") 0: enlist "/somewhere";
-  .tst.savedDirHasDiskTables[] musteq 1b;
-  };
- should["not take a partition-like directory without the table"]{
-  .utl.ensureDir dbRoot, "/2024.01.02/other";
-  .tst.savedDirHasDiskTables[] musteq 0b;
-  (.tst.isPartitionName each ("2024.01.02"; "2024.01"; "2024"; "src"; "")) musteq 11100b;
-  };
-};
+.tst.testState.dirfix.project:{[subdir;tableNames]
+  project:.utl.tempRoot[],"/resq-dirfix-",string[.z.i],"-",string `long$.z.p;
+  .utl.ensureDir project,"/",subdir;
+  (hsym `$project,"/startup.q") 0: enlist "`:ran 0: enlist \"startup\"";
+  .tst.registerCleanup[{[d;p;names] .tst.restoreDir[]; system "cd ",d;
+      @[![;();0b;names];.tst.context;{}];
+      system "rm -rf -- ",.utl.shellQuote p};(system "cd";project;tableNames)];
+  system "cd ",project;
+  project
+ };
 
 .tst.desc["restoreDir preserves pre-existing in-memory tables"]{
- should["restore an in-memory table displaced by a directory fixture"]{
-  origTbl: ([] a:1 2 3; b:`x`y`z);
-  `memFixTbl set origTbl;
-  .tst.registerCleanup[{[] .tst.restoreDir[]; @[system; "cd ", .tst.testState.dirfix.start; {}]; @[![;();0b;enlist `memFixTbl]; .tst.context; {}]}; ()];
+ should["restore two in-memory tables without executing a project startup script"]{
+  project:.tst.testState.dirfix.project["trade";`trade`quote];
+  orders:([] a:1 2 3; b:`x`y`z);
+  quotes:([sym:`a`b] px:3 4);
+  `trade set orders;
+  `quote set quotes;
   fixture `a_fixture;
-  (`memFixTbl in tables[]) musteq 0b;
+  must[not any `trade`quote in tables[];"fixture did not displace both tables"];
   .tst.restoreDir[];
-  (`memFixTbl in tables[]) musteq 1b;
-  (get `memFixTbl) musteq origTbl;
+  (get `trade) musteq orders;
+  (get `quote) musteq quotes;
+  must[not .utl.pathExists project,"/ran";"teardown executed startup.q"];
+  };
+ should["not take a partition-like directory without the table"]{
+  project:.tst.testState.dirfix.project["2024.01.02/other";enlist `trade];
+  orders:([]px:1 2);
+  `trade set orders;
+  fixture `a_fixture;
+  .tst.restoreDir[];
+  (get `trade) musteq orders;
+  must[not .utl.pathExists project,"/ran";"teardown loaded an unrelated partition tree"];
   };
  should["place tempFile in tempRoot without colons"]{
   p: .tst.tempFile ".txt";

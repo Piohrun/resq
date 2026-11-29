@@ -8,6 +8,7 @@
 / as the next session's "original" and recurse forever.
 if[not `coverageData in key `.tst;.tst.coverageData:()!()]; / file -> func -> count
 if[not `coverageEnabled in key `.tst;.tst.coverageEnabled:0b];
+if[not `coverageEpoch in key `.tst;.tst.coverageEpoch:.z.p];
 if[not `trackedFiles in key `.tst;.tst.trackedFiles:()];
 if[not `origFuncs in key `.tst;.tst.origFuncs:()!()];       / name -> original
 if[not `lastCoverageSummary in key `.tst;
@@ -61,7 +62,7 @@ if[not `coverageParseFailed in key `.tst;.tst.coverageParseFailed:0b];
     ".tst.covLFast";".tst.covLSafe";".tst.covSFast";".tst.covSSafe";
     ".tst.covCFast";".tst.covCSafe";".tst.covIgnoreNoUpdate";".tst.selectCoverageProbes";
     ".tst.covFuncArity";
-    ".tst.coverageBeginAttempt";".tst.coverageEndAttempt");
+    ".tst.covEpochGuard";".tst.covNeedsOriginalFrame";".tst.covCompileIn";".tst.covLambdaWrapper";".tst.covDerivedWrapper";".tst.covDispatch";".tst.wrapCoverageBody";".tst.coverageBeginAttempt";".tst.coverageEndAttempt");
 
 / Re-entrancy latch. When resQ's own lib is an explicit coverage source, the
 / bookkeeping helpers above the probes can themselves be wrapped; a hit taken
@@ -132,6 +133,7 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
 .tst.resetCoverageMeasurements:{[]
     .tst.trackedFiles::`symbol$();
     .tst.coverageData::()!();
+    .tst.coverageSourceBodies::()!();
     .tst.coverageLoadedFiles::`symbol$();
     .tst.lastCoverageModel::()!();
     .tst.loadingStack::();
@@ -197,6 +199,7 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
 / clear measurement state. Repeated stop calls are safe and retry retained work.
 .tst.stopCoverage:{[]
     .tst.coverageEnabled::0b;
+    .tst.coverageEpoch::.z.p | .tst.coverageEpoch+0D00:00:00.000000001;
     .tst.coverageRecording::0b;
     order:reverse .tst.coverageInstallOrder;
     errors:$[count order;.tst.restoreCoverageOne each order;()];
@@ -451,10 +454,10 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
 .tst.coverageInstrumentationSummary:{[]
     files:key .tst.coverageData;
     found:sum 0,count each value .tst.coverageData;
-    wrapped:sum 0,{[d] sum (key d) in key .tst.covWrappers} each value .tst.coverageData;
+    wrapped:sum 0,{[d] sum 0,(key d) in key .tst.covWrappers} each value .tst.coverageData;
     measured:sum 0,{[f;d]
         names:$[f in key .tst.stmtInstrumented;.tst.stmtInstrumented f;`symbol$()];
-        sum (key d) in names
+        sum 0,(key d) in names
     }'[files;value .tst.coverageData];
     loaded:sum 0,files in .tst.coverageLoadedFiles;
     filesMeasured:sum 0,{[f] $[f in key .tst.stmtInstrumented;
@@ -499,7 +502,7 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
     fileSym: `$absPath;
     .tst.ensureCoverageEntry fileSym;
     fHandle: hsym (`$":" , absPath);
-    fns: @[.tst.static.exploreFile; fHandle; {([] name:`$(); line:`int$())}];
+    fns: @[.tst.static.coverageDefinitions; fHandle; {([] name:`$(); line:`int$())}];
     if[not 98h=type fns; :()];
     srcLines: @[read0; fHandle; {()}];
     nsAt: .tst.coverageSysDNamespaces srcLines;
@@ -588,9 +591,80 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
     0b
  };
 
-/ @param name (symbol) Function name (e.g. `.user.create`)
-/ @param fileSym (symbol) Source file symbol
+/ A retained callback must still work after its coverage session ends, even
+/ when an embedded caller restores a .tst namespace without any probe helpers.
+.tst.covEpochGuard:{[]
+    string[.tst.coverageEpoch],"~@[get;`.tst.coverageEpoch;0Np]"
+ };
+
+.tst.covCompileIn:{[ns;source]
+    previous:system "d";
+    compiled:@[{[pair]system "d ",pair 0;value pair 1};(ns;source);{::}];
+    system "d ",string previous;
+    compiled
+ };
+
+.tst.covNeedsOriginalFrame:{[fn]
+    source:last value fn;
+    if[0=count ss[source;".z.s"]; :0b];
+    code:"\n" sv .tst.static.maskLines "\n" vs source;
+    sites:ss[code;".z.s"];
+    sites:sites where .tst.qlex.wholeIdentAt[code;;".z.s"] each sites;
+    locals:raze (value fn)1 2;
+    any {[code;locals;site]
+        tail:ltrim (site+4) _ code;
+        / Self recursion can use its new frame. A value that escapes or
+        / inspects that frame needs the original function's native metadata.
+        if[(first tail) in "[(0123456789"; :0b];
+        word:(sum mins tail in .tst.qlex.identChars)#tail;
+        not ((0<count word) and (`$word) in locals)
+    }[code;locals;] each sites
+ };
+
+.tst.covLambdaWrapper:{[name;file;original;body]
+    source:last value original;
+    / An escaped function can inspect its original file, line or function
+    / object through .z.s. Recompiling that source inside a wrapper cannot
+    / reproduce this metadata; leave such functions intact.
+    if[.tst.covNeedsOriginalFrame original; :(::)];
+    args:";" sv string (value original)1;
+    call:"[",args,"]";
+    path:ssr[ssr[string file;"\\";"\\\\"];"\"";"\\\""];
+    record:".tst.recordExecution[`$\"",path,"\";`",string[name],"]";
+    active:$[original~body;record;
+        record,";:(",last[value body],")",call];
+    text:"{",call,"if[",.tst.covEpochGuard[],";",active,"];(",source,")",call,"}";
+    .tst.covCompileIn[.tst.covFunctionContext original;text]
+ };
+
+/ Projections and compositions capture bound arguments, sometimes far larger
+/ than the source file. Preserve them by reference, including their namespace.
+.tst.covDispatch:{[epoch;file;name;original;args]
+    if[epoch~@[get;`.tst.coverageEpoch;0Np]; .tst.recordExecution[file;name]];
+    original . args
+ };
+
+.tst.covDerivedWrapper:{[name;file;original;arity]
+    args:";" sv "a",/:string til arity;
+    pack:$[arity=1;"enlist a0";"(",args,")"];
+    dispatch:.tst.covDispatch[.tst.coverageEpoch;file;name;original;];
+    if[(104h=type original) and arity<8;
+        / Binding the dispatcher leaves exactly the application's open slots.
+        / A unary composition applied to a hole can call its packer eagerly.
+        applyFn:value "{[fn;",args,"] fn[",pack,"]}";
+        :applyFn[dispatch;]];
+    packFn:$[arity=1;enlist;value "{[",args,"] ",pack,"}"];
+    composed:('[dispatch;packFn]);
+    / An eight-slot projection already occupies q's maximum valence. Project
+    / its eight-argument packer with q's actual omitted-argument value.
+    $[104h=type original; composed . 8#enlist last value +[;]; composed]
+ };
+
 .tst.wrapFunc:{[name;fileSym]
+    .tst.wrapCoverageBody[name;fileSym;.tst.safeValue name]
+ };
+
+.tst.wrapCoverageBody:{[name;fileSym;body]
     / Skip coverage internals.
     if[name in .tst.coverageSkipNames; :()];
 
@@ -638,49 +712,16 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
     ];
     if[orig ~ .tst._covMissing; :()];
     
-    / Handle potential projections or lists with metadata
-    if[0h = type orig; orig: first orig];
-    
-    if[not type[orig] within (100h;105h); :()];
+    if[not type[orig] in 100 101 102 104 105h; :()];
+    arity:@[.tst.covFuncArity;orig;{0Nj}];
+    if[(null arity) or not arity within 1 8; :()];
 
-    / Introspect the original to recover its argument names so the wrapper can
-    / forward them positionally. For 100h lambdas, `value[f] 1` gives exact
-    / parameter names; for 104h projections and 105h compositions, synthesize
-    / positional argument names matching the remaining arity.
-    args: $[100h = type orig;
-        @[{(), value[x] 1}; orig; {(::)}];
-        [ar: @[.tst.covFuncArity; orig; {0Nj}];
-         $[(null ar) or (ar < 1j) or (ar > 8j); (::); `$"a",/:string til ar]]];
-    if[(args ~ (::)) or not 11h = type args; :()];
-
-    .tst.origFuncs[name]: orig;
-
-    / Function probes use this lookup after every call. Build the stable metric
-    / identity while installing the wrapper so the execution path only performs
-    / bounded dictionary lookups and increments.
+    wrapFn:$[100h=type orig;.tst.covLambdaWrapper[name;fileSym;orig;body];
+        .tst.covDerivedWrapper[name;fileSym;orig;arity]];
+    if[(::)~wrapFn; :()];
+    .tst.origFuncs[name]:orig;
     if[1b~@[get;`.tst.coverageContexts;0b];
         .tst.ensureCoverageFunctionMetric[fileSym;name]];
-
-    argStr: $[0 < count args; ";" sv string args; ""];
-    callArgs: "[", argStr, "]";
-
-    / The recorded file key MUST equal the symbol ensureCoverageEntry / the LCOV
-    / writer use (\`$absPath, NO ":" prefix). recordExecution does `\`$file` for a
-    / string arg, so embed the path as an ESCAPED STRING LITERAL and let it
-    / symbol-ize - identical to \`$absPath. A backtick-symbol literal can't be
-    / used here: a path starts with "/", and `\`/tmp/x` does not parse as a
-    / symbol. (The previous code wrote `hsym "..."`, producing \`:absPath, so
-    / hits landed under a key the report never read - always-empty coverage.)
-    pathLit: ssr[ssr[string fileSym; "\\"; "\\\\"]; "\""; "\\\""];
-    wrapperCode: raze ("{"; callArgs;
-        " .tst.recordExecution[\"", pathLit, "\";`"; string name; " ];";
-        " .tst.origFuncs[`"; string name; " ]"; callArgs;
-        " }");
-
-    / Parse the wrapper text; a failure here (exotic arg names, etc.) must leave
-    / the original definition untouched, so trap it and bail.
-    wrapFn: @[value; wrapperCode; {(::)}];
-    if[wrapFn ~ (::);.tst.coverageDropOwnership name;:()];
 
     / Install the wrapper. MUST use the .[set;args;h] (dot-apply) trap form, not
     / @[set;args;h]: `set` is dyadic, and @[f;x;e] applies it MONADICALLY to the
@@ -720,7 +761,7 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
     fHandle: hsym (`$":" , absPath);
     if[() ~ key fHandle; :()];
 
-    fns: @[.tst.static.exploreFile; fHandle; {() }];
+    fns: @[.tst.static.coverageDefinitions; fHandle; {() }];
     if[not 98h = type fns; :()];
     if[0 = count fns; :()];
     .tst.coverageLoadedFiles: distinct .tst.coverageLoadedFiles,fileSym;
@@ -736,33 +777,81 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
     lines: @[read0; fHandle; {()}];
     nsAt: .tst.coverageSysDNamespaces lines;
 
-    / Statement probes go in BEFORE the function wrapper, so the wrapper closes
-    / over the instrumented body. Each attempt is independent: a function that
-    / cannot be rewritten safely simply keeps derived line records.
-    starts: "j"$ $[`line in cols fns; fns`line; `long$()];
-    starts: starts where not null starts;
+    starts:"j"$fns`line;
+    .tst.instrumentSourceDefinition[fileSym;lines;nsAt;starts;] each fns;
+ };
+
+/ Match a saved parse tree against the live closure, without evaluating code
+/ from the application. A different projection at the same name is a stub.
+.tst.covOperandMatches:{[ns;pair]
+    expected:pair 0;
+    actual:pair 1;
+    if[-11h=type expected;
+        name:.tst.static.qualified[ns;expected];
+        live:.tst.safeValue name;
+        if[(name in key .tst.covWrappers) and live~.tst.covWrappers name;
+            if[actual~live;:1b];
+            live:.tst.origFuncs name];
+        if[not live~actual;:0b];
+        bodies:@[get;`.tst.coverageSourceBodies;{()!()}];
+        if[(100h=type live) and name in key bodies;
+            :bodies[name]~last value live];
+        :1b];
+    / q quotes symbol literals (including symbol vectors) in the parse tree.
+    if[(type expected) in 0 11h;
+        if[1=count expected;:(first expected)~actual];
+        :0b];
+    expected~actual
+ };
+
+.tst.covDerivedMatches:{[ns;expr;live]
+    composition:(')~first expr;
+    if[not type[live]=$[composition;105h;104h];:0b];
+    expected:$[composition;1_expr;expr];
+    actual:value live;
+    if[count[actual]<>count expected;:0b];
+    all .tst.covOperandMatches[ns;] each flip (expected;actual)
+ };
+
+.tst.instrumentSourceDefinition:{[file;lines;namespaces;starts;row]
+    name:.tst.coverageQualifyName[namespaces;row`line;row`name];
+    / Runtime-discovered files share the same denominator as explicit roots,
+    / including functions that were installed but never called.
+    if[not name in key .tst.coverageData file; .tst.coverageData[file;name]:0j];
+    if[name in .tst.coverageSkipNames; :()];
+    original:.tst.safeValue name;
+    if[name in key .tst.coverageBlockedValues;
+        if[original~.tst.coverageBlockedValues name; :.tst.wrapFunc[name;file]];
+        .tst.coverageBlockedValues _:name];
+    if[name in key .tst.covWrappers;
+        if[original~.tst.covWrappers name; :()];
+        if[not .tst.covSameSource[original;.tst.origFuncs name];
+            / Let the ownership guard record the conflict.
+            :.tst.wrapFunc[name;file]]];
+    if[count row`expression;
+        if[.tst.covDerivedMatches[namespaces[row[`line]-1];row`expression;original];
+            .tst.wrapFunc[name;file]];
+        :()];
+    span:.tst.covFunctionSpan[lines;row`line;starts];
+    seg:lines[(span[0]-1)+til 1+span[1]-span 0];
+    if[not 100h=type original; :()];
+    bounds:.tst.covLambdaBounds seg;
+    if[0=count bounds; :()];
+    source:bounds sublist "\n" sv seg;
+    if[.tst.covNeedsOriginalFrame original; :()];
+    / A file can have some live definitions and some replaced by its caller.
+    / Only the exact source lambda may contribute hits or receive a rewrite.
+    if[not source~last value original; :()];
+    body:original;
     if[(1b~@[get;`.tst.coverageStatements;0b]) or
        1b~@[get;`.tst.coverageBranches;0b];
-        {[fs; nsAt; srcLines; starts; row]
-            nm: .tst.coverageQualifyName[nsAt; row`line; row`name];
-            span: .tst.covFunctionSpan[srcLines; row`line; starts];
-            if[span[1] >= span[0];
-                / Trapped per function: a rewrite that throws must cost only this
-                / function its statement data, never abort instrumentation of the
-                / rest of the file (or, via the caller, of every later file).
-                okStmt: @[.tst.covInstrumentStatements[nm; fs; srcLines; span 0;]; span 1; {[e] 0b}];
-                if[(1b~okStmt) and 1b~@[get;`.tst.coverageStatements;0b];
-                    d: $[fs in key .tst.stmtInstrumented; .tst.stmtInstrumented fs; `symbol$()];
-                    .tst.stmtInstrumented[fs]: distinct d, nm];
-            ];
-        }[fileSym; nsAt; lines; starts] each fns;
-    ];
-
-    {[fs;nsAt;row]
-        nm: row`name;
-        nm: .tst.coverageQualifyName[nsAt; row`line; nm];
-        .tst.wrapFunc[nm; fs]
-    }[fileSym; nsAt] each fns;
+        candidate:@[.tst.covPrepareStatements[name;file;lines;span 0;];span 1;{::}];
+        if[100h=type candidate;
+            body:candidate;
+            if[1b~@[get;`.tst.coverageStatements;0b];
+                measured:$[file in key .tst.stmtInstrumented;.tst.stmtInstrumented file;`symbol$()];
+                .tst.stmtInstrumented[file]:distinct measured,name]]];
+    .tst.wrapCoverageBody[name;file;body]
  };
 
 / Build a per-line active-namespace vector from a file's `\d <ns>` and top-level
@@ -836,10 +925,15 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
 / module it never loads) does not make the file loaded.
 .tst.coverageFileInMemory:{[fileSym]
     fns: @[.tst.mutate.functionsIn; string fileSym; {[e] ()}];
-    if[not 98h = type fns; :0b];
-    if[0 = count fns; :0b];
-    any {[name;text] live: .tst.safeValue name;
-        $[100h = type live; text ~ last value live; 0b]}'[fns`name; fns`text]
+    if[98h=type fns;
+        if[any {[name;text] live: .tst.safeValue name;
+            $[100h = type live; text ~ last value live; 0b]}'[fns`name; fns`text];:1b]];
+    h:hsym fileSym;
+    defs:.tst.static.coverageDefinitions h;
+    derived:select from defs where 0<count each expression;
+    if[0=count derived;:0b];
+    ns:.tst.coverageSysDNamespaces read0 h;
+    any {[ns;r].tst.covDerivedMatches[ns[r[`line]-1];r`expression;.tst.safeValue r`name]}[ns] each derived
  };
 
 / The source files whose functions are in memory but were never instrumented.
@@ -877,6 +971,11 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
     .tst.selectCoverageProbes[];
     .tst.coverageEnabled:: 1b;
 
+    / Resolve references to lambdas in other declared modules even when none
+    / of the modules has been loaded. Their bodies are used to identify a live
+    / projected base without running any code from the declared source.
+    defs:raze .tst.mutate.functionsIn each string fs;
+    .tst.coverageSourceBodies:$[count defs;defs[`name]!defs`text;()!()];
     .tst.seedCoverageFile each fs;
 
     / Wrap what is already loaded so coverage has a chance to observe calls
@@ -1185,7 +1284,7 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
                     lambdaId;functionText;location 0;location 1;lambdaDepth;
                     anonymous;eligible;fallback;openAt;"j"$bodyStart;"j"$i)];
             depth-:1;
-            if[depth<0;depth:0]];
+            if[depth=0;i:count masked]];
         i+:1];
     if[0=count spans;:()];
     spans:spans iasc[spans`openAt];
@@ -1283,6 +1382,7 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
     functionText:.tst._covNameStr functionName;
     lambdaSpans:.tst.covLambdaSpansInFunction[
         fileSym;functionName;srcLines;startLine;endLine];
+    if[count lambdaSpans; masked:(1+first lambdaSpans`closeAt)#masked];
     sites:();
     i:0;
     while[i<count masked;
@@ -1413,6 +1513,17 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
     b + 1
  };
 
+/ Byte offset and length of the outer lambda, excluding any expression its
+/ closing line executes afterward. Masked text has the same byte offsets.
+.tst.covLambdaBounds:{[lines]
+    masked:"\n" sv .tst.static.maskLines lines;
+    at:masked?"{";
+    if[at=count masked; :`long$()];
+    tail:at _ masked;
+    end:first where 0=sums (tail="{")-tail="}";
+    $[null end;`long$();(at;1+end)]
+ };
+
 / Rewrite one function definition, inserting a probe at the start of every line
 / that begins a statement. Returns (newSourceText; probedLineNumbers), or `::`
 / when the shape is not one we will touch. The probed lines are returned rather
@@ -1458,11 +1569,15 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
     pathTxt: ssr[ssr[pathTxt; "\\"; "\\\\"]; "\""; "\\\""];
     functionTxt:.tst.toString functionName;
     functionTxt:ssr[ssr[functionTxt;"\\";"\\\\"];"\"";"\\\""];
-    probeFor:{[p;site]
-        ".tst.covS[`",(.tst.toString site`siteId),";`$\"",p,
-        "\";",string[site`line],"];"
-    }[pathTxt;];
-    flat:"\n" sv {(),x} each seg;
+    guard:.tst.covEpochGuard[];
+    probeFor:{[p;guard;site]
+        probe:".tst.covS[`",(.tst.toString site`siteId),";`$\"",p,
+            "\";",string[site`line],"]";
+        $[site`anonymous;"if[",guard,";",probe,"];";probe,";"]
+    }[pathTxt;guard;];
+    bounds:.tst.covLambdaBounds seg;
+    if[0=count bounds; :(::)];
+    flat:sum[bounds]#"\n" sv {(),x} each seg;
     lineOffsets:0,1+where flat="\n";
     insertAt:`long$();
     insertText:();
@@ -1472,9 +1587,11 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
             probeFor;eligibleStatements;] each til count eligibleStatements];
     if[count eligibleSites;
         insertAt,:"j"${x`rewriteStart} each eligibleSites;
-        insertText,:{[p;fn;site]
-            ".tst.covC[`",(.tst.toString site`siteId),";`$\"",p,
-                "\";`$\"",fn,"\";"}[pathTxt;functionTxt;] each eligibleSites;
+        insertText,:{[p;fn;guard;site]
+            probe:".tst.covC[`",(.tst.toString site`siteId),";`$\"",p,
+                "\";`$\"",fn,"\";";
+            $[site`anonymous;"($[",guard,";",probe,"];(::)])[";
+                probe]}[pathTxt;functionTxt;guard;] each eligibleSites;
         insertAt,:"j"${x`rewriteEnd} each eligibleSites;
         / A one-character q literal is a char atom. Double-enlist it so each
         / site contributes one independent one-character STRING; otherwise
@@ -1545,12 +1662,18 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
 
 .tst.covBindingShape:{[fn].tst.covBindingShapeAt[fn;0]};
 
-/ Apply the rewrite to one function and prove it survived, or put the original
-/ back. Returns 1b only when the instrumented definition is in place AND still
-/ looks like the same function.
-.tst.covInstrumentStatements:{[name; fileSym; srcLines; startLine; endLine]
-    orig: .tst.safeValue name;
-    if[not (type orig) within 100 104h; :0b];
+/ The low-level public helper installs its result by name. The coverage
+/ lifecycle uses the preparer directly to keep the untouched original.
+.tst.covInstrumentStatements:{[name;file;lines;start;end]
+    candidate:.tst.covPrepareStatements[name;file;lines;start;end];
+    if[not 100h=type candidate; :0b];
+    (.tst.coverageAssign[name;candidate])`ok
+ };
+
+.tst.covPrepareStatements:{[name;fileSym;srcLines;startLine;endLine]
+    orig:.tst.safeValue name;
+    if[not 100h=type orig; :(::)];
+    if[.tst.covNeedsOriginalFrame orig; :(::)];
     / q exposes a lambda's structure: [1] parameters, [2] locals, [3] the globals
     / it references. Comparing those before and after is a far stronger check
     / than "it still parses" -- a probe inserted somewhere that changes how a
@@ -1559,56 +1682,24 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
 
     rw: @[.tst.covRewriteFunctionForName[
         srcLines;startLine;endLine;fileSym;];name;{[e](::)}];
-    if[(::) ~ rw; :0b];
-    if[not 4 = count rw; :0b];
+    if[(::) ~ rw; :(::)];
+    if[not 4 = count rw; :(::)];
     newSrc: rw 0;
     probedLines: rw 1;
     branchIds:rw 2;
     statementIds:rw 3;
-    if[not 10h = type newSrc; :0b];
+    if[not 10h = type newSrc; :(::)];
 
-    / Two namespaces matter and they can differ. The body resolves its
-    / unqualified names in the one the original was compiled in, which q keeps
-    / in the function: neither the current one nor always the root, because a
-    / test file loads its sources inside its own sandbox namespace, where
-    / `.calc.f:{...}` reads the sandbox's `trade`, and instrumentation can run
-    / later from anywhere. The name is bound where the source put it, which a
-    / `system "d .calc"` earlier in the same statement moves without moving
-    / the body's namespace. So evaluate in the original's namespace and write
-    / the name in full: the rewritten text carries it as the source did, bare
-    / under `\d .calc`.
-    evalNs: .tst.covFunctionContext orig;
-    nm: string name;
-    if[(0 < count nm) and "." = first nm;
-        braceAt: newSrc ? "{";
-        colonAt: newSrc ? ":";
-        newSrc: $[colonAt < braceAt;
-            nm, colonAt _ newSrc;
-            "`", nm, " set ", braceAt _ newSrc]];
-    prevCtx: system "d";
-
-    ok: @[{[a]
-        system "d ", a 0;
-        value a 1;
-        1b
-      }; (evalNs; newSrc); {[e] 0b}];
-    system "d ", string prevCtx;
-
-    if[not ok; .tst.safeSet[name; orig]; :0b];
-
-    / Same shape? A rewrite that parsed but changed the function's parameters,
-    / locals, or which globals it binds has changed the function. Refuse it.
-    now: .tst.safeValue name;
-    if[not (type now) within 100 104h; .tst.safeSet[name; orig]; :0b];
-    newShape:.tst.covBindingShape now;
-    if[not origShape ~ newShape; .tst.safeSet[name; orig]; :0b];
-    / The shape leaves the namespace out. A rewrite that moved the function to
-    / another one would bind the same names to other values.
-    if[not evalNs ~ .tst.covFunctionContext now; .tst.safeSet[name; orig]; :0b];
-    / Confirm the rewrite actually installed probes rather than leaving the
-    / original definition untouched (e.g. a malformed LHS rewrite).
-    if[(100h = type orig) and (100h = type now) and (last value now) ~ last value orig;
-        .tst.safeSet[name; orig]; :0b];
+    / Compile only the lambda expression, in the original binding context.
+    / The source assignment and any following top-level expressions never run.
+    evalNs:.tst.covFunctionContext orig;
+    bounds:.tst.covLambdaBounds "\n" vs newSrc;
+    if[0=count bounds; :(::)];
+    now:.tst.covCompileIn[evalNs;bounds sublist newSrc];
+    if[not 100h=type now; :(::)];
+    if[not origShape~.tst.covBindingShape now; :(::)];
+    if[not evalNs~.tst.covFunctionContext now; :(::)];
+    if[(last value now)~last value orig; :(::)];
 
     / Remember which lines carry a probe, so the report counts exactly those.
     if[1b~@[get;`.tst.coverageStatements;0b];
@@ -1622,7 +1713,7 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
         bi:$[fileSym in key .tst.branchInstrumented;
             .tst.branchInstrumented fileSym;()];
         .tst.branchInstrumented[fileSym]:distinct bi,branchIds];
-    1b
+    now
  };
 
 / Aggregate the standard LCOV summary records emitted below. Keeping the gate
@@ -1757,7 +1848,7 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
     path:string fileSym;
     if[path like ":*";path:1 _ path];
     fHandle:hsym (`$":" , path);
-    staticFns:@[.tst.static.exploreFile;fHandle;{([] name:`$();line:`int$())}];
+    staticFns:@[.tst.static.coverageDefinitions;fHandle;{([] name:`$();line:`int$())}];
     if[not 98h=type staticFns;staticFns:([] name:`$();line:`int$())];
     srcLines:@[read0;fHandle;{()}];
     nsAt:.tst.coverageSysDNamespaces srcLines;
@@ -1770,7 +1861,7 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
         row:staticFns i;
         nm:.tst.coverageQualifyName[nsAt;row`line;row`name];
         span:.tst.covFunctionSpan[srcLines;row`line;starts];
-        if[span[1]>=span 0;
+        if[(0=count row`expression) and span[1]>=span 0;
             rawStatementSites,:.tst.covStatementSitesInFunction[
                 fileSym;nm;srcLines;span 0;span 1];
             rawBranches,:.tst.covBranchSitesInFunction[

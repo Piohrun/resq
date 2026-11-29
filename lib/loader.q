@@ -1179,6 +1179,8 @@
     .tst.orderItems[selected;"files"]
  };
 
+.tst.matchesTestPatterns:{[patterns;path] any (last "/" vs path) like/: patterns};
+
 .tst.findTests:{[paths]
     / Ensure paths is a list
     ps: $[10h = type paths; enlist paths; 0h = type paths; paths; enlist paths];
@@ -1231,10 +1233,7 @@
     ];
 
     discovered: distinct raze .tst.suffixMatch[".q"] each dirs;
-    isNamedTest: {[pats; p]
-        base: last "/" vs p;
-        any base like/: pats
-    }[patterns;];
+    isNamedTest: .tst.matchesTestPatterns[patterns;];
     files: distinct directFiles, discovered where isNamedTest each discovered;
     / Remembered so "No test files found" can say why, which is the first
     / thing a qspec tree with unprefixed file names hits.

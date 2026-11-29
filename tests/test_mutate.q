@@ -922,7 +922,7 @@
     byKill: .tst.mutate.readChild wd;
     (hsym `$rc) 0: enlist enlist "1";
     plain: .tst.mutate.readChild wd;
-    (hsym `$wd, "/out.txt") 0: ("some output"; "timeout: sending signal TERM to command 'q'");
+    (hsym `$wd, "/supervisor.txt") 0: enlist "timeout: sending signal TERM to command 'q'";
     byText: .tst.mutate.readChild wd;
     .tst.testState.mut.drop rc;
     byCode[`timedOut] musteq 1b;
@@ -1899,6 +1899,22 @@
       "  Nothing to mutate: no named function with a mutable construct in the lines changed since v1.");
     must[not `baseline in key .tst.testState.mut.handed; "nothing is started"];
     must[not `tools in key .tst.testState.mut.handed; "and nothing is required"];
+  };
+
+  should["publish an empty JSON report and fail a requested minimum when no mutants are eligible"]{
+    root: .tst.testState.mut.runSetup enlist `killed;
+    .tst.registerCleanup[{[p] system "rm -rf ",.utl.shellQuote p}; enlist root];
+    `.tst.app.mutators mock "logical";
+    `.tst.app.mutationMin mock 0;
+    `.tst.app.reportFormats mock enlist `json;
+    `.resq.config.outDir mock root,"/report";
+    code: .tst.mutate.run enlist root,"/src/calc.q";
+    report: .j.k "\n" sv read0 hsym `$root,"/report/mutation-report.json";
+    code musteq 1;
+    report[`summary;`mutants] musteq 0f;
+    must[null report[`summary;`score]; "zero candidates have no score"];
+    count[report`mutants] musteq 0;
+    must[not `baseline in key .tst.testState.mut.handed; "no child runs"];
   };
 
   should["name a test file that is left out, and stop when none can be used"]{

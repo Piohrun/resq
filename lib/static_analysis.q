@@ -268,3 +268,64 @@
     i+: 1;
   ];
   0!fns }
+
+/ A projection hole and an explicit (::) compare equal in q. Only the hole
+/ makes a projection; serializing the parse-tree item preserves that distinction.
+.tst.static.holeBytes: -8!enlist first 1_parse "f[;]";
+.tst.static.isHole:{[item]
+    if[101h<>type item;:0b];
+    .tst.static.holeBytes ~ -8!enlist item
+ };
+
+.tst.static.qualified:{[ns;name]
+    s:string name;
+    $[(0=count ns) or s like ".*";name;`$ns,".",s]
+ };
+
+/ A named base must be a known callable: orders[;1] can instead index data.
+.tst.static.callableOperand:{[ns;known;operand]
+    if[-11h=type operand;:.tst.static.qualified[ns;operand] in known];
+    (type operand) in 100 101 102h
+ };
+
+.tst.static.coverageDerived:{[ns;known;assignment]
+    if[not (0h=type assignment) and 3=count assignment;:()];
+    if[not ((:)~first assignment) and -11h=type assignment 1;:()];
+    rhs:assignment 2;
+    if[not 0h=type rhs;:()];
+    if[2>count rhs;:()];
+    operands:1_rhs;
+    valid:$[(')~first rhs;
+        (2=count operands) and all .tst.static.callableOperand[ns;known;] each operands;
+        (.tst.static.callableOperand[ns;known;first rhs]) and any .tst.static.isHole each operands];
+    $[valid;(.tst.static.qualified[ns;assignment 1];rhs);()]
+ };
+
+/ Coverage also inventories explicit projections and compositions, including
+/ unloaded modules. Parse source without evaluating assignments or their args.
+.tst.static.coverageDefinitions:{[file]
+    raw:.tst.static.exploreFile file;
+    result:select name,line from raw;
+    result[`expression]:(count result)#enlist ();
+    h:$[10h=type file;hsym `$file;file];
+    lines:read0 h;
+    nsAt:.tst.qlex.namespacesByLine lines;
+    groups:.tst.groupStatements .tst.qlex.lexableLines lines;
+    known:key @[get;`.tst.coverageSourceBodies;{()!()}];
+    i:0;
+    while[i<count groups;
+        st:groups i;
+        code:"\n" sv st 1;
+        if[(":" in code) and any code in "['";
+            tree:@[parse;code;{()}];
+            assignments:$[(0h=type tree) and ";"~first tree;1_tree;enlist tree];
+            found:.tst.static.coverageDerived[nsAt[st[0]-1];known,result`name;] each assignments;
+            found:found where 0<count each found;
+            if[count found;
+                added:([]name:first each found;line:(count found)#st 0;expression:last each found);
+                result,:added]];
+        i+:1];
+    / Match exploreFile's last-definition ownership for repeated names.
+    result:`line xasc result;
+    `line xasc 0!select last line,last expression by name from result
+ };

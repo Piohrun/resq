@@ -35,6 +35,15 @@
     should["restore host state after a framework setup exception"]{
         .tst.testState.embedded.run "setupFailure";
     };
+    should["preserve existing default root aliases while binding DSL in test source"]{
+        .tst.testState.embedded.run "rootAliases";
+    };
+    should["restore partition state after a directory fixture with and without a host database"]{
+        .tst.testState.embedded.run "partitionState";
+    };
+    should["set up and tear down a null-valued session fixture exactly once"]{
+        .tst.testState.embedded.run "nullSession";
+    };
     should["preserve host root globals when .resq.noRootExports is enabled"]{
         wd:first system "mktemp -d ",.utl.shellQuote[.utl.tempRoot[],"/resq-emb-noroot-XXXXXXXX"];
         .tst.registerCleanup[{system "rm -rf -- ",.utl.shellQuote x};enlist wd];

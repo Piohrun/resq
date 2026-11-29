@@ -115,6 +115,13 @@ Watch re-runs tests in the same q process, and `-isolate` does not apply to it. 
 | `.utl.require`, `.resq.require` | Yes: watch forgets the watched files these have loaded before each re-run |
 | Your own loader that skips files it has already loaded | No: the right tests re-run, against the old definitions |
 
+When a watched file deletes or renames a directly assigned q lambda, watch
+checks the live function's source file and binding name before removing the old
+definition. The same check applies to deleted files. A replacement installed by
+a different source file is preserved. Tables, other application state, and
+functions created dynamically without source metadata keep their in-process
+lifetime.
+
 resQ cannot reset a cache it does not own. If your loader keeps one, clear it in the test file before loading, or load the file under test with `\l`.
 
 ### Poll interval

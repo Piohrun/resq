@@ -332,6 +332,15 @@ $[.resq.hasQutil; .utl.require: .resq.requireOrQutil; .resq.offerUtl[`require; .
     not (1b ~ @[get; `.resq.noRootExports; 0b]) or any env ~/: (enlist "1"; "true"; "TRUE")
  };
 
+/ The root is shared with the host application. Test source binds to the
+/ canonical .tst DSL, so it can still use names that the host already owns.
+.resq.installRootDsl:{[exports]
+    if[not .resq.exportRootDsl[]; :()];
+    names:(key exports) except key `.;
+    {[k;v] (` sv `.,k) set v}'[names;exports names];
+    ::
+ };
+
 / Canonical empty results table. Defined here so every module (bootstrap
 / order: bootstrap -> init -> dsl/internals -> runner) can call it without
 / re-typing the schema. Returns a fresh table each call -- it's a builder,

@@ -55,7 +55,7 @@ def run(
         "-quarantine-file", str(work / "quarantine.json"), *flags,
     ]
     completed = subprocess.run(
-        command, cwd=ROOT, env=env, text=True, capture_output=True,
+        command, cwd=work, env=env, text=True, capture_output=True,
         stdin=subprocess.DEVNULL, check=False, timeout=90,
     )
     if completed.returncode != expected:
@@ -144,6 +144,16 @@ def main() -> int:
         if "inventory-incomplete" not in partial_gate["snapshotInventory"]["gate"]["reasons"]:
             raise AssertionError("CI gate accepted a partial inventory")
 
+        single, _, single_out = run(
+            args.q, work, tests / "test_a.q", "05-single-file", ["-strict", "-snapshot-audit"], 0,
+        )
+        if single["snapshotInventory"]["completenessReasons"] != ["partial-test-paths"]:
+            raise AssertionError("one of two files produced an authoritative snapshot inventory")
+        if status_map(single)["text:beta"] != "unverified":
+            raise AssertionError("the unselected suite's snapshot was classified as obsolete")
+        if invoke_pruner(single_out / "snapshot-manifest.json", work / "trash").returncode == 0:
+            raise AssertionError("pruner accepted a single-file audit of a larger suite")
+
         shard_reports = []
         for index in range(2):
             report, _, out = run(
@@ -163,8 +173,10 @@ def main() -> int:
             raise AssertionError(
                 "merged snapshot inventory lost the member incompleteness reason"
             )
-        if status_map(merged) != expected:
-            raise AssertionError("merged snapshot classifications differ from unsharded audit")
+        if status_map(merged) != {**expected, "binary:obsolete": "unverified"}:
+            raise AssertionError("partial merged inventory mislabeled unseen snapshots")
+        if merged_inventory["counts"]["unverified"] != 1:
+            raise AssertionError("partial shards double-counted unverified snapshots")
 
         manifest = audit_out / "snapshot-manifest.json"
         trash = work / "trash"

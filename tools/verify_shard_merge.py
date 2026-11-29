@@ -44,10 +44,10 @@ def private_state(output: Path) -> list[str]:
 
 def run(
     q_executable: str, output: Path, flags: list[str], *, fixture: Path = FIXTURE,
-    expected_codes: set[int] = {0},
+    expected_codes: set[int] = {0}, strict: bool = True,
 ) -> dict[str, Any]:
     command = [
-        str(ROOT / "bin/resq"), "test", str(fixture), "-strict", "-json", "-quiet",
+        str(ROOT / "bin/resq"), "test", str(fixture), *(["-strict"] if strict else []), "-json", "-quiet",
         "-outDir", str(output), *private_state(output), *flags,
     ]
     environment = dict(os.environ)
@@ -143,9 +143,57 @@ def merged(root: Path, name: str, reports: list[Path]) -> dict[str, Any]:
     return report
 
 
+def verify_empty_and_rerun_shards(q_executable: str, root: Path) -> None:
+    fixture = root / "test_boundary.q"
+    fixture.write_text('.tst.desc["single"]{ should["one"]{ 1 musteq 1 }; };\n', encoding="utf-8")
+    for unit in ("test", "case"):
+        counts = []
+        for index in range(2):
+            flags = ["-isolate", "-shard-unit", unit, "-shard-count", "2", "-shard-index", str(index)]
+            member = run(q_executable, root / f"single-{unit}-{index}", flags, fixture=fixture)
+            counts.append(len(member["tests"]))
+        if sorted(counts) != [0, 1]:
+            raise RuntimeError(f"{unit} sharding lost or duplicated the single test: {counts}")
+
+    fixture.write_text("/ no tests declared\n", encoding="utf-8")
+    paths = []
+    for index in range(2):
+        output = root / f"empty-{index}"
+        run(q_executable, output, ["-shard-count", "2", "-shard-index", str(index)],
+            fixture=fixture, expected_codes={0, 1}, strict=False)
+        paths.append(output / "test-results.json")
+    aggregate = subprocess.run(
+        [str(ROOT / "bin/resq-merge"), *map(str, paths), "--out-dir", str(root / "empty-merged")],
+        capture_output=True, text=True, check=False, timeout=30,
+    )
+    if aggregate.returncode != 1:
+        raise RuntimeError(f"all-empty topology returned {aggregate.returncode}: {aggregate.stdout} {aggregate.stderr}")
+
+    # Choose a shard with at least two tests, regardless of the fixture's absolute
+    # temp path. A cached failure on that shard must exclude its passing neighbors.
+    names = [f"row {n}" for n in range(4)]
+    def fixture_text(failing: str) -> str:
+        rows = [f'  should["{name}"]{{ 1 musteq {int(name != failing)}; }};' for name in names]
+        return '.tst.desc["rerun"]{\n' + "\n".join(rows) + '\n};\n'
+
+    fixture.write_text(fixture_text(""), encoding="utf-8")
+    flags = ["-shard-unit", "test", "-shard-count", "2"]
+    first = run(q_executable, root / "inventory", [*flags, "-shard-index", "0"], fixture=fixture)
+    index = 0 if len(first["tests"]) >= 2 else 1
+    failed = next(row["description"] for row in first["manifest"]["tests"] if row["assignedShard"] == index)
+    fixture.write_text(fixture_text(failed), encoding="utf-8")
+    flags.extend(["-shard-index", str(index)])
+    output = root / "rerun"
+    baseline = run(q_executable, output, flags, fixture=fixture, expected_codes={1})
+    rerun = run(q_executable, output, [*flags, "-isolate", "-last-failed"], fixture=fixture, expected_codes={1})
+    if len(baseline["tests"]) < 2 or [row["description"] for row in rerun["tests"]] != [failed]:
+        raise RuntimeError("isolated sharded last-failed did not select the one cached failure")
+
+
 def verify(q_executable: str) -> None:
     with tempfile.TemporaryDirectory(prefix="resq-shard-merge-") as directory:
         root = Path(directory)
+        verify_empty_and_rerun_shards(q_executable, root)
         baseline = run(q_executable, root / "baseline", [])
         expected = verdict(baseline)
         if len(expected) != 8 or baseline["summary"]["assertionCount"] != 18:

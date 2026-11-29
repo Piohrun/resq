@@ -1459,7 +1459,9 @@
     registered: distinct @[get; `.tst.app.sandboxNamespaces; {`symbol$()}];
     {[ns]
         full: `$".", string ns;
-        @[{[n] members: key n; if[count members; ![n; (); 0b; members]]}; full; {[e] ::}];
+        / Deleting the last member of a homogeneous dictionary can leave
+        / typed empty values, which q cannot traverse as a namespace on reuse.
+        @[{[n] n set (`symbol$())!()};full;{[e] ::}];
     } each registered;
     .tst.app.sandboxNamespaces: `symbol$();
  };

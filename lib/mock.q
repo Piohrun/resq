@@ -74,7 +74,9 @@
 / Is this name a view (`name::expression`)? q keeps views in the root
 / namespace, by bare name.
 .tst.isView:{[fqn]
-    if[(string fqn) like ".*"; :0b];
+    / `..name and `name address the same root member.
+    name:string fqn;
+    if[name like "..*"; fqn:`$2 _ name];
     fqn in views `.
  };
 

@@ -732,6 +732,7 @@
     out: .tst.testState.cliEdge.run[edgeDir; "test \"\""];
     (last out) musteq "exit=1";
     ((first out) like "CLI ERROR: an empty path was given.*") musteq 1b;
+    (count out) musteq 2;
   };
 
   should["warn when an isolate option is given without -isolate"]{

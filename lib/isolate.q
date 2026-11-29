@@ -256,14 +256,11 @@
 / a kill from outside: it counts as a timeout only when the child was still
 / there at the deadline processCommand wrote down.
 .tst.isolate.supervisorTimedOut:{[wd]
-    captured:.tst.isolate.readCaptured wd;
-    if[0 < count ss[captured; "timeout: sending signal "]; :1b];
+    supervisor:@[read0;hsym `$wd,"/supervisor.txt";{[e] ()}];
+    if[any supervisor like "*timeout: sending signal *"; :1b];
     code: .tst.isolate.readExitCode wd;
     if[(124 = code) and not .tst.isolate.timeoutVerbose; :1b];
-    / The verbose line can be missing from what is read back: only the two
-    / ends of the output are, and a child that prints in a loop writes more
-    / than that between the line and its own end. Then the clock decides,
-    / as it does for a timeout that cannot be verbose.
+    / Use the clock when the supervisor left no signal diagnostic.
     if[not code in 124 137; :0b];
     stamp: {[wd;name] "J"$first @[read0; hsym `$wd, "/", name; {[e] enlist ""}]}[wd];
     deadline: stamp "deadline.txt";
@@ -449,7 +446,12 @@
         $[`runId in key state;.tst.toString state`runId;""];
         $[`updatedAt in key state;.tst.toString state`updatedAt;""];
         "j"$count ids;"j"$count ids;ids);
-    .tst.atomicWriteJson[.tst.isolate.privateRerunPath wd;doc;`isolation]
+    path:.tst.isolate.privateRerunPath wd;
+    / File sharding is performed only by the parent. Test/case children also
+    / apply their shard coordinates when deriving the state filename.
+    if[not `file~@[get;`.tst.app.shardUnit;`file];
+        path:.tst.rerunShardedPath[path;@[get;`.tst.app.shardIndex;0j];@[get;`.tst.app.shardCount;1j]]];
+    .tst.atomicWriteJson[path;doc;`isolation]
  };
 
 / A child owns one file, while suite/tag selection is global to the parent run.
@@ -465,12 +467,14 @@
  };
 
 / Forward active q runtime flags from the parent process into isolated and
-/ mutation children so `-s`, `-w`, `-z`, `-g`, `-P`, `-T`, `-W` apply
+/ mutation children so `-s`, `-S`, `-w`, `-z`, `-g`, `-P`, `-T`, `-W` apply
 / consistently across normal, isolated, and mutation runs.
 .tst.isolate.qRuntimeFlags:{[]
     flags: ();
     s: @[system; "s"; {0i}];
     if[0i <> s; flags,: ("-s"; string s)];
+    seed: system "S";
+    flags,: ("-S"; string seed);
     w: @[system; "w"; {0 0 0 0 0 0j}];
     if[(3 < count w) and 0j < w 3;
         wMb: "j"$w[3] div 1048576;
@@ -574,6 +578,7 @@
     @[hdel; hsym `$wd, "/out.txt.keep"; {}];
     @[hdel; hsym `$wd, "/test-results.json"; {}];
     @[hdel; hsym `$wd, "/rc.txt"; {}];
+    @[hdel; hsym `$wd, "/supervisor.txt"; {}];
     @[hdel; hsym `$wd, "/progress.txt"; {}];
     @[hdel; hsym `$wd, "/partial-results.json"; {}];
     @[hdel; hsym `$wd, "/leftover.txt"; {}];
@@ -588,7 +593,8 @@
     childArgv: .tst.isolate.childArgv[file; wd];
     timedArgv: (enlist .tst.isolate.timeoutExe),
         $[.tst.isolate.timeoutVerbose; enlist "--verbose"; ()],
-        ("-k"; .tst.toString .tst.isolate.killAfter; string timeoutSecs), childArgv;
+        ("-k"; .tst.toString .tst.isolate.killAfter; string timeoutSecs;
+         .tst.isolate.shExe; "-c"; "exec \"$@\" 2>&1"; "resq-child"), childArgv;
     / When the supervisor would stop this child, in Unix seconds, for when
     / the timeout command's own word is not there to read (see
     / supervisorTimedOut).
@@ -600,7 +606,10 @@
     "LC_ALL=C RESQ_RUN_GUARD_DIR='' ", .tst.isolate.shellCommand[timedArgv],
         / Appended, not truncated on open: outputWatch can then cut the file
         / while the child writes, and the next write lands at the new end.
-        " < /dev/null >> ", .resq.util.shellQuote[wd, "/out.txt"], " 2>&1"
+        / Only timeout writes supervisor.txt. The exec above joins the child's
+        / stderr to its stdout before starting q.
+        " < /dev/null >> ", .resq.util.shellQuote[wd, "/out.txt"],
+        " 2> ", .resq.util.shellQuote[wd, "/supervisor.txt"]
  };
 
 / A child's output goes to a file in its scratch directory, and nothing
@@ -1347,7 +1356,7 @@
 
     .tst.isolate.dropChildStrict[];
     if[not `file~@[get;`.tst.app.shardUnit;`file];
-        .tst.app.emptyShard:(0<count files) and 0=count .resq.state.results];
+        .tst.app.emptyShard:(0<count unitKeys) and 0=count selectedUnitKeys];
     .tst.app.expectationsRan: .tst.isolate.executedCount[];
     .tst.isolate.addGlobalStrict[];
     / Isolation children emit raw result rows. Apply evidence and quarantine
@@ -1362,7 +1371,7 @@
     anyFailure:$[count resultRows;any .tst.rowBlocksRun each resultRows;0b];
     noResults: 0 = count .resq.state.results;
     exitCode: $[hasLoadError; .resq.EXIT.LOAD_ERROR;
-                (0=n) and 1b~@[get;`.tst.app.emptyShard;0b]; .resq.EXIT.PASS;
+                noResults and 1b~@[get;`.tst.app.emptyShard;0b]; .resq.EXIT.PASS;
                 0 = n; .resq.EXIT.NO_TESTS;
                 unavailable; .resq.EXIT.FAIL;
                 noResults; .resq.EXIT.FAIL;

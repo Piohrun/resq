@@ -27,7 +27,7 @@
 / modules stay loaded.
 .tst.watch.forgetLoaded:{[]
     canon: .tst.loadGraph.canonical[system "cd"];
-    tracked: `$canon each key .tst.watch.fileStates;
+    tracked: `$canon each (key .tst.watch.fileStates), .tst.watch.deletedFiles;
     own: (canon .resq.PKGLOADING), "/";
     prune: {[canon;tracked;own;loaded]
         if[0 = count loaded; :loaded];
@@ -367,9 +367,74 @@
     out
  };
 
+/ Recover the candidate names from the old and new lexical scans. A name alone
+/ never authorizes deletion: native q lambdas also carry their binding and
+/ source filename, checked again against the live value immediately below.
+.tst.watch.declarations:{[lx]
+    cx:.tst.loadGraph.context lx;
+    code:cx`code;
+    opens:where code="{";
+    names:{[cx;code;at]
+        name:.tst.loadGraph.definedName[cx;at];
+        if[count name; :name];
+        / Also accept a literal symbol on the left of infix set.
+        endSet:.tst.loadGraph.lastNot[code;at;" \t"];
+        if[not "set"~code[endSet-2 1 0]; :""];
+        endName:.tst.loadGraph.lastNot[code;endSet-2;" \t"];
+        startName:0^1+.tst.loadGraph.lastNot[code;endName;.tst.loadGraph.idChars];
+        if[not "`"=code startName-1; :""];
+        name:code startName+til 1+endName-startName;
+        if[not .tst.static.validFunctionName name; :""];
+        ns:.tst.loadGraph.nsAt[cx;startName];
+        $[("."=first name) or 0=count ns; name; ns,".",name]
+    }[cx;code;] each opens;
+    lines:1+lx[`starts] bin opens;
+    / q records a source line but no binding name for a literal infix set.
+    / If two lambdas start on the same line it cannot distinguish them by line.
+    duplicateLines:lines where not differ lines;
+    unambiguous:not lines in duplicateLines;
+    keep:where (0=cx[`bBefore] opens) and 0<count each names;
+    ([] name:`$names keep; line:lines keep; uniqueLine:unambiguous keep)
+ };
+
+.tst.watch.dropOwned:{[cwd;file;decl]
+    binding:string name:decl`name;
+    if[not "."=first binding; binding:"..",binding];
+    fn:@[get;`$binding;{[e] ::}];
+    if[not 100h=type fn; :()];
+    / Trailing q source metadata is (binding; file; line; body). Aliases
+    / can share the same body and file while belonging to a different name.
+    sourceInfo:-4#value fn;
+    if[not 10h=type sourceInfo 1; :()];
+    if[0=count sourceInfo 1; :()];
+    named:binding~sourceInfo 0;
+    byLine:(()~sourceInfo 0) and decl[`uniqueLine] and decl[`line]=sourceInfo 2;
+    if[not named or byLine; :()];
+    if[file~.tst.loadGraph.canonical[cwd;sourceInfo 1]; .tst.deleteVar name];
+ };
+
+.tst.watch.dropRemoved:{[f]
+    cwd:system "cd";
+    path:.tst.loadGraph.canonical[cwd;f];
+    k:`$path;
+    if[not k in key .tst.loadGraph.cache; :()];
+    previous:.tst.watch.declarations .tst.loadGraph.cache[k] 1;
+    if[0=count previous; :()];
+    own:.tst.loadGraph.canonical[cwd;.resq.PKGLOADING],"/";
+    if[own~(count own)#path; :()];
+    current:`symbol$();
+    if[f in key .tst.watch.fileStates;
+        pair:.tst.loadGraph.lexFile[path;.tst.watch.fileStates f];
+        if[pair[0;`unreadable]; :()];
+        current:(.tst.watch.declarations first pair)`name];
+    .tst.watch.dropOwned[cwd;path;] each previous where not previous[`name] in current;
+ };
+
 / Run tests for changed files
 .tst.watch.onChanges:{[files]
     -1 ">> Changes detected in: ", ", " sv string files;
+    / plan refreshes the graph and evicts deleted files. Use its old scan first.
+    .tst.watch.dropRemoved each files;
     plan: .tst.watch.plan files;
     -1 each plan`notes;
     $[plan[`all] or 0=count plan`tests;

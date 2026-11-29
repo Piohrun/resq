@@ -463,28 +463,7 @@ asserts[`mustMatchTextSnapshot]:    asserts[`mustmatchst];
 asserts[`mustMatchIgnoringOrder]:   asserts[`mustmatchignoringorder];
 
 \d .
-if[.resq.exportRootDsl[];
-    must: .tst.asserts[`must];
-    musteq: .tst.asserts[`musteq];
-    mustmatch: .tst.asserts[`mustmatch];
-    mustmatchs: .tst.asserts[`mustmatchs];
-    mustmatchst: .tst.asserts[`mustmatchst];
-    mustnmatch: .tst.asserts[`mustnmatch];
-    mustne: .tst.asserts[`mustne];
-    mustlt: .tst.asserts[`mustlt];
-    mustgt: .tst.asserts[`mustgt];
-    mustlike: .tst.asserts[`mustlike];
-    mustin: .tst.asserts[`mustin];
-    mustnin: .tst.asserts[`mustnin];
-    mustwithin: .tst.asserts[`mustwithin];
-    mustdelta: .tst.asserts[`mustdelta];
-    mustthrow: .tst.asserts[`mustthrow];
-    mustnotthrow: .tst.asserts[`mustnotthrow];
-    mustmatchignoringorder: .tst.asserts[`mustmatchignoringorder];
-    mustincludecols: .tst.asserts[`mustincludecols];
-    mustBeFasterThan: .tst.asserts[`mustBeFasterThan];
-    mustAllocLessThan: .tst.asserts[`mustAllocLessThan];
-    mustHaveBeenCalledWith: .tst.asserts[`mustHaveBeenCalledWith]];
+.resq.installRootDsl .tst.asserts;
 
 / The explicit spelling of every assertion: .tst.musteq[actual;expected]. The
 / loader's own error text, the troubleshooting guide and the API reference all
@@ -492,13 +471,3 @@ if[.resq.exportRootDsl[];
 / only the two snapshot assertions were defined, so following the advice
 / ended in "Error: .tst.musteq".
 {[name] (` sv `.tst,name) set .tst.asserts name} each key .tst.asserts;
-
-/ Additive camelCase root aliases (compat). Assigned after targets exist.
-if[.resq.exportRootDsl[];
-    mustEqual: .tst.asserts[`mustEqual];
-    mustNotEqual: .tst.asserts[`mustNotEqual];
-    mustLessThan: .tst.asserts[`mustLessThan];
-    mustGreaterThan: .tst.asserts[`mustGreaterThan];
-    mustMatchSnapshot: .tst.asserts[`mustMatchSnapshot];
-    mustMatchTextSnapshot: .tst.asserts[`mustMatchTextSnapshot];
-    mustMatchIgnoringOrder: .tst.asserts[`mustMatchIgnoringOrder]];

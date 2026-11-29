@@ -5,16 +5,19 @@
 / malformed history falls back to the complete selected suite.
 .tst.rerunStateVersion:2;
 
+.tst.rerunShardedPath:{[configured;shardIndex;shardCount]
+    if[shardCount<=1; :configured];
+    suffix:".shard-",string[shardIndex],"-of-",string shardCount;
+    $[configured like "*.json";
+        ((count[configured]-5)#configured),suffix,".json";
+        configured,suffix]
+ };
+
 .tst.rerunStatePath:{[]
-    configured:.tst.toString @[get;`.tst.app.stateFile;{".resq/last-run.json"}];
+    configured:.tst.rerunShardedPath[
+        .tst.toString @[get;`.tst.app.stateFile;{".resq/last-run.json"}];
+        @[get;`.tst.app.shardIndex;0j];@[get;`.tst.app.shardCount;1j]];
     base:.tst.toString @[get;`.tst.app.baseDir;{system "cd"}];
-    shardCount:"j"$@[get;`.tst.app.shardCount;1j];
-    shardIndex:"j"$@[get;`.tst.app.shardIndex;0j];
-    if[shardCount>1;
-        suffix:".shard-",string[shardIndex],"-of-",string shardCount;
-        configured:$[configured like "*.json";
-            ((count[configured]-5)#configured),suffix,".json";
-            configured,suffix]];
     $[count[configured] and "/"=first configured;
         .resq.util.normalizePath configured;
         .resq.util.normalizePath base,"/",configured]

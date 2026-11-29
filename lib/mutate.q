@@ -1161,6 +1161,12 @@ if[not `parent in key `.tst.mutate; .tst.mutate.parent: 0b];
     if[0=count mutants;
         .tst.mutate.out "  Nothing to mutate: no named function with a mutable construct in ",
             $[count ref; "the lines changed since ",ref; "the selected source"],".";
+        if[`json in .tst.app.reportFormats;
+            .tst.mutate.provenanceRecord:.tst.mutate.provenance[system "cd";()];
+            .tst.mutate.writeJson[();fns;();.tst.mutate.summary ([] status:`symbol$());()]];
+        if[not null .tst.app.mutationMin;
+            .tst.mutate.out "  Cannot evaluate -mutation-min: no mutants were selected.";
+            :.resq.EXIT.FAIL];
         :.resq.EXIT.PASS];
     .tst.mutate.out "  Source: ",string[count distinct fns`file]," file(s), ",string[count fns],
         " function(s), ",string[count mutants]," mutant(s)",

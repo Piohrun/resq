@@ -4,6 +4,7 @@ if["qutil"~.z.x 1;
     .utl.DEBUG:1b;
     .utl.PKGLOADING:"host-package";
     .utl.FILELOADING:`:host.q];
+if["rootAliases"~.z.x 1; before:11;after:22;should:33;musteq:44;mock:55];
 system "l ",(.z.x 0),"/lib/init.q";
 .host.check:{[ok;message]if[not ok;'message]};
 .host.write:{[path;lines](hsym `$path) 0: lines};
@@ -148,6 +149,49 @@ setenv[`TMPDIR;.host.beforeCwd];
     .host.expect["test_good.q";()!();0;1];
  };
 
+.host.coverageCallbacks:{[opts]
+    .host.write["callbacks.q";(
+        "\\d .hostapp";
+        "registrations:0;";
+        "price:{[x] x+20};if[1b;registrations+:1];";
+        "make:{[] {[x] $[x>0;x+1;0]}};";
+        "location:{[]first -3#value .z.s};";
+        "recur:{[x]$[x>0;1+.z.s[x-1];0]};";
+        "entry:{[x] x+1};";
+        "entry:(entry;\"pricing-v2\");";
+        "\\d .")];
+    .host.write["test_callbacks.q";(
+        "\\l callbacks.q";
+        ".hostapp.saved:.hostapp.price;";
+        ".hostapp.inner:.hostapp.make[];";
+        ".tst.desc[\"callbacks\"]{should[\"preserves registrations and types\"]{";
+        "  .hostapp.registrations musteq 1; type[.hostapp.price] musteq 100h;";
+        "  .hostapp.saved[1] musteq 21; .hostapp.inner[1] musteq 2;";
+        "  .hostapp.recur[2] musteq 2; (.hostapp.location[] like \"*/callbacks.q\") musteq 1b;";
+        "  .hostapp.entry[1] musteq \"pricing-v2\"}};")];
+    opts[`coverageSources]:enlist "callbacks.q";
+    {[opts;mode]
+        opts:opts,`covStatements`covBranches!(mode;mode);
+        .host.expect["test_callbacks.q";opts;0;1];
+        if[mode;
+            summary:(.j.k raze read0 `:coverage/coverage.json)`summary;
+            .host.check[summary[`functionsFound]=summary`statementFunctionsEligible;
+                "runtime files and explicit roots used different denominators"];
+            .host.check[not null summary`statementFunctionsInstrumented;
+                "a file with no calls erased the instrumentation count"]];
+        .host.check[21=.hostapp.price 1;"named function broke after coverage"];
+        .hostapp.price:{[x]x+300};
+        .host.check[21=.hostapp.saved 1;"captured callback depended on restored name or helpers"];
+        .host.check[0=.hostapp.inner -1;"escaped lambda retained probes from a finished run"];
+    }[opts;] each 01b;
+    .host.write["test_overlay.q";(
+        ".hostapp.teamLoad:{[file]system \"l \",file};";
+        ".hostapp.teamLoad \"callbacks.q\";";
+        ".hostapp.price:{[x]x+300};";
+        ".tst.desc[\"overlay\"]{should[\"uses installed implementation\"]{.hostapp.price[1] musteq 301}};")];
+    .host.expect["test_overlay.q";opts,`covStatements`covBranches!11b;0;1];
+    .host.check[301=.hostapp.price 1;"coverage replaced the installed pricing overlay"];
+ };
 .host.coverage:{[]
     .host.write["source.q";("\\d .application";"covered:{[x]x+1};";"\\d .")];
     .utl.require (system "cd"),"/source.q";
@@ -160,6 +204,7 @@ setenv[`TMPDIR;.host.beforeCwd];
     .host.check[.utl.pathExists "coverage/coverage.json";"coverage evidence missing"];
     .host.expect["test_coverage.q";opts;0;1];
     .host.check[original~.application.covered;"second coverage wrapper leaked"];
+    .host.coverageCallbacks opts;
     / A failed coverage helper must not strand a wrapper whose state is removed.
     .resq.require .resq.HOME,"/lib/coverage.q";
     .host.original:original;
@@ -210,6 +255,60 @@ setenv[`TMPDIR;.host.beforeCwd];
     .utl.require (system "cd"),"/module.q";
     .host.check[42=.application.qutilLoaded;"host loader broken"];
     .host.check[.utl.DEBUG;"host debug option changed"];
+ };
+
+.host.rootAliases:{[]
+    names:`before`after`should`musteq`mock;
+    .host.check[11 22 33 44 55~get each ` sv' `.,'names;"initialization replaced a host alias"];
+    .host.expect["test_good.q";()!();0;1];
+    .host.check[11 22 33 44 55~get each ` sv' `.,'names;"test-source DSL replaced a host alias"];
+ };
+
+.host.nullSession:{[]
+    .host.write["test_session.q";(
+        ".tst.registerFixtureWithOpts[`resource;0;`scope`setup`teardown!(`session;";
+        "  {[x] h:hopen `:setup;neg[h] \"setup\";hclose h;(::)};";
+        "  {[x] h:hopen `:teardown;neg[h] \"teardown\";hclose h})];";
+        ".tst.desc[\"null session fixture\"]{";
+        " should[\"first\"]{[resource] resource musteq (::)};";
+        " should[\"second\"]{[resource] resource musteq (::)};";
+        "};")];
+    .host.expect["test_session.q";()!();0;2];
+    .host.check[(enlist "setup")~read0 `:setup;"session setup did not run exactly once"];
+    .host.check[(enlist "teardown")~read0 `:teardown;"session teardown did not run exactly once"];
+ };
+
+.host.partitionState:{[]
+    system "mkdir -p fixtures hostdb";
+    fixturePath:(.z.x 0),"/tests/fixture_tests/fixtures/a_fixture";
+    system "cp -R ",.utl.shellQuote[fixturePath]," fixtures/db";
+    .host.write["test_db.q";enlist ".tst.desc[\"db\"]{should[\"partition\"]{fixture `db; .Q.pv musteq enlist 2009.01.01}};"];
+    initial:get `.Q;
+    .host.expect["test_db.q";()!();0;1];
+    .host.check[initial~get `.Q;"fixture partition metadata leaked into a host without a database"];
+    / The host serves just its second partition via .Q.view.
+    day:fixturePath,"/2009.01.01";
+    system "cp -R ",.utl.shellQuote[day]," hostdb/2016.01.01";
+    system "cp -R ",.utl.shellQuote[day]," hostdb/2016.01.02";
+    testPath:.host.beforeCwd,"/test_db.q";
+    system "l hostdb";
+    .Q.view enlist 2016.01.02;
+    before:select from sometable;
+    result:.resq.run[testPath;()!()];
+    .host.check[0=result`exitCode;"host partition fixture run failed"];
+    .host.check[(enlist 2016.01.02)~.Q.pv;"host partition filter changed"];
+    .host.check[before~select from sometable;"host partition query changed"];
+    / Data-only database loading also imports extensionless objects. A host
+    / can change cwd after loading a database; restoring its table handles
+    / must never treat that unrelated directory as the database root.
+    dbDirectory:system "cd";
+    system "cd ",.host.beforeCwd;
+    `:resqUnrelatedCwdObject set 100;
+    .host.write[testPath;enlist ".tst.desc[\"cwd\"]{should[\"restore\"]{fixture `db;.tst.restoreDir[];must[not `resqUnrelatedCwdObject in key `.;\"loaded unrelated object\"]}};"];
+    result:.resq.run[testPath;()!()];
+    .host.check[0=result`exitCode;"fixture opened the caller's cwd as a database"];
+    system "cd ",dbDirectory;
+    .host.check[before~select from sometable;"host partition handle changed after cwd round trip"];
  };
 
 (get `$".host.",.z.x 1)[];

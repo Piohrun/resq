@@ -235,9 +235,10 @@ core and every recognized extension invariant; see the
 With `-snapshot-audit` or `-snapshot-gate`, the same inventory is also written
 as `snapshot-manifest.json`, and lifecycle events include one
 `snapshots.audited` event. A complete native shard set is recomputed by the
-strict merger; `complete` is true only when every member is complete,
-completeness/gate reasons are unioned, and unverified counts are summed.
-Individual shard manifests remain explicitly partial.
+strict merger. The merged inventory is complete only when every member is
+complete. It combines the reasons from all members and counts each identified
+unverified path once. If an older member provides only a count, its unlisted
+paths are included in the total. Individual shard manifests remain partial.
 
 Benchmark records use `benchmarkId` as their time-series key and retain the raw
 samples, workload, and environment fingerprint needed to replay a comparison.

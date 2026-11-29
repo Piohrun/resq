@@ -376,6 +376,33 @@
       system "rm -rf ", .utl.shellQuote .tst.testState.watchsel.root];
   };
 
+  should["delete only live functions bound by the deleted source"]{
+    `.tst.loadGraph.cache mock (`symbol$())!();
+    root:.tst.testState.watchsel.setup ("a.q";"b.q")!(
+      ("\\d ."; ".watchowned.old:{x+1};"; ".watchowned.replaced:{x+1};";
+       ".watchowned.aliased:{x+1};"; ".watchowned.kept:{x+1};";
+       "`.watchowned.byset set {x+1};"; "watchOwnedRoot:{x+1};";
+       "\\d .watchowned"; "`localset set {x+1};"; "\\d .");
+      enlist ".watchowned.replaced:{x+1};");
+    .tst.registerCleanup[{[names] .tst.deleteVar each names;};enlist
+      `.watchowned.old`.watchowned.replaced`.watchowned.aliased`.watchowned.kept`.watchowned.byset`.watchowned.localset`watchOwnedRoot];
+    a:.tst.testState.watchsel.sym "a.q";
+    .tst.watch.refreshGraph[];
+    .resq.util.loadQFile string a;
+    (.watchowned.localset 0) musteq 1;
+    .resq.util.loadQFile root,"/b.q";
+    / This alias's function comes from a.q but was defined under another name.
+    `.watchowned.aliased set .watchowned.kept;
+    hdel hsym a;
+    .tst.watch.fileStates:a _ .tst.watch.fileStates;
+    .tst.watch.deletedFiles:enlist a;
+    .tst.watch.onChanges enlist a;
+    must[not any `old`byset`localset`kept in key `.watchowned; "the removed native bindings are gone"];
+    must[not `watchOwnedRoot in key `.; "the root binding is gone"];
+    (.watchowned.replaced 0) musteq 1;
+    (.watchowned.aliased 0) musteq 1;
+  };
+
   should["rerun the test that loads a source file under another name"]{
     .tst.testState.watchsel.setup ("src/foo.q"; "tests/test_foo.q"; "tests/test_bar.q"; "tests/test_other.q")!(
       .tst.testState.watchsel.plain;
@@ -525,6 +552,8 @@
     own: .resq.PKGLOADING, "/mock.q";
     `.tst.watch.fileStates mock (`$"/proj/src/a.q"; `$own)!((1; "t"; ""); (1; "t"; ""));
     `.resq.loaded mock (""; "/proj/src/a.q"; ":/proj/src/a.q"; "/elsewhere/b.q"; own);
+    `.tst.watch.deletedFiles mock enlist `$"/proj/src/gone.q";
+    .resq.loaded,:enlist "/proj/src/gone.q";
     .tst.watch.forgetLoaded[];
     .resq.loaded mustmatch (""; "/elsewhere/b.q"; own);
   };
@@ -564,7 +593,7 @@
   (hsym `$app) 0: enlist ".watchsel.add:{[x;y] x+y};";
   (hsym `$other) 0: enlist ".watchsel.unused:{[x] x};";
   (hsym `$tf) 0: (".utl.require \"", app, "\";"; ".tst.desc[\"watch selection\"]{ should[\"pass\"]{ .watchsel.add[1;2] musteq 3 } };");
-  command: "timeout -k 2 15 q ", .utl.shellQuote[.resq.HOME, "/resq.q"],
+  command: "timeout -k 2 20 q ", .utl.shellQuote[.resq.HOME, "/resq.q"],
     " watch ", .utl.shellQuote[wd],
     " -state-file ", .utl.shellQuote[stateDir, "/last-run.json"],
     " -flake-history ", .utl.shellQuote[stateDir, "/flake.json"],
@@ -574,6 +603,7 @@
     "sleep 2; echo '/ edit' >> ", .utl.shellQuote[app], "; ",
     "sleep 3; echo '/ edit' >> ", .utl.shellQuote[other], "; ",
     "sleep 3; echo '.watchsel.add:{[x;y] x-y};' > ", .utl.shellQuote[app], "; ",
+    "sleep 3; echo '.watchsel.renamed:{[x;y] x-y};' > ", .utl.shellQuote[app], "; ",
     / Children first: once timeout itself is killed its q child is reparented,
     / pkill -P no longer finds it, and the watcher would run for ever.
     "sleep 3; pkill -KILL -P $watcher 2>/dev/null; kill -KILL $watcher 2>/dev/null; wait $watcher 2>/dev/null; true";
@@ -591,7 +621,7 @@
     shown: "\n" sv o;
     must[.tst.testState.watchchk.anyLike[o; "Load graph: 1 load"]; "the graph sees the test's load: ", shown];
     targeted: o where o like "*Running target tests:*";
-    must[2 = count targeted; "both edits to app.q are targeted runs: ", shown];
+    must[3 = count targeted; "edits to app.q are targeted runs: ", shown];
     must[all targeted like "*test_w.q"; "the targeted runs are the test that loads app.q: ", shown];
     must[.tst.testState.watchchk.anyLike[o; "No test file is known to load"]; "the unloaded file is called out: ", shown];
     must[.tst.testState.watchchk.anyLike[o; "Running ALL tests"]; "and falls back to the full suite: ", shown];
@@ -599,6 +629,8 @@
     must[passes = 2; "the first targeted run and the full suite ran the test green: ", shown];
     must[1 = sum o like "*1 total (0 passed, 1 failed*";
          "the broken edit was reloaded and turned the test red: ", shown];
+    must[1 = sum o like "*1 total (0 passed, 0 failed, 1 error*";
+         "calling the removed function after its rename must error: ", shown];
     must[not .tst.testState.watchchk.anyLike[o; "No test files found"]; "the full suite must find the tests: ", shown];
     must[not .tst.testState.watchchk.anyLike[o; "Error during test run"]; "no rerun may error: ", shown];
   };

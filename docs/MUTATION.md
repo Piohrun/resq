@@ -82,6 +82,11 @@ Some things are left alone on purpose:
 
 ## How It Runs
 
+If the selection has no eligible mutants, the score is unavailable. A requested
+`-mutation-min` then fails, including a minimum of zero. With `-json` the
+report records zero mutants and a null score. An ungated empty selection
+finishes successfully.
+
 No source file is edited or copied.
 
 1. **Baseline.** Each test file is run once on its own, unmutated, in a child process. A file that fails alone is left out and named, because a failure there under mutation would not be the mutant's doing. The same run records which target functions each test file calls.

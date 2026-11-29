@@ -561,7 +561,7 @@
         fData: .tst.coverageData[.tst.covSym];
         fData[`.covscratch.expl] musteq 2;
         fData[`.covscratch.impl] musteq 1;
-        must[not `.covscratch.zero in key fData; "an uncalled fn records no hit"];
+        fData[`.covscratch.zero] musteq 0j;
     };
 };
 
