@@ -234,22 +234,31 @@ export RESQ_ISOLATE_ROOT="$isolate_root"
 # A command started with & reads from /dev/null. discover -interactive asks
 # questions, so it is handed this script's own standard input.
 wants_input=0
+has_e=0
 for a in "${args[@]}"; do
-  case "$a" in -args|--args) break ;; -interactive|--interactive) wants_input=1 ;; esac
+  case "$a" in
+    -args|--args) break ;;
+    -interactive|--interactive) wants_input=1 ;;
+    -e) has_e=1 ;;
+  esac
 done
+e_args=()
+if [ "$has_e" = 0 ]; then
+  e_args=(-e 1)
+fi
 if command -v setsid >/dev/null 2>&1; then
   if [ "$wants_input" = 1 ]; then
-    setsid "$q_bin" "$RESQ_HOME/resq.q" -q "${args[@]}" -e 1 <&0 &
+    setsid "$q_bin" "$RESQ_HOME/resq.q" -q "${args[@]}" "${e_args[@]}" <&0 &
   else
-    setsid "$q_bin" "$RESQ_HOME/resq.q" -q "${args[@]}" -e 1 &
+    setsid "$q_bin" "$RESQ_HOME/resq.q" -q "${args[@]}" "${e_args[@]}" &
   fi
   child_pid=$!
   child_pgid=$child_pid
 else
   if [ "$wants_input" = 1 ]; then
-    "$q_bin" "$RESQ_HOME/resq.q" -q "${args[@]}" -e 1 <&0 &
+    "$q_bin" "$RESQ_HOME/resq.q" -q "${args[@]}" "${e_args[@]}" <&0 &
   else
-    "$q_bin" "$RESQ_HOME/resq.q" -q "${args[@]}" -e 1 &
+    "$q_bin" "$RESQ_HOME/resq.q" -q "${args[@]}" "${e_args[@]}" &
   fi
   child_pid=$!
 fi

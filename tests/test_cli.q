@@ -660,6 +660,19 @@
     status["test_red.q"; ""] musteq 1;
     status["missing.q"; "-noquit"] musteq 4;
   };
+
+  should["accept an explicit -e flag without passing a duplicate -e 1"]{
+    wd: .resq.util.tempRoot[], "/resq_eflag_", string[.z.i], "_", string `long$.z.p;
+    .resq.util.ensureDir wd;
+    .tst.registerCleanup[{[d] @[system; "rm -rf -- ", .resq.util.shellQuote d; {}]}; enlist wd];
+    (hsym `$wd, "/test_e.q") 0: enlist ".tst.desc[\"e\"]{ should[\"runs\"]{ 1 musteq 1 }; };";
+    runE: {[wd;flag]
+        cmd: "cd ", .resq.util.shellQuote[wd], " && ", .resq.util.shellQuote[.resq.HOME, "/bin/resq"],
+            " test test_e.q -e ", flag, " -quiet -state-file s.json -flake-history f.json -quarantine-file q.json -flake-proposal-file p.json < /dev/null 2>&1; echo exit=$?";
+        last @[system; "sh -c ", .resq.util.shellQuote cmd; {[e] enlist "exit=-1"}]}[wd];
+    runE["0"] musteq "exit=0";
+    runE["1"] musteq "exit=0";
+  };
  };
 
 / Mistakes on the command line that ended in a q error and a trace, or were
