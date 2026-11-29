@@ -50,3 +50,40 @@
     must[any out ~\: expected; "directory sequence differs; got: ", "\n" sv out];
   };
  };
+
+.tst.desc["normalizePath relative parent traversal"]{
+  should["preserve leading .. segments on relative paths"]{
+    .resq.util.normalizePath["../src/foo.q"] musteq "../src/foo.q";
+    .resq.util.normalizePath["../../a/b/../c"] musteq "../../a/c";
+    .resq.util.normalizePath["a/../.."] musteq "..";
+    .resq.util.normalizePath["a/.."] musteq ".";
+    .resq.util.normalizePath["./a/./b"] musteq "a/b";
+    .resq.util.normalizePath["/../../a/b/../c"] musteq "/a/c";
+    .resq.util.normalizePath["/"] musteq enlist "/";
+  };
+
+  should["resolve relative parent snapshot and benchmark paths against baseDir"]{
+    oldBase: @[get; `.tst.app.baseDir; {::}];
+    `.tst.app.baseDir set "/tmp/resq_proj/sub";
+    sPath: .tst.snapshotAbsolutePath "../snaps/a";
+    bPath: .tst.benchmarkAbsolutePath "../base.json";
+    if[not oldBase ~ (::); `.tst.app.baseDir set oldBase];
+    sPath musteq "/tmp/resq_proj/snaps/a";
+    bPath musteq "/tmp/resq_proj/base.json";
+  };
+
+  should["ensureDir creates relative parent directories in the parent, not cwd"]{
+    wd: .resq.util.tempRoot[], "/resq_norm_", string[.z.i], "_", string `long$.z.p;
+    sub: wd, "/sub";
+    .resq.util.ensureDir sub;
+    oldCwd: system "cd";
+    system "cd ", sub;
+    .resq.util.ensureDir "../sibling_dir";
+    system "cd ", oldCwd;
+    inParent: .resq.util.isDir wd, "/sibling_dir";
+    inSub: .resq.util.isDir sub, "/sibling_dir";
+    system "rm -rf -- ", .resq.util.shellQuote wd;
+    inParent musteq 1b;
+    inSub musteq 0b;
+  };
+ };

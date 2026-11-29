@@ -181,10 +181,17 @@ $[.resq.hasQutil; .utl.require: .resq.requireOrQutil; .resq.offerUtl[`require; .
 
 / Normalize path - resolve . and .. components
 .resq.util.normalizePath:{[path]
-    s: .resq.util.pathToString path;
+    s: (), .resq.util.pathToString path;
     parts: "/" vs s;
     isAbs: (count s) and "/" = first s;
-    stack: {[state;p] $[p ~ ".."; $[count state; -1 _ state; state]; (p ~ enlist ".") or (0 = count p); state; state, enlist p]}/[(); parts];
+    stack: {[isAbs;state;p]
+        $[p ~ "..";
+            $[(count state) and not (last state) ~ ".."; -1 _ state;
+              isAbs; state;
+              state, enlist ".."];
+          (p ~ enlist ".") or (0 = count p); state;
+          state, enlist p]
+    }[isAbs]/[(); parts];
     result: $[isAbs; "/"; ""], "/" sv stack;
     $[0 = count result; "."; result]
  };
