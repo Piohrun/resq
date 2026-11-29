@@ -964,10 +964,24 @@
 .tst.isolate.executedCount:{[]
     if[0 = count .resq.state.results; :0];
     status: .tst.normalizeResultStatus each .resq.state.results`status;
-    synthetic:`STRICT_MODE_FAILURE`FILE_LOAD_ERROR`ISOLATED_FILE_TIMEOUT`ISOLATED_FILE_DIED`ISOLATED_Q_STARTUP_ERROR`ISOLATED_REPORT_ERROR`ISOLATED_PROCESS_EXIT`ISOLATED_SETUP_ERROR`ISOLATED_HELPER_ERROR`ISOLATED_CLEANUP_ERROR`ISOLATION_UNAVAILABLE;
+    synthetic:`STRICT_MODE_FAILURE`FILE_LOAD_ERROR`ISOLATED_FILE_TIMEOUT`ISOLATED_FILE_DIED`ISOLATED_Q_STARTUP_ERROR`ISOLATED_REPORT_ERROR`ISOLATED_PROCESS_EXIT`ISOLATED_PROCESS_KILLED`ISOLATED_INFRASTRUCTURE_ERROR`ISOLATED_SETUP_ERROR`ISOLATED_HELPER_ERROR`ISOLATED_CLEANUP_ERROR`ISOLATION_UNAVAILABLE;
     executed: status in `pass`fail`error;
     generated: (.resq.state.results`suite) in synthetic;
     sum executed where not generated
+ };
+
+.tst.isolate.shouldHalt:{[]
+    if[not (1b ~ @[get; `.tst.app.failFast; 0b]) or (1b ~ @[get; `.tst.app.failHard; 0b]); :0b];
+    rows: .tst.resultRows .resq.state.results;
+    if[0 = count rows; :0b];
+    any {[r]
+        st: .tst.normalizeResultStatus r`status;
+        if[not st in `fail`error; :0b];
+        if[1b ~ @[get; `.tst.app.quarantineNonBlocking; 0b];
+            tid: .tst.toString $[`testId in key r; r`testId; ""];
+            if[(0 < count tid) and .tst.activeQuarantine tid; :0b]];
+        1b
+    } each rows
  };
 
 .tst.isolate.addGlobalStrict:{[]
@@ -1179,10 +1193,14 @@
     .tst.isolate.pooled: `files`timeout`next`flushed`wds`done!(
         files; timeoutSecs; 0; 0; n # enlist ""; n # 0b);
     source: {[]
+        if[.tst.isolate.shouldHalt[];
+            if[.tst.isolate.pooled[`next] < count .tst.isolate.pooled`files;
+                .tst.app.executionIncompleteReason: "fail-fast"];
+            :()];
         st: .tst.isolate.pooled;
         n: count st`files;
         job: ();
-        while[(0 = count job) and st[`next] < n;
+        while[(0 = count job) and (st[`next] < n) and not .tst.isolate.shouldHalt[];
             k: st`next;
             .tst.isolate.pooled[`next]: st[`next]: k + 1;
             wd: @[{[i] .tst.isolate.createScratch[]}; 0; {[err] ""}];
@@ -1276,6 +1294,9 @@
               kGroups: workers cut 1 + til n;
               {[timeoutSecs; n; fg; kg]
                   if[.resq.util.runInterrupted[]; :()];
+                  if[.tst.isolate.shouldHalt[];
+                      .tst.app.executionIncompleteReason: "fail-fast";
+                      :()];
                   .tst.isolate.upsertRows .tst.isolate.runGroup[fg; kg; timeoutSecs; n]
               }[timeoutSecs; n]'[fileGroups; kGroups] ]];
     ];
@@ -1356,7 +1377,8 @@
     if[(exitCode=.resq.EXIT.PASS) and anyFailure;
         exitCode:.resq.EXIT.FAIL;
         .tst.app.passed:0b];
-    .tst.app.executionState:`completed;
+    .tst.app.executionState:$[count .tst.toString
+        @[get;`.tst.app.executionIncompleteReason;""];`incomplete;`completed];
     .tst.runAllPhase.runSafely[`benchmarkRegression;.tst.applyBenchmarkRegression];
     .tst.applySnapshotAudit[];
     .tst.writeSnapshotInventory[];

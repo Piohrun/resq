@@ -1062,4 +1062,20 @@
     mutOut: @[system; "sh -c ", .resq.util.shellQuote mutCmd; {[e] enlist "exit=-1"}];
     (last mutOut) musteq "exit=0";
   };
+
+  should["stop launching remaining files under -isolate -ff after a failing file"]{
+    root: .resq.util.tempRoot[], "/resq_iso_ff_", string[.z.i], "_", string `long$.z.p;
+    .resq.util.ensureDir root;
+    .tst.registerCleanup[{[d] @[system; "rm -rf -- ", .resq.util.shellQuote d; {}]}; enlist root];
+    (hsym `$root, "/test_1.q") 0: enlist ".tst.desc[\"f1\"]{ should[\"fails\"]{ 1 musteq 2 } }";
+    (hsym `$root, "/test_2.q") 0: enlist ".tst.desc[\"f2\"]{ should[\"runs2\"]{ 1 musteq 1 } }";
+    (hsym `$root, "/test_3.q") 0: enlist ".tst.desc[\"f3\"]{ should[\"runs3\"]{ 1 musteq 1 } }";
+    cmd: "cd ", .resq.util.shellQuote[root], " && ", .resq.util.shellQuote[.resq.HOME, "/bin/resq"],
+        " test . -isolate -ff -json -quiet -outDir out -state-file s.json -flake-history f.json -quarantine-file q.json -flake-proposal-file p.json 2>&1; echo exit=$?";
+    out: @[system; "sh -c ", .resq.util.shellQuote cmd; {[e] enlist "exit=-1"}];
+    (last out) musteq "exit=1";
+    doc: .j.k raze read0 hsym `$root, "/out/test-results.json";
+    (count doc`tests) musteq 1;
+    (doc[`tests; 0; `suite]) musteq "f1";
+  };
  };
