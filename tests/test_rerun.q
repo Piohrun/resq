@@ -319,6 +319,24 @@
     (again 0) musteq 1;
     (again 1) musteq enlist "still fails";
   };
+
+  skipIf[0=count @[system;"command -v timeout 2>/dev/null";{()}];
+         "record and rerun only failing shouldEach cases under -last-failed #slow"]{
+    wd:.utl.tempRoot[],"/resq_rerun_case_",string[.z.i],"_",string `long$.z.p;
+    .utl.ensureDir wd,"/tests";
+    .tst.registerCleanup[{[d] @[system;"rm -rf -- ",.utl.shellQuote d;{}]};enlist wd];
+    (hsym `$wd,"/tests/test_cases.q") 0: (
+        ".tst.desc[\"cases\"]{";
+        "  shouldEach[\"pair\"; ([] a: 1 2 3)]{[a] a musteq 1 };";
+        "  should[\"plain pass\"]{ 1 musteq 1 };";
+        " };");
+    run:.tst.reruntest.runIn wd;
+    firstRun:run "tests";
+    (firstRun 0) musteq 1;
+    lf:run "tests -last-failed";
+    (lf 0) musteq 1;
+    (lf 1) musteq ("pair [case 2]";"pair [case 3]");
+  };
  };
 
 ::

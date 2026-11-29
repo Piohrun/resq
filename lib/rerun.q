@@ -138,11 +138,16 @@
  };
 
 .tst.rerunTestId:{[spec;expec]
-    .tst.expectationTestId[spec;expec]
+    cid:.tst.expectationCaseId[spec;expec];
+    $[count cid;cid;.tst.expectationTestId[spec;expec]]
  };
 
 .tst.rerunFailedMask:{[spec;expecs;failedIds]
-    {[ids;s;e] any ids~\:.tst.rerunTestId[s;e]}[failedIds;spec;] each expecs
+    {[ids;s;e]
+        eid:.tst.rerunTestId[s;e];
+        tid:.tst.expectationTestId[s;e];
+        (any ids~\:eid) or any ids~\:tid
+    }[failedIds;spec;] each expecs
  };
 
 .tst.rerunSpecHasFailure:{[failedIds;spec]
@@ -295,7 +300,7 @@
     dir:$[count slash;(last slash)#path;"."];
     if[0=count dir;dir:"/"];
     rows:.tst.resultRows .resq.state.results;
-    eligible:rows where {[row] (row`kind) in `test`fuzz`perf} each rows;
+    eligible:rows where {[row] (row`kind) in `test`fuzz`perf`case} each rows;
     / Collection/framework-only runs must not erase useful prior history, and
     / must not create the state directory either: a run whose only file failed
     / to load used to leave an empty .resq/ behind in the caller's directory.
@@ -325,7 +330,11 @@
                     `path`archive!(.tst.repoRelativePath path;.tst.repoRelativePath archive)]]]];
     statuses:.tst.normalizeResultStatus each {x`status} each eligible;
     failedRows:eligible where statuses in `fail`error;
-    failed:{[row](.tst.toString row`testId;.tst.stateRowFile row;0j)} each failedRows;
+    rowId:{[row]
+        cid:.tst.toString $[`caseId in key row;row`caseId;""];
+        $[count cid;cid;.tst.toString row`testId]
+    };
+    failed:{[rowId;row](rowId row;.tst.stateRowFile row;0j)}[rowId] each failedRows;
     failed:failed (failed[;0])?distinct failed[;0];
     / A test that failed before and was not run this time is still on the
     / list: this run says nothing about it. It used to be dropped, so one
@@ -335,7 +344,7 @@
     previous:@[get;`.tst.app.rerunState;{.tst.emptyRerunState `missing}];
     carried:.tst.rerunCarriedFailures[
         $[`ok~previous`status;previous`failedTests;()];
-        distinct {.tst.toString x`testId} each eligible;
+        distinct rowId each eligible;
         .tst.flakeCompleteInventoryRun rows where .tst.flakeEligibleRow each rows];
     failed:failed,carried;
     ids:failed[;0];
