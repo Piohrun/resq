@@ -93,37 +93,46 @@
         $[`updatedAt in key doc;.tst.toString doc`updatedAt;""])
  };
 
+.tst.readRerunStateAt:{[path]
+    $[.resq.util.pathExists path;.tst.decodeRerunState read0 hsym `$path;
+        .tst.emptyRerunState `missing]
+ };
+
+/ Read again under the writer lock before moving a generation. Another run
+/ may already have promoted this runtime's archive since our first read.
+.tst.readLockedRerunState:{[path]
+    state:.tst.readRerunStateAt path;
+    if[not `unsupported~state`status;:state];
+    archive:.tst.archiveIdentityState path;
+    if[0=count archive;'"unable to archive incompatible rerun state"];
+    state[`diagnostic]:state[`diagnostic],"; archived at ",.tst.repoRelativePath archive;
+    .tst.noteIdentityState .tst.repoRelativePath[path],
+        " was written by another q runtime or resQ identity generation; kept as ",
+        .tst.repoRelativePath archive;
+    $[.tst.restoreIdentityState path;.tst.readRerunStateAt path;state]
+ };
+
+/ The action reads or changes identity archives and the live cache together.
+/ Return (ok; result or diagnostic) and release the lock on every q error.
+.tst.withRerunStateLock:{[path;action]
+    code:.tst.acquireStateLock path;
+    if[0<>code;:(0b;$[code=73;"cannot create the state-file lock";"state file locked by another run"])];
+    result:@[{[fn;p](1b;fn p)}[action;];path;{[e](0b;.tst.toString e)}];
+    .tst.releaseStateLock path;
+    result
+ };
+
 .tst.loadRerunState:{[]
     path:.tst.rerunStatePath[];
-    state:.tst.emptyRerunState `missing;
-    if[.resq.util.pathExists path;
-        readResult:@[{[p](0b;read0 hsym `$p)};path;{[err](1b;.tst.toString err)}];
-        if[first readResult;
-            state:.tst.emptyRerunState `invalid;
-            state[`diagnostic]:"read failed: ",last readResult];
-        if[not first readResult;state:.tst.decodeRerunState last readResult]];
+    state:@[.tst.readRerunStateAt;path;{[e]
+        state:.tst.emptyRerunState `invalid;
+        state[`diagnostic]:"read failed: ",.tst.toString e;
+        state}];
+    if[`unsupported~state`status;
+        result:.tst.withRerunStateLock[path;.tst.readLockedRerunState];
+        $[first result;state:last result;state[`diagnostic]:state[`diagnostic],"; ",last result]];
     .tst.app.rerunState:state;
     .tst.app.rerunStateStatus:state`status;
-    archive:"";
-    if[`unsupported~state`status;
-        archive:.tst.archiveIdentityState path;
-        if[count archive;
-            state[`diagnostic]:state[`diagnostic],"; archived at ",.tst.repoRelativePath archive;
-            .tst.noteIdentityState .tst.repoRelativePath[path],
-                " was written by another q runtime or resQ identity generation; kept as ",
-                .tst.repoRelativePath archive];
-        if[0=count archive;
-            state[`diagnostic]:state[`diagnostic],"; unable to archive incompatible state"];
-        / A workspace used by two q runtimes: take up this runtime's own
-        / state where the other one left it.
-        if[.tst.restoreIdentityState path;
-            restored:@[{[p](0b;read0 hsym `$p)};path;{[err](1b;())}];
-            if[not first restored;
-                own:.tst.decodeRerunState last restored;
-                if[`ok~own`status;
-                    state:own;
-                    .tst.app.rerunState:state;
-                    .tst.app.rerunStateStatus:state`status]]]];
     / State from another identity generation was archived and said so
     / above; a malformed file was ignored without a word.
     if[(state`status) in `invalid`unsupported;
@@ -278,78 +287,39 @@
 / How many runs a failure with no known file is carried for.
 .tst.RERUN_UNPLACED_RUNS:20j;
 
-/ The earlier failures (testId; file; carried) that stay on the list after
+/ The earlier failures (testId; file; complete runs carried) that stay after
 / a run that executed `executedIds`.
 .tst.rerunCarriedFailures:{[previous;executedIds;complete]
     previous:previous where not previous[;0] in executedIds;
-    if[0=count previous;:()];
-    files:previous[;1];
+    / A partial collection provides no evidence of removal, even if an
+    / unreadable directory makes a previously recorded file look absent.
+    if[(0=count previous) or not complete;:previous];
     looked:.tst.runScopeFiles[];
-    keep:{[looked;complete;entry]
+    keep:{[looked;entry]
         file:entry 1;
         / no file on record: carried for a limited number of runs
         if[0=count file;:.tst.RERUN_UNPLACED_RUNS>entry 2];
-        / its file was run: gone from it if the run saw the whole file
-        if[any file~/:looked;:not complete];
+        / This complete run saw its file without finding that test.
+        if[any file~/:looked;:0b];
         .tst.stateFileExists file
-    }[looked;complete] each previous;
+    }[looked] each previous;
     {[entry](entry 0;entry 1;1+entry 2)} each previous where keep
  };
 
-.tst.persistRerunState:{[]
-    if[1b~@[get;`.tst.app.isolateChild;0b];:1b];
-    if[1b~@[get;`.tst.app.describeOnly;0b];:1b];
-    path:.tst.rerunStatePath[];
-    slash:where path="/";
-    dir:$[count slash;(last slash)#path;"."];
-    if[0=count dir;dir:"/"];
-    rows:.tst.resultRows .resq.state.results;
-    eligible:rows where {[row] (row`kind) in `test`fuzz`perf`case} each rows;
-    / Collection/framework-only runs must not erase useful prior history, and
-    / must not create the state directory either: a run whose only file failed
-    / to load used to leave an empty .resq/ behind in the caller's directory.
-    if[0=count eligible;:1b];
-    .tst.ensureStateDir dir;
-    / A directory that cannot be made has been said; nothing to try.
-    if[not .resq.util.isDir dir;
-        .tst.recordDiagnostic[`rerun;`warning;`persistence;
-            "Unable to write rerun state";enlist[`path]!enlist .tst.repoRelativePath path];
-        :0b];
-    / Re-check immediately before publication: another process or operator may
-    / have replaced the path after init. Never overwrite a different identity
-    / generation merely because this run already loaded its selection state.
-    if[.resq.util.pathExists path;
-        currentRead:@[{[p](0b;read0 hsym `$p)};path;{[err](1b;())}];
-        if[not first currentRead;
-            currentState:.tst.decodeRerunState last currentRead;
-            if[`unsupported~currentState`status;
-                archive:.tst.archiveIdentityState path;
-                if[0=count archive;
-                    .tst.recordDiagnostic[`rerun;`warning;`persistence;
-                        "Refusing to overwrite incompatible rerun identity state";
-                        enlist[`path]!enlist .tst.repoRelativePath path];
-                    :0b];
-                .tst.recordDiagnostic[`rerun;`warning;`persistence;
-                    "Archived incompatible rerun identity state before rebuilding";
-                    `path`archive!(.tst.repoRelativePath path;.tst.repoRelativePath archive)]]]];
+.tst.mergeRerunState:{[eligible;complete;path]
+    previous:.tst.readLockedRerunState path;
     statuses:.tst.normalizeResultStatus each {x`status} each eligible;
     failedRows:eligible where statuses in `fail`error;
-    rowId:{[row]
-        cid:.tst.toString $[`caseId in key row;row`caseId;""];
-        $[count cid;cid;.tst.toString row`testId]
-    };
-    failed:{[rowId;row](rowId row;.tst.stateRowFile row;0j)}[rowId] each failedRows;
+    failed:{[row](.tst.flakeExecutionId row;.tst.stateRowFile row;0j)} each failedRows;
     failed:failed (failed[;0])?distinct failed[;0];
     / A test that failed before and was not run this time is still on the
     / list: this run says nothing about it. It used to be dropped, so one
     / run of another file, or a watch-mode rerun, made -last-failed forget a
     / test that still fails. It goes when a complete run of its file no
     / longer has it, or when its file is gone.
-    previous:@[get;`.tst.app.rerunState;{.tst.emptyRerunState `missing}];
     carried:.tst.rerunCarriedFailures[
         $[`ok~previous`status;previous`failedTests;()];
-        distinct rowId each eligible;
-        .tst.flakeCompleteInventoryRun rows where .tst.flakeEligibleRow each rows];
+        distinct .tst.flakeExecutionId each eligible;complete];
     failed:failed,carried;
     ids:failed[;0];
     runMeta:@[get;`.tst.app.runMetadata;{()!()}];
@@ -359,21 +329,25 @@
         .tst.isoTimestamp .z.p;
         count eligible;count ids;ids;
         {[entry]`testId`file`carried!entry} each failed);
-    tmp:path,".tmp.",string .z.i;
-    written:.[{[p;text](hsym `$p) 0:enlist text;1b};(tmp;.tst.output.strictJson doc);{[err]0b}];
-    if[not written;
-        .tst.recordStateWarning[`rerun;`persistence;
-            "Unable to write rerun state";enlist[`path]!enlist .tst.repoRelativePath path];
-        :0b];
-    moved:.[{[src;dst]system "mv -f -- ",.resq.util.shellQuote[src]," ",.resq.util.shellQuote dst;1b};
-        (tmp;path);{[err]0b}];
-    if[not moved;
-        @[hdel;hsym `$tmp;{}];
+    .tst.atomicWriteJson[path;doc;`rerun]
+ };
+
+.tst.persistRerunState:{[]
+    if[1b~@[get;`.tst.app.isolateChild;0b];:1b];
+    if[1b~@[get;`.tst.app.describeOnly;0b];:1b];
+    rows:.tst.resultRows .resq.state.results;
+    eligible:rows where .tst.flakeEligibleRow each rows;
+    / Collection/framework-only runs must leave both the prior state and a
+    / previously absent state directory alone.
+    if[0=count eligible;:1b];
+    path:.tst.rerunStatePath[];
+    merge:.tst.mergeRerunState[eligible;.tst.flakeCompleteInventoryRun rows;];
+    result:.tst.withRerunStateLock[path;merge];
+    if[not first result;
         .tst.recordDiagnostic[`rerun;`warning;`persistence;
-            "Unable to atomically publish rerun state";
-            enlist[`path]!enlist .tst.repoRelativePath path];
+            "Unable to write rerun state: ",last result;enlist[`path]!enlist .tst.repoRelativePath path];
         :0b];
-    1b
+    last result
  };
 
 \d .

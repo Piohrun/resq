@@ -128,7 +128,7 @@ def verify_incomplete_discovery(project: Path, environment: dict[str, str]) -> N
     hidden = suite / ".hidden"
     blocked.mkdir(parents=True)
     hidden.mkdir()
-    write_pass(suite / "test_visible.q", "visible")
+    visible = suite / "test_visible.q"
     write_pass(blocked / "test_hidden.q", "unavailable")
     (suite / "cycle").symlink_to(suite, target_is_directory=True)
     (suite / "hidden link").symlink_to(hidden, target_is_directory=True)
@@ -139,12 +139,26 @@ def verify_incomplete_discovery(project: Path, environment: dict[str, str]) -> N
     try:
         if os.access(blocked, os.R_OK):
             return  # A privileged account can still read mode-000 directories.
-        for flags in ([], ["-strict"], ["-strict", "-isolate"]):
-            completed = subprocess.run(
-                [str(ROOT / "bin/resq"), "test", str(suite), *flags, "-json", "-outDir", "out"],
+        def run(path: Path, *flags: str) -> subprocess.CompletedProcess[str]:
+            return subprocess.run(
+                [str(ROOT / "bin/resq"), "test", str(path), *flags, "-json", "-outDir", "out"],
                 cwd=project, env=environment, capture_output=True, text=True, timeout=30,
                 stdin=subprocess.DEVNULL, check=False,
             )
+
+        # Keep the initial failure in its own state file while the other modes run.
+        visible.write_text(
+            '.tst.desc["visible"]{ should["old name"]{ 1 musteq 2 }; };\n', encoding="utf-8",
+        )
+        previous = ["-state-file", "previous.json"]
+        baseline = run(visible, *previous)
+        if baseline.returncode != 1:
+            raise RuntimeError(f"failed to seed last-failed history: {baseline.stdout}{baseline.stderr}")
+        write_pass(visible, "visible")
+        for flags in (
+            [], ["-strict"], ["-strict", "-isolate"], ["-strict", "-isolate", "-last-failed", *previous],
+        ):
+            completed = run(suite, *flags)
             expected_exit = 4 if "-strict" in flags else 0
             if completed.returncode != expected_exit or str(blocked) not in completed.stdout:
                 raise RuntimeError(f"incomplete discovery {flags}: {completed.stdout}{completed.stderr}")

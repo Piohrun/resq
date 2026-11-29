@@ -569,7 +569,7 @@
     .tst.registerCleanup[{[d] @[system;"rm -rf -- ",.utl.shellQuote d;{}]};enlist dir];
     `historyPath mock dir,"/flake.json";
     / do not wait five seconds for a lock that is held
-    `.tst.FLAKE_LOCK_TRIES mock 2;
+    `.tst.STATE_LOCK_TRIES mock 2;
     `hold mock {[path;lines]
       system "mkdir ",.utl.shellQuote path,".lock";
       if[count lines;(hsym `$path,".lock/pid") 0: lines];};
@@ -577,41 +577,70 @@
   };
 
   should["take a free lock, write down who holds it, and give it back"]{
-    .tst.acquireFlakeHistoryLock[historyPath] musteq 0j;
+    .tst.acquireStateLock[historyPath] musteq 0j;
     owner:read0 hsym `$historyPath,".lock/pid";
     (first owner) musteq string .z.i;
     (count owner) musteq 2;
-    .tst.releaseFlakeHistoryLock historyPath;
+    .tst.releaseStateLock historyPath;
     (() ~ key hsym `$historyPath,".lock") musteq 1b;
   };
 
   should["honour a lock held by a process that is running"]{
     hold[historyPath;(string .z.i;started .z.i)];
-    .tst.acquireFlakeHistoryLock[historyPath] musteq 75j;
+    .tst.acquireStateLock[historyPath] musteq 75j;
   };
 
   should["reclaim a lock whose process is gone"]{
     hold[historyPath;enlist "999999999"];
-    .tst.acquireFlakeHistoryLock[historyPath] musteq 0j;
+    .tst.acquireStateLock[historyPath] musteq 0j;
   };
 
   should["reclaim a lock whose PID now belongs to another process"]{
     / this process's PID, with a start time that is not this process's
     hold[historyPath;(string .z.i;"Thu Jan  1 00:00:00 1970")];
-    .tst.acquireFlakeHistoryLock[historyPath] musteq 0j;
+    .tst.acquireStateLock[historyPath] musteq 0j;
     (first read0 hsym `$historyPath,".lock/pid") musteq string .z.i;
   };
 
   should["reclaim a lock that is older than any writer needs, with or without a PID"]{
     hold[historyPath;enlist string .z.i];
     / fresh, and its PID is running: honoured
-    .tst.acquireFlakeHistoryLock[historyPath] musteq 75j;
+    .tst.acquireStateLock[historyPath] musteq 75j;
     system "touch -d '10 minutes ago' ",.utl.shellQuote historyPath,".lock";
-    .tst.acquireFlakeHistoryLock[historyPath] musteq 0j;
-    .tst.releaseFlakeHistoryLock historyPath;
+    .tst.acquireStateLock[historyPath] musteq 0j;
+    .tst.releaseStateLock historyPath;
     hold[historyPath;()];
     system "touch -d '10 minutes ago' ",.utl.shellQuote historyPath,".lock";
-    .tst.acquireFlakeHistoryLock[historyPath] musteq 0j;
+    .tst.acquireStateLock[historyPath] musteq 0j;
+  };
+
+  should["preserve foreign contents in an old directory at the lock path"]{
+    hold[historyPath;enlist "999999999"];
+    contents:hsym `$historyPath,".lock/.keep";
+    contents 0:enlist "user data";
+    system "touch -d '10 minutes ago' ",.utl.shellQuote historyPath,".lock";
+    .tst.acquireStateLock[historyPath] musteq 75j;
+    read0[contents] musteq enlist "user data";
+    (read0 hsym `$historyPath,".lock/pid") musteq enlist "999999999";
+  };
+
+  should["leave symlinked lock directories and PID files alone"]{
+    target:historyPath,".real";
+    .utl.ensureDir target;
+    owner:hsym `$target,"/pid";
+    owner 0:enlist string .z.i;
+    system "ln -s ",.utl.shellQuote[target]," ",.utl.shellQuote historyPath,".lock";
+    .tst.acquireStateLock[historyPath] musteq 73j;
+    .tst.releaseStateLock historyPath;
+    read0[owner] musteq enlist string .z.i;
+    system "unlink ",.utl.shellQuote historyPath,".lock";
+    hold[historyPath;()];
+    system "ln -s ",.utl.shellQuote[target,"/pid"]," ",.utl.shellQuote historyPath,".lock/pid";
+    system "touch -d '10 minutes ago' ",.utl.shellQuote historyPath,".lock";
+    .tst.acquireStateLock[historyPath] musteq 75j;
+    .tst.releaseStateLock historyPath;
+    (.tst.isSymlink historyPath,".lock/pid") musteq 1b;
+    read0[owner] musteq enlist string .z.i;
   };
 
   should["say on the console when a run could not save its evidence"]{

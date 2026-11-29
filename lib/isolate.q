@@ -1318,14 +1318,16 @@
         .tst.isolate.print "Running ", string[n], " test file(s) in isolated subprocesses (timeout ",
             string[timeoutSecs], "s each",
             $[workers > 1; ", ", string[workers], " at a time"; ""], ")";
+        discoveryRows:count .resq.state.results;
         .tst.isolate.runFiles[files;timeoutSecs;workers];
         / A file can still exist after its failing expectation was renamed.
-        / A clean, empty first pass executed no expectations. A shard may
-        / have matched IDs assigned elsewhere, retained in the child inventory.
+        / Only the children's first pass decides whether any expectation matched.
+        / Parent discovery errors remain in the report. A shard may have matched
+        / IDs assigned elsewhere, retained in the child inventory.
         ids:.tst.app.rerunState`failedTestIds;
         if[.tst.lastFailedSelects[] and (0<count ids) and
-            (0=count .resq.state.results) and (0=count .tst.isolate.childInventory) and
-            not .resq.util.runInterrupted[];
+            (discoveryRows=count .resq.state.results) and (0=count .tst.isolate.childInventory) and
+            (not .tst.isolate.shouldHalt[]) and not .resq.util.runInterrupted[];
             .tst.noteLastFailedElsewhere count ids;
             .tst.app.snapshotDeclarations:();
             .tst.isolate.runFiles[files;timeoutSecs;workers]];

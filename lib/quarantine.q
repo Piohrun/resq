@@ -689,7 +689,10 @@
         @[get;`.tst.app.selectedExecutionIds;{()}];
     if[0=count selected;:0b];
     executed:distinct .tst.flakeExecutionId each rows;
-    all selected in executed
+    / A test file may have failed before registering any IDs. Use the
+    / report's completeness decision with the collection and worker errors.
+    completion:.tst.runCompletion[rows;executed;selected];
+    completion`complete
  };
 
 / This run's observations merged into the history: the entry lines to write,
@@ -726,7 +729,7 @@
     / Entries last cut to a longer window than this run's.
     if[(count preserved) and window<history 2;
         preserved:.tst.flakeTrimLine[window] each preserved];
-    if[(count preserved) and .tst.flakeCompleteInventoryRun eligible;
+    if[(count preserved) and .tst.flakeCompleteInventoryRun rows;
         / Not seen in a complete run: one more step towards being dropped,
         / for a test whose file this run can speak for.
         files:.tst.flakeLineFile'[preserved;preservedIds];
@@ -838,8 +841,8 @@
     .tst.flakeStateFromRaw .tst.requireIdentityDocument .tst.readFlakeHistoryRaw path
  };
 
-/ A short-lived directory lock makes the read/merge/atomic-publish sequence a
-/ single-writer operation. The bounded wait reclaims a lock that nobody
+/ Each history cache uses a directory lock around its read, merge and
+/ atomic replacement. The bounded wait reclaims a lock that nobody
 / holds; otherwise this run leaves the cache untouched.
 / .
 / "Nobody holds it" was "its PID is not running". In a container PIDs start
@@ -849,10 +852,10 @@
 / the process with that PID is not the one that took it (its start time is
 / recorded beside the PID), and when it is older than any writer needs,
 / which also covers a lock with no PID in it.
-.tst.FLAKE_LOCK_STALE_MINUTES:2;
+.tst.STATE_LOCK_STALE_MINUTES:2;
 / How often a held lock is tried, a twentieth of a second apart.
-.tst.FLAKE_LOCK_TRIES:100;
-.tst.acquireFlakeHistoryLock:{[path]
+.tst.STATE_LOCK_TRIES:100;
+.tst.acquireStateLock:{[path]
     slash:where path="/";
     dir:$[count slash;(last slash)#path;"."];
     if[0=count dir;dir:"/"];
@@ -865,30 +868,43 @@
     / the 73 exit an unwritable directory spun the full 5 s busy-wait on every
     / run and was then misreported as a live writer.
     cmd:"lock=",quoted,"; i=0; while ! mkdir \"$lock\" 2>/dev/null; do ",
+        "if [ -L \"$lock\" ]; then echo 73; exit 0; fi; ",
         "if [ ! -d \"$lock\" ]; then mkdir \"$lock\" 2>/dev/null && break; ",
         "if [ ! -d \"$lock\" ]; then echo 73; exit 0; fi; fi; ",
-        "owner=''; began=''; if [ -f \"$lock/pid\" ]; then { read owner; read began; } < \"$lock/pid\" || true; fi; ",
+        "owner=''; began=''; if [ ! -L \"$lock/pid\" ] && [ -f \"$lock/pid\" ]; then ",
+        "{ read -r owner; read -r began; } < \"$lock/pid\" || true; ",
+        "case \"$owner\" in ''|*[!0-9]*) owner='';; esac; fi; ",
         "stale=0; ",
         "if [ -n \"$owner\" ] && ! kill -0 \"$owner\" 2>/dev/null; then stale=1; fi; ",
         "if [ \"$stale\" = 0 ] && [ -n \"$owner\" ] && [ -n \"$began\" ]; then ",
         "now=$(ps -o lstart= -p \"$owner\" 2>/dev/null) || now=''; ",
         "if [ -n \"$now\" ] && [ \"$now\" != \"$began\" ]; then stale=1; fi; fi; ",
         "if [ \"$stale\" = 0 ] && [ -n \"$(find \"$lock\" -prune -mmin +",
-            string[.tst.FLAKE_LOCK_STALE_MINUTES]," 2>/dev/null)\" ]; then stale=1; fi; ",
-        "if [ \"$stale\" = 1 ]; then rm -rf -- \"$lock\"; continue; fi; ",
-        "i=$((i+1)); if [ \"$i\" -ge ",string[.tst.FLAKE_LOCK_TRIES]," ]; then echo 75; exit 0; fi; sleep 0.05; done; ",
-        "{ echo ",string[.z.i],"; ps -o lstart= -p ",string[.z.i]," 2>/dev/null; } > \"$lock/pid\"; echo 0";
+            string[.tst.STATE_LOCK_STALE_MINUTES]," 2>/dev/null)\" ]; then stale=1; fi; ",
+        / A configurable state path may have a pre-existing .lock directory.
+        / Reclaim only a lock we own, containing just our numeric PID record.
+        / find does not descend through a link; rmdir leaves any other files alone.
+        "if [ \"$stale\" = 1 ] && [ ! -L \"$lock\" ] && [ -O \"$lock\" ]; then ",
+        "other=$(find \"$lock\" -mindepth 1 -maxdepth 1 ! -name pid -print 2>/dev/null) && ",
+        "if [ -z \"$other\" ]; then ",
+        "if [ -n \"$owner\" ]; then find \"$lock\" -mindepth 1 -maxdepth 1 ",
+        "-type f -name pid -user \"$(id -u)\" -delete 2>/dev/null; fi; ",
+        "rmdir -- \"$lock\" 2>/dev/null && continue; fi; fi; ",
+        "i=$((i+1)); if [ \"$i\" -ge ",string[.tst.STATE_LOCK_TRIES]," ]; then echo 75; exit 0; fi; sleep 0.05; done; ",
+        "if [ ! -L \"$lock\" ] && (set -C; { echo ",string[.z.i],"; ps -o lstart= -p ",string[.z.i],
+        " 2>/dev/null || true; } > \"$lock/pid\"); then echo 0; else rmdir -- \"$lock\" 2>/dev/null; echo 73; fi";
     lines:@[system;"sh -c ",.resq.util.shellQuote cmd;{[err]enlist "75"}];
     $[count lines;"j"$"J"$last lines;75j]
  };
 
-.tst.releaseFlakeHistoryLock:{[path]
+.tst.releaseStateLock:{[path]
     lock:path,".lock";
-    ownerPath:lock,"/pid";
-    owner:@[read0;hsym `$ownerPath;{()}];
-    if[(count owner) and (first owner)~string .z.i;
-        @[hdel;hsym `$ownerPath;{()}];
-        @[system;"rmdir ",.resq.util.shellQuote lock;{[err]()}]];
+    cmd:"lock=",.resq.util.shellQuote[lock],"; ",
+        "[ ! -L \"$lock\" ] && [ -d \"$lock\" ] && [ -O \"$lock\" ] && ",
+        "[ ! -L \"$lock/pid\" ] && [ -f \"$lock/pid\" ] && read -r owner < \"$lock/pid\" && ",
+        "[ \"$owner\" = ",string[.z.i]," ] && find \"$lock\" -mindepth 1 -maxdepth 1 ",
+        "-type f -name pid -user \"$(id -u)\" -delete && rmdir -- \"$lock\" 2>/dev/null";
+    @[system;cmd;{[err]()}];
     ::
  };
 
@@ -900,7 +916,7 @@
     if[0=count eligible;:1b];
     path:.tst.flakeHistoryPath[];
     dirOf:{[p] slash:where p="/"; $[count slash;$[0=last slash;"/";(last slash)#p];"."]};
-    lockStatus:.tst.acquireFlakeHistoryLock path;
+    lockStatus:.tst.acquireStateLock path;
     if[not 0j~lockStatus;
         / A directory that cannot be made has been said already.
         $[(73j~lockStatus) and not .resq.util.isDir dirOf path;
@@ -913,7 +929,7 @@
                     "the flake history is locked by another run; this run's evidence was not saved"];
                 enlist[`path]!enlist .tst.repoRelativePath[path],".lock"]];
         :0b];
-    outcome:.[{[eligible;path]
+    outcome:.[{[rows;path]
         latest:.tst.readFlakeHistoryAt path;
         if[`unsupported~latest`status;
             archive:.tst.archiveIdentityState path;
@@ -922,7 +938,7 @@
                 "Archived incompatible identity history before rebuilding";
                 `path`archive!(.tst.repoRelativePath path;.tst.repoRelativePath archive)]];
         .tst.app.flakeHistory:latest;
-        lines:.tst.mergeFlakeLines eligible;
+        lines:.tst.mergeFlakeLines rows;
         now:.tst.isoTimestamp .z.p;
         window:"j"$@[get;`.tst.app.flakeWindow;20j];
         hdoc:`schemaVersion`identityAlgorithm`identityCodec`kind`updatedAt`window`retention`tests!(
@@ -950,8 +966,8 @@
                 .tst.repoRelativePath .tst.quarantineManifestPath[];proposals);
             ok:ok and .tst.atomicWriteJson[.tst.flakeProposalPath[];pdoc;`flake]];
         (0b;ok;"")
-      };(eligible;path);{[err](1b;0b;.tst.toString err)}];
-    .tst.releaseFlakeHistoryLock path;
+      };(rows;path);{[err](1b;0b;.tst.toString err)}];
+    .tst.releaseStateLock path;
     if[first outcome;
         .tst.recordStateWarning[`flake;`persistence;
             "Unable to merge flake history: ",last outcome;

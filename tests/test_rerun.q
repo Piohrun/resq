@@ -250,6 +250,58 @@
   };
 
   skipIf[0=count @[system;"command -v timeout 2>/dev/null";{()}];
+         "merge failures from concurrent runs sharing a state file #slow"]{
+    wd:.tst.app.baseDir;
+    make:{[wd;name;other]
+      / Both test processes have read the old cache before either can finish.
+      (hsym `$wd,"/tests/test_",name,".q") 0:enlist
+        ".tst.desc[\"concurrent\"]{ should[\"",name,"\"]{ ",
+        "system \"touch ready_",name,"\"; ",
+        "system \"timeout 15 sh -c 'while [ ! -e ready_",other," ]; do sleep 0.05; done'\"; ",
+        "1 musteq 2 }; };"}[wd;;];
+    make["a";"b"];
+    make["b";"a"];
+    launch:{[name] .utl.shellQuote[.resq.HOME,"/bin/resq"]," test tests/test_",name,
+      ".q -state-file state/last-run.json -flake-history state/flake.json -outDir out_",name,
+      " -strict -quiet > run_",name,".log 2>&1 < /dev/null"};
+    cmd:"cd ",.utl.shellQuote[wd]," && { ",launch["a"]," & a=$!; ",launch["b"],
+      " & b=$!; wait $a; echo $?; wait $b; echo $?; }";
+    codes:system "sh -c ",.utl.shellQuote cmd;
+    codes musteq (enlist "1";enlist "1");
+    state:.j.k raze read0 hsym `$wd,"/state/last-run.json";
+    (asc {x`file} each state`failedTests) musteq ("tests/test_a.q";"tests/test_b.q");
+    rerun:.tst.reruntest.runIn[wd;"tests -last-failed -strict"];
+    (rerun 0) musteq 1;
+    (rerun 1) musteq (enlist "a";enlist "b");
+  };
+
+  skipIf[0=count @[system;"command -v timeout 2>/dev/null";{()}];
+         "retain uncollected failures and flake evidence in normal and isolated runs #slow"]{
+    wd:.tst.app.baseDir;
+    file:hsym `$wd,"/tests/test_a.q";
+    a:enlist ".tst.desc[\"alpha\"]{ should[\"failed A\"]{ 1 musteq 2 }; };";
+    (hsym `$wd,"/tests/test_b.q") 0:enlist ".tst.desc[\"beta\"]{ should[\"failed B\"]{ 1 musteq 2 }; };";
+    run:.tst.reruntest.runIn wd;
+    file 0:a;
+    (first run "tests") musteq 1;
+    verify:{[wd;run;file;a;mode]
+      file 0:enlist "'`broken";
+      (first run "tests -strict",mode) musteq 4;
+      report:.j.k raze read0 hsym `$wd,"/report/test-results.json";
+      report[`run;`completion;`reason] musteq "loadError";
+      flake:.j.k raze read0 hsym `$wd,"/state/flake.json";
+      unseen:first flake[`tests] where {x[`file]~"tests/test_a.q"} each flake`tests;
+      unseen[`unseenCompleteRuns] musteq 0f;
+      file 0:a;
+      rerun:run "tests -strict -last-failed",mode;
+      (rerun 0) musteq 1;
+      (rerun 1) musteq ("failed A";"failed B");
+    }[wd;run;file;a;];
+    verify "";
+    verify " -isolate";
+  };
+
+  skipIf[0=count @[system;"command -v timeout 2>/dev/null";{()}];
          "still select the failing test after a run of another file #slow"]{
     wd:.tst.reruntest.base,"/scope_e2e";
     .utl.ensureDir wd,"/tests";

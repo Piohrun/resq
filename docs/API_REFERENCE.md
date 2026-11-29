@@ -2007,8 +2007,11 @@ stdout/stderr unless `-quiet` suppresses them. See
 [Test reporting](REPORTING.md) for filenames, the JSON schema, XML mappings, and
 size limits.
 
-Every run that executes at least one real test atomically replaces the
-versioned rerun cache at `stateFile`. State schema v2 records the identity-v3
+Runs that execute real tests lock `stateFile`, merge their observations with
+the latest rerun cache, and replace it atomically. Concurrent runs of different
+files preserve each other’s failures. A collection or isolation error keeps
+previous failures for tests the run could not observe and leaves their flake
+history ages unchanged. State schema v2 records the identity-v3
 algorithm and exact q codec envelope. Collection/framework-only failures and
 describe-only runs leave prior history intact. `-last-failed` and
 `-failed-first` use the report's stable `testId`; missing, empty, corrupt, or
