@@ -201,6 +201,18 @@
         .resq.state.results[0; `suite] musteq `STRICT_MODE_FAILURE;
     };
 
+    should["defer a filtered empty worker to the parent and keep the unfiltered strict verdict"]{
+        `.tst.app.isolateChild mock 1b;
+        `.tst.app.lastFailed mock 1b;
+        `.tst.app.lastFailedElsewhere mock 0b;
+        .tst.app.strict: 1b;
+        .tst.runAllPhase.applyStrictMode[];
+        (count .resq.state.results) musteq 0;
+        .tst.app.lastFailed: 0b;
+        .tst.runAllPhase.applyStrictMode[];
+        .resq.state.results[`suite] musteq enlist `STRICT_MODE_FAILURE;
+    };
+
     should["be a no-op when expectations did run"]{
         .tst.app.strict: 1b;
         .tst.app.expectationsRan: 5;

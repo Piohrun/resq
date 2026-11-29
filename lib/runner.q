@@ -1086,8 +1086,9 @@
 
 .tst.runAllPhase.applyStrictMode:{[]
     .tst.runAllPhase.applyStrictAssertions[];
-    / The parent applies the zero-executions rule across all isolated files.
-    if[1b~@[get;`.tst.app.isolateChild;0b];:()];
+    / An isolated -last-failed pass can legitimately select nothing in one
+    / file. The parent decides whether the full selection needs to run.
+    if[(1b~@[get;`.tst.app.isolateChild;0b]) and .tst.lastFailedSelects[];:()];
     if[1b~@[get;`.tst.app.emptyShard;0b];:()];
     if[not (.tst.app.strict and 0 = .tst.app.expectationsRan); :()];
     baseRow:`suite`description`status`message`time`failures`assertsRun`kind!(
