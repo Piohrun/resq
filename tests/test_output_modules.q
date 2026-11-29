@@ -771,5 +771,19 @@
     root: first xml where xml like "<testsuites*";
     (attribute[root;] each ("tests"; "failures"; "errors"; "skipped")) musteq 4 # enlist enlist "0";
   };
+
+  should["render text reports without type error when suite or description columns hold strings"]{
+    .tst.loadOutputModule `text;
+    rows: flip `suite`description`status`message`time`failures`assertsRun`quarantine!(
+        ("str suite"; "str suite");
+        ("asserts nothing"; "fails cleanly");
+        (`pass; `fail);
+        (""; "boom");
+        0D00:00:00.001 0D00:00:00.002;
+        ((); enlist "boom");
+        0 1i;
+        (`state`observations`failures`passes`nonBlocking`owner!(`suspect;3;1;2;0b;""); ()!()));
+    mustnotthrow[(); (.resq.reportText; rows)];
+  };
  };
 

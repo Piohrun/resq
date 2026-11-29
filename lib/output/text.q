@@ -76,9 +76,9 @@
     if[(98h = type perfRowsForAudit) and
        (0 < count perfRowsForAudit) and
        0 < count silent;
-        perfKeys: {string[x 0], "|", string x 1} each
+        perfKeys: {.tst.toString[x 0], "|", .tst.toString x 1} each
             flip (perfRowsForAudit`suite; perfRowsForAudit`description);
-        silentKeys: {string[x 0], "|", string x 1} each
+        silentKeys: {.tst.toString[x 0], "|", .tst.toString x 1} each
             flip (silent`suite; silent`description);
         silent: silent where not silentKeys in perfKeys;
     ];
@@ -87,7 +87,7 @@
     -1 .resq.color[`yellow; "TESTS THAT ASSERTED NOTHING: ", string count silent];
     -1 "  These passed without checking anything. In q a bare expression";
     -1 "  is discarded, so wrap it: must[cond; \"message\"].";
-    { [r] -1 "  - ", string[r`suite], ": ", string[r`description] }
+    { [r] -1 "  - ", .tst.toString[r`suite], ": ", .tst.toString[r`description] }
         each 10 sublist 0!select suite, description from silent;
     if[10 < count silent;
         -1 "  ... and ", string[(count silent) - 10], " more"];
@@ -105,7 +105,7 @@
     -1 "FLAKE / QUARANTINE STATE (",string[count interesting],"):";
     {[row]
         qstate:row`quarantine;
-        line:"  ",string[row`suite],": ",string[row`description],"  [",
+        line:"  ",.tst.toString[row`suite],": ",.tst.toString[row`description],"  [",
             .tst.toString[qstate`state],"] ",string[qstate`observations]," observations, ",
             string[qstate`failures]," failures, ",string[qstate`passes]," passes";
         if[1b~qstate`nonBlocking;line,:"; NON-BLOCKING (explicit opt-in)"];
@@ -165,27 +165,29 @@
 
 .resq.reportText:{[results]
     .tst.app.finalDiffRemaining:"j"$@[get;`.tst.app.finalDiffLimit;4000j];
-    snapshotInventory:$[(99h=type results) and `snapshotInventory in key results;
-        results`snapshotInventory;.tst.emptySnapshotInventory 0b];
-    benchmarkAnalysis:$[(99h=type results) and `benchmarkAnalysis in key results;
-        results`benchmarkAnalysis;.tst.emptyBenchmarkAnalysis 0b];
+    snapshotInventory:$[99h=type results;
+        $[`snapshotInventory in key results;results`snapshotInventory;.tst.emptySnapshotInventory 0b];
+        .tst.emptySnapshotInventory 0b];
+    benchmarkAnalysis:$[99h=type results;
+        $[`benchmarkAnalysis in key results;results`benchmarkAnalysis;.tst.emptyBenchmarkAnalysis 0b];
+        .tst.emptyBenchmarkAnalysis 0b];
     results: .tst.resultTable results;
     suites: distinct results`suite;
     quiet: $[`quiet in key `.tst.app; .tst.app.quiet; 0b];
 
     { [s; res; quiet]
-        sRes: res where (res`suite) = s;
+        sRes: res where (res`suite) ~\: s;
         sStatus: .tst.normalizeResultStatus each sRes`status;
         fails: sRes where sStatus in `fail`error;
         / In quiet mode, only show suites that have failures. A passing suite
         / is one line: a large green run used to print three per suite.
         if[quiet and 0 = count fails; :()];
         if[0 = count fails;
-            -1 string[s],": ",string[count sRes]," passed";
+            -1 .tst.toString[s],": ",string[count sRes]," passed";
             :()];
-        -1 "\n",string[s],"::";
+        -1 "\n",.tst.toString[s],"::";
         { [f]
-            -1 "- ",string[f`description],": [",string[f`status],"]";
+            -1 "- ",.tst.toString[f`description],": [",.tst.toString[f`status],"]";
             msg: .resq.renderMsg f`message;
             fl: (),f`failures;
             / Avoid double-printing: the per-test "Error:" line and the
@@ -300,7 +302,7 @@
         / q's take (#) WRAPS when fewer rows exist, repeating entries on small
         / suites; `5 sublist` caps without wrapping.
         slow: 5 sublist xdesc[ `time; 0!select last time by suite, description from results ];
-        { [r] -1 "  ", (10$.tst.fmtDuration r`time), string[r`suite], ": ", string[r`description] } each slow;
+        { [r] -1 "  ", (10$.tst.fmtDuration r`time), .tst.toString[r`suite], ": ", .tst.toString[r`description] } each slow;
     ];
  };
 
@@ -315,7 +317,7 @@
         -1 "\n----------------------------------------------------------------";
         -1 "PERFORMANCE (", string[count perfRows], " benchmark", $[1 = count perfRows; ""; "s"], "):";
         { [r]
-            line: "  ", string[r`suite], ": ", string[r`description];
+            line: "  ", .tst.toString[r`suite], ": ", .tst.toString[r`description];
             line,: "  avg ", .tst.fmtMs[r`avgTimeMs], "ms";
             line,: " (min ", .tst.fmtMs[r`minTimeMs], " / max ", .tst.fmtMs[r`maxTimeMs];
             line,: " / sd ", .tst.fmtMs[r`devTimeMs], ")";
