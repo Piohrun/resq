@@ -14,6 +14,9 @@
     should["return independent results across success, failure and filtering"]{
         .tst.testState.embedded.run "repeated";
     };
+    should["restore scoped run metadata after a nested callback returns or raises"]{
+        .tst.testState.embedded.run "nestedState";
+    };
     should["restore host callbacks, timer, directory and namespace"]{
         .tst.testState.embedded.run "callbacks";
     };

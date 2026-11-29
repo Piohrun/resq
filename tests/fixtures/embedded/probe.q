@@ -35,6 +35,36 @@ setenv[`TMPDIR;.host.beforeCwd];
     r
  };
 
+.host.nestedState:{[]
+    .tst.app.vcsProbe:0b;
+    .tst.app.stateNotes:enlist "outer notice";
+    .tst.app.hostCounter:0j;
+    .host.check[not `runMetadata in key `.tst.app;"expected a fresh host"];
+    checkOuter:{[expected]
+        .host.check[expected~.tst.captureRunState[];"nested run state changed"];
+        .host.check[(enlist "outer notice")~.tst.app.stateNotes;"outer notices changed"];
+        .host.check[not `runMetadata in key `.tst.app;"nested metadata leaked"]
+     };
+    before:.tst.captureRunState[];
+    exercise:{[fail]
+        .tst.beginRunMetadata[];
+        .tst.captureCanonicalRunSnapshot[];
+        .tst.recordDiagnostic[`probe;`info;`execution;"nested notice";()!()];
+        .tst.finishRunMetadata[];
+        .tst.app.hostCounter+:1;
+        if[fail;'"nested error"];
+        17j
+     };
+    result:.tst.withIsolatedRunState[exercise;enlist 0b];
+    .host.check[17j~result;"nested result changed"];
+    checkOuter before;
+    .host.check[1j=.tst.app.hostCounter;"successful callback lost unrelated host state"];
+    err:.[.tst.withIsolatedRunState;(exercise;enlist 1b);{x}];
+    .host.check["nested error"~err;"nested callback error changed"];
+    checkOuter before;
+    .host.check[2j=.tst.app.hostCounter;"failing callback lost unrelated host state"];
+ };
+
 .host.repeated:{[]
     / An existing project's config/history must not configure the API implicitly.
     .host.write["resq.json";enlist "{\"runSpecs\":[\"nothing\"],\"exit\":true}"];

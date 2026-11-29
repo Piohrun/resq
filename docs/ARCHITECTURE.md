@@ -76,8 +76,10 @@ mockable. The legacy `qNamespaceExports` key is deprecated and ignored.
 lib/
 ├── bootstrap.q      # Loader, OS utilities
 ├── init.q           # State, reporting
-├── runner.q         # Test execution
-├── config.q         # JSON config
+├── runner.q         # In-process execution and shared run finalization
+├── isolate.q        # Worker dispatch, result collection, and isolation exit codes
+├── run_state.q      # Run metadata, discovery snapshots, and nested-run restoration
+├── config.q         # Normalize, validate, and apply settings
 ├── cli.q            # CLI parsing
 ├── dsl/
 │   ├── ui.q         # DSL (describe/should/skip)
