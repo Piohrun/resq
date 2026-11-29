@@ -26,14 +26,21 @@
 / against the old definitions, and a broken edit stays green. resQ's own
 / modules stay loaded.
 .tst.watch.forgetLoaded:{[]
-    loaded: @[get; `.resq.loaded; {()}];
-    if[0=count loaded; :()];
     canon: .tst.loadGraph.canonical[system "cd"];
     tracked: `$canon each key .tst.watch.fileStates;
     own: (canon .resq.PKGLOADING), "/";
-    paths: canon each loaded;
-    isOwn: {[own;p] (count[own]<=count p) and own~(count own)#p}[own] each paths;
-    .resq.loaded: loaded where not ((`$paths) in tracked) and not isOwn;
+    prune: {[canon;tracked;own;loaded]
+        if[0 = count loaded; :loaded];
+        paths: canon each {$[-11h = type x; string x; x]} each loaded;
+        isOwn: {[own;p] (count[own]<=count p) and own~(count own)#p}[own] each paths;
+        loaded where not ((`$paths) in tracked) and not isOwn
+    }[canon;tracked;own];
+    resqLoaded: @[get; `.resq.loaded; {()}];
+    if[0 < count resqLoaded; .resq.loaded: prune resqLoaded];
+    if[`loaded in key `.utl;
+        utlLoaded: @[get; `.utl.loaded; {()}];
+        if[(type[utlLoaded] in 0 11h) and 0 < count utlLoaded;
+            .utl.loaded: prune utlLoaded]];
  };
 
 / Default runner command (can be overridden). Accepts a list of files as

@@ -663,5 +663,23 @@
     (any out like ">> Load graph: 0 load(s)*") musteq 1b;
     (any out like "'*") musteq 0b;
   };
+  should["forget watched files from .utl.loaded as well as .resq.loaded"]{
+    cwd: system "cd";
+    watched: cwd, "/tmp_watch_utl_mod.q";
+    other: cwd, "/tmp_watch_untouched.q";
+    `.tst.watch.fileStates mock (enlist `$watched)!enlist 1j;
+    oldResq: @[get; `.resq.loaded; {()}];
+    hasUtl: `loaded in key `.utl;
+    oldUtl: $[hasUtl; .utl.loaded; ()];
+    .resq.loaded: (watched; other);
+    .utl.loaded: (watched; other);
+    .tst.watch.forgetLoaded[];
+    gotResq: .resq.loaded;
+    gotUtl: .utl.loaded;
+    .resq.loaded: oldResq;
+    $[hasUtl; .utl.loaded: oldUtl; @[`.utl; `loaded; :; ()]];
+    gotResq mustmatch enlist other;
+    gotUtl mustmatch enlist other;
+  };
  };
 

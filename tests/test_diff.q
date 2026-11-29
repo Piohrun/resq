@@ -81,4 +81,12 @@
         (count result) mustlt 20;
         (first result) mustlike "*mismatch*";
     };
+
+    should["find mismatches beyond sampled indices on large tables via column scan"]{
+        n: 2000;
+        t1: ([] a: til n; b: n # `ok);
+        t2: update b: `bad from t1 where a = 1234;
+        result: .tst.diff[t1; t2];
+        must[any {0 < count ss[x; "Row 1234"]} each result; "must locate row 1234 via column scan"];
+    };
 };

@@ -149,8 +149,22 @@ diffDeep:{[path;expected;actual]
             / Let's try full scan on columns if they are atomic?
             
             if[0 = count badRows;
-                / Try to find ANY index where they differ
-                badRows: limit sublist where not expected ~' actual;
+                / Column-wise scan avoids materializing row dictionaries across large tables.
+                cNames: cols expected;
+                diffColList: cNames where not {[e;a;c] (e c) ~ (a c)}[expected; actual] each cNames;
+                if[count diffColList;
+                    badMask: (count expected) # 0b;
+                    ci: 0;
+                    while[(ci < count diffColList) and (limit > sum badMask);
+                        cn: diffColList ci;
+                        ec: expected cn;
+                        ac: actual cn;
+                        cm: $[(type[ec] = type ac) and (type ec) in 1 2 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19h;
+                              not ec = ac;
+                              not ec ~' ac];
+                        badMask: badMask or cm;
+                        ci+: 1];
+                    badRows: limit sublist where badMask];
             ];
         ];
 

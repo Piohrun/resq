@@ -539,5 +539,9 @@
   probe[{([k:`b`a] v:2 1) mustmatchignoringorder ([k:`a`b] v:1 9)}] musteq 1;
   probe[{3 1 2 mustmatchignoringorder 1 2 3}] musteq 0;
   };
+ should["render real diffs rather than Diff not available for mustincludecols and mustmatchignoringorder"]{
+  (type .tst.diff) mustin 100 104h;
+  probe[{([] a: 1 2; b: 3 4; c: 5 6) mustincludecols ([] a: 1 2; b: 3 9)}] musteq 1;
+  };
  };
 
