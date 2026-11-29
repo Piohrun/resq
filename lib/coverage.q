@@ -573,8 +573,19 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
 / stub. The text is the last item of a lambda's value.
 .tst.covSameSource:{[a;b]
     if[a ~ b; :1b];
-    if[not (100h = type a) and 100h = type b; :0b];
-    (last value a) ~ last value b
+    ta: type a;
+    if[not ta = type b; :0b];
+    if[100h = ta; :(last value a) ~ last value b];
+    if[ta in 104 105h;
+        va: value a; vb: value b;
+        if[not count[va] = count vb; :0b];
+        / Pass elements as a 1-arg pair: passing (::) (an omitted projection
+        / slot) directly to a dyadic function creates a projection instead of
+        / evaluating it.
+        :all {[p] x: p 0; y: p 1;
+            $[((::)~x) or (::)~y; x~y; .tst.covSameSource[x;y]]
+          } each flip (va; vb)];
+    0b
  };
 
 / @param name (symbol) Function name (e.g. `.user.create`)
@@ -1568,7 +1579,12 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
     / under `\d .calc`.
     evalNs: .tst.covFunctionContext orig;
     nm: string name;
-    if[(0 < count nm) and "." = first nm; newSrc: nm, (newSrc ? ":") _ newSrc];
+    if[(0 < count nm) and "." = first nm;
+        braceAt: newSrc ? "{";
+        colonAt: newSrc ? ":";
+        newSrc: $[colonAt < braceAt;
+            nm, colonAt _ newSrc;
+            "`", nm, " set ", braceAt _ newSrc]];
     prevCtx: system "d";
 
     ok: @[{[a]
@@ -1589,6 +1605,10 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
     / The shape leaves the namespace out. A rewrite that moved the function to
     / another one would bind the same names to other values.
     if[not evalNs ~ .tst.covFunctionContext now; .tst.safeSet[name; orig]; :0b];
+    / Confirm the rewrite actually installed probes rather than leaving the
+    / original definition untouched (e.g. a malformed LHS rewrite).
+    if[(100h = type orig) and (100h = type now) and (last value now) ~ last value orig;
+        .tst.safeSet[name; orig]; :0b];
 
     / Remember which lines carry a probe, so the report counts exactly those.
     if[1b~@[get;`.tst.coverageStatements;0b];

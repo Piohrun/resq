@@ -1569,6 +1569,47 @@
         (.tst.covFunctionContext {x}) mustmatch string system "d";
         .tst.covFunctionContext[+] mustmatch enlist ".";
     };
+
+    should["instrument set-defined namespaced functions with and without colons in body"]{
+        @[{system "d .covset"; `plain set {[x] x + 1}; `withColon set {[x] a: 1; x + a}; system "d ."}; ::; {[e] system "d ."}];
+        src: (
+            "\\d .covset";
+            "`plain set {[x] x + 1};";
+            "`withColon set {[x] a: 1; x + a};";
+            "\\d .");
+        `.tst.coverageStatements mock 1b;
+        `.tst.lineCoverageData mock ()!();
+        `.tst.statementCoverageData mock (`symbol$())!`long$();
+        `.tst.stmtProbeLines mock ()!();
+        `.tst.statementSiteInstrumented mock ()!();
+        `.tst.stmtInstrumented mock ()!();
+        fs: `$"/tmp/covset.q";
+        ok1: .tst.covInstrumentStatements[`.covset.plain; fs; src; 2; 2];
+        ok2: .tst.covInstrumentStatements[`.covset.withColon; fs; src; 3; 3];
+        r1: .covset.plain 4;
+        r2: .covset.withColon 4;
+        hits: .tst.lineCoverageData fs;
+        @[system; "x .covset"; {[e] ::}];
+        ok1 musteq 1b;
+        ok2 musteq 1b;
+        r1 musteq 5;
+        r2 musteq 5;
+        (hits 2) musteq 1j;
+        (hits 3) musteq 2j;
+    };
+
+    should["treat reloaded 104h projections and 105h compositions across namespaces as same source"]{
+        origCtx: system "d";
+        p1: @[{system "d .covrelA"; {[a;b] a + b}[10;]}; ::; {[e] ::}];
+        p2: @[{system "d .covrelB"; {[a;b] a + b}[10;]}; ::; {[e] ::}];
+        pDiff: @[{system "d .covrelB"; {[a;b] a * b}[10;]}; ::; {[e] ::}];
+        c1: @[{system "d .covrelA"; '[neg; {[x] x + 1}]}; ::; {[e] ::}];
+        c2: @[{system "d .covrelB"; '[neg; {[x] x + 1}]}; ::; {[e] ::}];
+        system "d ", string origCtx;
+        .tst.covSameSource[p1; p2] musteq 1b;
+        .tst.covSameSource[p1; pDiff] musteq 0b;
+        .tst.covSameSource[c1; c2] musteq 1b;
+    };
  };
 
 .tst.desc["coverage repeated lifecycle"]{
