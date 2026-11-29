@@ -1,10 +1,7 @@
-/ Strip trailing spaces and tabs from a string (no regex; pure char ops).
-/ Robust against a single-char (atomic) argument.
-.tst.rstrip:{[s]
-    s: $[10h = type s; s; enlist s];
-    i: where not s in " \t";
-    $[0 = count i; ""; (1 + last i) # s]
- };
+.resq.require .resq.PKGLOADING,"/qlex.q"
+
+/ Strip trailing spaces, tabs and CR (delegated to unified qlex scanner).
+.tst.rstrip: .tst.qlex.rstrip;
 
 / Preprocess a test file (a list of source lines, as read by read0) into a list
 / of lines safe for `value "\n" sv ...`. q's `value` cannot execute lines that
@@ -39,7 +36,7 @@
 / A line of source as text. Not .resq.util.pathToString, which takes a
 / leading ":" for a file handle's and drops it: "::" became ":" and ":x"
 / became "x".
-.tst.sourceText:{[x] $[-11h = type x; string x; x]};
+.tst.sourceText: .tst.qlex.sourceText;
 
 / Canonical absolute+normalized form of a path. Absolutizes against the current
 / working directory when relative, then resolves "." / ".." segments. Two
@@ -156,141 +153,21 @@
     .tst.annotateExpectationLineWith[lineNo;line;()]
  };
 
-/ Mask strings and inline comments while preserving character offsets. This is
-/ intentionally lexical, not a q parser: it only protects the qualification
-/ pass from treating prose/symbol literals as executable identifiers.
-/ .
-/ The lexer is a four-state machine run by q's native index scan, because the
-/ loader masks every line several times and a per-character q loop dominated
-/ suite load time. States: 0 code, 1 string, 2 string after a backslash,
-/ 3 line comment. Character classes: 0 quote, 1 backslash, 2 comment slash
-/ (a "/" at offset 0 or after a space, tab or newline), 3 newline, 4 anything
-/ else. The newline matters when a whole multi-line statement is masked at
-/ once: a "/" at the start of one of its lines is a comment line, as q reads it.
-/ Quotes, code and the newline that ends a comment keep their character;
-/ string contents and comments become spaces.
-.tst.maskTransitions:(1 0 3 0 0;0 2 1 1 1;1 1 1 1 1;3 3 3 0 3);
-.tst.maskKeeps:(11011b;10000b;00000b;00010b);
-/ Returns (state before each character; character class) for a non-empty line.
-.tst.qLexStates:{[txt]
-    cls: "\"\\/\n" ? txt;
-    slashOk: 1b, (-1 _ txt) in " \t\n";
-    cls[where (cls = 2) and not slashOk]: 4;
-    (0, -1 _ .tst.maskTransitions\[0; cls]; cls)
- };
-.tst.maskQLine:{[line]
-    txt: (),line;
-    if[0 = count txt; :""];
-    lex: .tst.qLexStates txt;
-    keep: (raze .tst.maskKeeps) (5 * lex 0) + lex 1;
-    .tst.maskSymbolBodies ?[keep; txt; count[txt] # " "]
- };
-
-/ Blank the body of every symbol literal, keeping its backtick, in text whose
-/ strings and comments are already blanked. A symbol is data: a resQ word
-/ inside one (`:data/fixture/x.csv, `:out/after, `:host:5010:user:must) is
-/ not a call. q's rule, checked against its tokenizer: after the backtick come
-/ letters, digits, "_", "." and ":"; a "/" belongs to the symbol only once a
-/ ":" has appeared in it (`:a/b is one symbol, `a/b is `a then an adverb).
-/ Vector operations only: the loader masks whole desc blocks many times.
-.tst.symbolBodyChars: .Q.an, ".:/";
-.tst.maskSymbolBodies:{[txt]
-    if[not "`" in txt; :txt];
-    ok: txt in .tst.symbolBodyChars;
-    first1: ok and not 0b, -1 _ ok;
-    starts: where first1;                        / first character of each run
-    anchored: "`" = txt starts - 1;             / runs that directly follow a backtick
-    if[not any anchored; :txt];
-    run: -1 + sums first1;                       / run index of each character
-    inSymbol: ok and anchored run;
-    colons: sums txt = ":";
-    seenColon: colons > ((0, colons) starts) run;
-    breaking: inSymbol and (txt = "/") and not seenColon;
-    breaks: sums breaking;
-    body: inSymbol and breaks = ((0, breaks) starts) run;
-    ?[body; " "; txt]
- };
-
-/ The source lines as q lexes them: block comments, what follows the script
-/ terminator and system-command lines blanked, every length kept.
-.tst.lexableLines:{[lines]
-    source:{(),.tst.sourceText x} each lines;
-    / The usual file has no block comment, terminator or system command, and
-    / nothing to blank: only lines that start with "/" or "\\" can be one.
-    heads:{$[count x; first x; " "]} each source;
-    marked:where heads in "/\\";
-    if[not any {t:.tst.rstrip x; (t~enlist "/") or "\\"=first x} each source marked; :source];
-    out:enlist ();
-    state:0;                   / open block comments; q nests them
-    stopped:0b;
-    / the lines a system command takes with it (.tst.commandContinuation):
-    / a quote in one is the command's, not the file's
-    taken:`long$();
-    i:0;
-    while[i<count source;
-        ln:(),source i;
-        trimmed:.tst.rstrip ln;
-        blank:count[ln]#" ";
-        $[(i in taken) or stopped; out,:enlist blank;
-          state>0;
-            [out,:enlist blank;
-             state+:$[trimmed~enlist "/";1;trimmed~enlist "\\";-1;0]];
-          trimmed~enlist "/"; [out,:enlist blank; state:1];
-          (0<count ln) and "\\"=first ln;
-            [out,:enlist blank;
-             $[trimmed~enlist "\\"; stopped:1b;
-               taken,:.tst.commandContinuation[source; i]]];
-          out,:enlist ln];
-        i+:1];
-    1 _ out
- };
-
-/ Each line masked as .tst.maskQLine masks one, but read as part of the whole
-/ file: a line that continues a multi-line string is string. Masking each
-/ line on its own took those lines for code.
-.tst.maskQLines:{[lines]
-    src:.tst.lexableLines lines;
-    if[0=count src; :()];
-    lens:count each src;
-    masked:.tst.maskQLine "\n" sv src;
-    {[m;s;l] x:l sublist s _ m; x,(l-count x)#" "}[masked]'[0, -1 _ sums 1+lens; lens]
- };
-
-/ For each line, whether it begins inside a string an earlier line opened.
-.tst.lineStartsInString:{[lines]
-    if[not "\"" in raze {(),.tst.sourceText x} each lines; :(count lines)#0b];
-    src:.tst.lexableLines lines;
-    if[0=count src; :`boolean$()];
-    txt:"\n" sv src;
-    if[0=count txt; :(count src)#0b];
-    states:first .tst.qLexStates txt;
-    starts:0, -1 _ sums 1+count each src;
-    (0^states starts) in 1 2
- };
-
-/ How much of a line that begins inside a string is still that string: up to
-/ and including its closing quote, or the whole line.
-.tst.stringPrefixLength:{[line]
-    txt:(),line;
-    if[0=count txt; :0];
-    after:.tst.maskTransitions\[1; "\"\\/\n"?txt];
-    closeAt:first where after=0;
-    $[null closeAt; count txt; 1+closeAt]
- };
-
-/ The brackets each line opens net of those it closes, counting code only and
-/ reading the lines as one text: a bracket in a multi-line string is text.
-.tst.lineBracketCounts:{[lines]
-    src:.tst.lexableLines lines;
-    if[0=count src; :`long$()];
-    lens:count each src;
-    txt:"\n" sv src;
-    if[0=count txt; :(count src)#0j];
-    code:0=first .tst.qLexStates txt;
-    cum:0, sums "j"$(code and txt in "{([") - code and txt in "})]";
-    starts:0, -1 _ sums 1+lens;
-    (cum starts+lens) - cum starts
- };
+/ Lexical masking, symbol-body masking, whole-file line structure, string
+/ continuation and bracket counting are delegated to the unified lib/qlex.q
+/ scanner so loader, static analysis, load graph, deps and coverage obey one
+/ set of q lexical rules.
+.tst.maskTransitions: .tst.qlex.transitions;
+.tst.maskKeeps: .tst.qlex.keepWithQuotes;
+.tst.qLexStates: .tst.qlex.scanStates;
+.tst.maskQLine: .tst.qlex.maskQLine;
+.tst.symbolBodyChars: .tst.qlex.symbolBodyChars;
+.tst.maskSymbolBodies: .tst.qlex.maskSymbolBodies;
+.tst.lexableLines: .tst.qlex.lexableLines;
+.tst.maskQLines:{[lines] .tst.qlex.maskLines[lines; 1b; 1b; 0b] };
+.tst.lineStartsInString: .tst.qlex.lineStartsInString;
+.tst.stringPrefixLength: .tst.qlex.stringPrefixLength;
+.tst.lineBracketCounts: .tst.qlex.lineBracketCounts;
 
 / Apply f to the code of a line that may begin inside a string: the string
 / part is kept as it is.
@@ -774,10 +651,10 @@
 .tst.preprocessedLineNumbers: `long$();
 
 .tst.preprocessScript:{[lines]
-    lines: .tst.sourceText each lines;
-    / q skips a "#!" interpreter line at the top of a script. Blank it rather
-    / than drop it so every later line keeps its number.
-    if[count lines; if["#!" ~ 2 sublist first lines; lines[0]: ""]];
+    ls: .tst.qlex.lineStructure lines;
+    lines: ls`lines;
+    live: ls`live;
+    sys: ls`sys;
     / The lines that continue a multi-line string: their string part is data,
     / though each line is rewritten on its own below.
     inString:.tst.lineStartsInString lines;
@@ -789,7 +666,6 @@
         [rootRanges:sourceScope`ranges;
          distinct rootRanges[`name] where rootRanges[`scope]=0j];
         `resqNoDslShadows];
-    state: 0;                  / open block comments; q nests them
     out: enlist ();            / sentinel keeps the accumulator heterogeneous
     origin: `long$();          / the file line of each line in `out`
     i: 0;
@@ -798,45 +674,29 @@
         emittedBefore: count out;
         skipTo: i;
         ln: lines i;
-        trimmed: .tst.rstrip ln;
-        $[state > 0;
-            / Inside a block comment: drop the line. A lone "/" opens another
-            / level and a lone "\" closes one.
-            state+: $[trimmed ~ enlist "/"; 1; trimmed ~ enlist "\\"; -1; 0];
-          trimmed ~ enlist "/";
-            / Lone "/" outside a block ALWAYS opens a block comment (drop it).
-            state: 1;
-          (0 < count ln) and "\\" = first ln;
-            / Column-1 backslash: terminator or system command.
-            $[trimmed ~ enlist "\\";
-                i: n;                              / lone "\": terminate script
-                / Rewrite \cmd -> system "cmd"; the trailing ";" terminates the
-                / statement so it does not chain into the next line when the whole
-                / file is joined and value'd (\cmd was line-terminated; system
-                / "..." is not).
-                [ / q joins the lines that continue a command to it
-                  / (\t a:select ... / ` where ...`), skipping blank and
-                  / comment lines between them.
-                  more: .tst.commandContinuation[lines; i];
-                  body: "\n" sv (enlist 1 _ ln), lines more;
-                  / the lines it took are not read again (see the loop's end)
-                  if[count more; skipTo: last more];
-                  esc: ssr[ssr[ssr[body; "\\"; "\\\\"]; "\""; "\\\""]; "\n"; "\\n"];
-                  / A `\l <path>` loads the code-under-test. Route it through
-                  / .tst.sysl instead of bare `system "l ..."` so coverage can
-                  / instrument the freshly-loaded source (system "l" is invisible
-                  / to the require/loaded-files hooks). Only the `l` command is
-                  / special-cased - the arg is whatever follows "\l " (path,
-                  / possibly relative; .tst.sysl resolves it the same way q does).
-                  / Every other \cmd keeps the plain system rewrite. Match "l "
-                  / (load with an argument) precisely so "\l" alone and unrelated
-                  / commands fall through unchanged.
-                  $[(0 = count more) and (body ~ "l") or body like "l *";
-                      / strip the leading "l" + following whitespace to get the path
-                      [ pathArg: $[body ~ "l"; ""; .tst.loadCommandPath 2 _ body];
-                        pEsc: ssr[ssr[pathArg; "\\"; "\\\\"]; "\""; "\\\""];
-                        out,: enlist ".tst.sysl \"", pEsc, "\";" ];
-                      out,: enlist "system \"", esc, "\";" ] ] ];
+        $[not live i;
+            ::;
+          sys i;
+            / Rewrite \cmd -> system "cmd"; the trailing ";" terminates the
+            / statement so it does not chain into the next line when the whole
+            / file is joined and value'd (\cmd was line-terminated; system
+            / "..." is not).
+            [ / q joins the lines that continue a command to it
+              / (\t a:select ... / ` where ...`), skipping blank and
+              / comment lines between them.
+              more: .tst.commandContinuation[lines; i];
+              body: "\n" sv (enlist 1 _ ln), lines more;
+              / the lines it took are not read again (see the loop's end)
+              if[count more; skipTo: last more];
+              esc: ssr[ssr[ssr[body; "\\"; "\\\\"]; "\""; "\\\""]; "\n"; "\\n"];
+              / A `\l <path>` loads the code-under-test. Route it through
+              / .tst.sysl instead of bare `system "l ..."` so coverage can
+              / instrument the freshly-loaded source.
+              $[(0 = count more) and (body ~ "l") or body like "l *";
+                  [ pathArg: $[body ~ "l"; ""; .tst.loadCommandPath 2 _ body];
+                    pEsc: ssr[ssr[pathArg; "\\"; "\\\\"]; "\""; "\\\""];
+                    out,: enlist ".tst.sysl \"", pEsc, "\";" ];
+                  out,: enlist "system \"", esc, "\";" ] ];
             / Ordinary line (includes "/ text" line comments).
             [lineScope:sourceScope;
              p:$[inString i; .tst.stringPrefixLength ln; 0];
@@ -851,33 +711,9 @@
     bound
  };
 
-/ The lines that continue the system command on line i, as q joins them: lines
-/ that start with a space or a tab, with blank and comment lines between them
-/ skipped. A block comment or the terminator ends the command.
-.tst.commandContinuation:{[lines;i]
-    more: `long$();
-    j: i + 1;
-    while[j < count lines;
-        ln: (),lines j;
-        t: .tst.rstrip ln;
-        $[0 = count t; j +: 1;
-          (t ~ enlist "/") or t ~ enlist "\\"; :more;
-          "/" = first ln; j +: 1;
-          (first ln) in " \t"; [more,: j; j +: 1];
-          :more]];
-    more
- };
-
-/ The path of a `\l` line. q takes the first word as the path and accepts a
-/ comment after it (`\l dep.q / code under test`). Anything else after the
-/ first word is kept as part of the path: q would reject it, and resQ loads
-/ paths that contain spaces.
-.tst.loadCommandPath:{[arg]
-    arg: trim arg;
-    cut1: (arg in " \t") ? 1b;
-    rest: trim cut1 _ arg;
-    $[(0 < count rest) and "/" = first rest; cut1 # arg; arg]
- };
+/ Delegated to unified lib/qlex.q scanner.
+.tst.commandContinuation: .tst.qlex.commandContinuation;
+.tst.loadCommandPath: .tst.qlex.loadCommandPath;
 
 / `system "l src/x.q";` with the path inside the one string literal. It is the
 / same load as `\l src/x.q`, and coverage has to see it the same way: left as
@@ -936,25 +772,9 @@
     (indent # ln), ".tst.sysl (", rest, ");"
  };
 
-/ Strip leading spaces/tabs (mirror of .tst.rstrip).
-.tst.lstrip:{[s]
-    s: $[10h = type s; s; enlist s];
-    i: where not s in " \t";
-    $[0 = count i; ""; (first i) _ s]
- };
-
-/ Count the net bracket-nesting contribution of a line: +1 for each of { ( [
-/ and -1 for each } ) ], skipping strings and the remainder of an inline comment.
-/ In q, "/" opens a comment at column 1 or after whitespace; operator/adverb uses
-/ such as x%y and +/ remain code. Block comments are removed before evaluation.
-.tst.bracketDelta:{[ln]
-    ln: (),.tst.sourceText ln;
-    if[0 = count ln; :0];
-    / Brackets count only in code: the shared lexer marks strings (with their
-    / escapes) and a trailing comment, as the old per-character walk did.
-    code: 0 = first .tst.qLexStates ln;
-    "j"$(sum code and ln in "{([") - sum code and ln in "})]"
- };
+/ Delegated to unified lib/qlex.q scanner.
+.tst.lstrip: .tst.qlex.lstrip;
+.tst.bracketDelta: .tst.qlex.bracketDelta;
 
 / Group raw source lines into top-level statements. A new top-level statement
 / begins only when bracket nesting is back to 0 AND the line is a non-blank

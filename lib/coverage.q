@@ -1,8 +1,6 @@
 / coverage.q - runtime coverage instrumentation and LCOV/HTML reporting (load-safe)
+.resq.require .resq.PKGLOADING,"/qlex.q"
 .resq.require .resq.PKGLOADING,"/static_analysis.q"
-/ For .tst.bracketDelta, used to find where a function definition closes.
-/ .utl.require is idempotent, so this is a no-op in a normal run (init.q has
-/ already loaded it) and a real load when coverage.q is pulled in on its own.
 .resq.require .resq.PKGLOADING,"/loader.q"
 
 / State. Preserve live ownership on a defensive module reload: resetting these
@@ -724,41 +722,12 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
     }[fileSym; nsAt] each fns;
  };
 
-/ Build a per-line active-namespace vector from a file's `system "d <ns>"`
-/ directives (the runtime equivalent of `\d <ns>`). Returns a list of strings,
-/ one per source line, giving the namespace string ("" at root, ".user", ...)
-/ in effect ON that line. `system "d ."` / `system "d \`."` resets to root.
+/ Build a per-line active-namespace vector from a file's `\d <ns>` and top-level
+/ `system "d <ns>"` directives via the unified qlex scanner. Returns a list of
+/ strings ("" at root, ".user", ...) in effect ON each line.
 .tst.coverageSysDNamespaces:{[lines]
     if[0 = count lines; :enlist ""];
-    masked: @[.tst.static.maskLines; lines; {lines}];
-    cur: "";
-    depth: 0j;
-    out: enlist "";
-    i: 0;
-    while[i < count lines;
-        ln: (), lines i;
-        ml: (), masked i;
-        live: any not ml in " \t";
-        t: trim ln;
-        if[(depth = 0j) and live;
-            $[t like "\\d *";
-                [ns: (), first " " vs trim 3 _ t;
-                 cur: $[(ns ~ enlist ".") or (0 = count ns); ""; ns]];
-              t like "system \"d *";
-                [q1: t ? "\"";
-                 rest: (q1+1) _ t;
-                 q2: rest ? "\"";
-                 arg: trim q2 # rest;
-                 if[arg like "d *";
-                     ns: (), first " " vs trim 2 _ arg;
-                     ns: $[ns like "`*"; (), 1 _ ns; ns];
-                     cur: $[(ns ~ enlist ".") or (0 = count ns); ""; ns]]];
-              ::]];
-        depth+: sum (ml = "{") - (ml = "}");
-        if[depth < 0j; depth: 0j];
-        out,: enlist cur;
-        i+: 1];
-    out
+    .tst.qlex.namespacesByLine lines
  };
 
 / Qualify a bare function name with the runtime-`d` namespace active at `line`
@@ -1073,7 +1042,7 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
  };
 
 .tst.covKeywordBoundary:{[masked;at;length]
-    ident:.Q.a,.Q.A,"0123456789_.";
+    ident: .tst.qlex.identChars;
     beforeOk:(at=0) or not masked[at-1] in ident;
     afterAt:at+length;
     afterOk:(afterAt>=count masked) or not masked[afterAt] in ident;
@@ -1334,29 +1303,31 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
 / `$[...]` is deliberately NOT descended into -- it is a conditional EXPRESSION
 / whose branches are values, and probing there would change what it returns.
 .tst.covStatementPositions:{[bodyLines]
-    depth: 0; inStr: 0b; esc: 0b;
+    if[0 = count bodyLines; :()];
+    / Mask string interiors and inline comments via unified qlex (keeping `"`
+    / delimiters so string-led statements still register at their opening col).
+    texts: {(), x} each bodyLines[;1];
+    lens: "j"$count each texts;
+    startsOff: 0, -1 _ sums 1 + lens;
+    joined: "\n" sv texts;
+    maskedTexts: $[count joined;
+        .tst.qlex.sliceLines[.tst.qlex.maskText[joined; 1b; 0b]; startsOff; lens];
+        texts];
+    depth: 0;
     atStart: 1b;
     stmtDepths: enlist 0;    / bracket depths that hold a statement LIST
     word: "";                / identifier immediately before the next "["
+    wordChars: .tst.qlex.identChars, "`";
     starts: ();
     i: 0;
     while[i < count bodyLines;
         lineNo: bodyLines[i;0];
-        / A one-character source line (a lone `}`) is a char ATOM, not a string.
-        txt: (), bodyLines[i;1];
+        txt: maskedTexts i;
         word: "";
         j: 0;
         while[j < count txt;
             c: txt j;
-            $[inStr;
-                $[esc; esc: 0b; c = "\\"; esc: 1b; c = "\""; inStr: 0b; ::];
-              c = "\"";
-                [ inStr: 1b;
-                  if[atStart and depth in stmtDepths;
-                      starts,: enlist (lineNo; j); atStart: 0b] ];
-              (c = "/") and ((j = 0) or txt[j-1] in " \t");
-                j: count txt;
-              c in "{([";
+            $[c in "{([";
                 [ if[atStart and depth in stmtDepths; starts,: enlist (lineNo; j); atStart: 0b];
                   depth+: 1;
                   / `if`/`do`/`while` open a statement list; anything else does not.
@@ -1372,7 +1343,7 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
               c in " \t";
                 word: "";
                 [ if[atStart and depth in stmtDepths; starts,: enlist (lineNo; j); atStart: 0b];
-                  word: $[c in .Q.a, .Q.A, .Q.n, "_.`"; word, c; ""] ]];
+                  word: $[c in wordChars; word, c; ""] ]];
             j+: 1];
         i+: 1];
     distinct starts
