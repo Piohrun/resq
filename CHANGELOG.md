@@ -25,6 +25,17 @@ All notable changes to the **resQ** project will be documented in this file.
   commit's. `mutation-report.json` gains `vcs.trackedDirty` and
   `vcs.pathBase`. The fields are additions to report schema 2;
   `manifest.revision` is unchanged.
+- `tests/contracts/quickstart-coverage.json` also records the hits of every
+  function of the bundled quickstart and its mutation outcomes. The suite
+  (`tests/test_quickstart_contract.q`) and `tools/verify_coverage_contract.py`
+  compare a run with it, so a change that stops measuring a function fails a
+  check; before, the figures were compared at release time only.
+  `tools/quickstart_contract.py --record` rewrites the contract.
+- The coverage differential builds its functions in five source layouts
+  (spaces, tabs, blanks ending a line, blank lines, CRLF) and requires every
+  corpus case and every seed to be instrumented. It used to accept a third of
+  the seeds being left unmeasured, and a function that is not measured behaves
+  the same before and after.
 
 ### Fixed
 
@@ -51,6 +62,12 @@ All notable changes to the **resQ** project will be documented in this file.
   full. A function that does hand out its frame (`value .z.s`) keeps its
   original definition and now has its entries counted through a wrapper that
   calls the original object.
+- A source file loaded by a test and then again by another source's own `\l`
+  lost its wrappers: its functions were reported with 0 hits however often
+  they were called. Such a file is instrumented again.
+- A comment after an argument of `$[...]` put the next condition's branch site
+  inside the comment, and the function lost all its statement and branch
+  probes (`rewrite_rejected`).
 - `resq cover` measures code a test file loads through a loader of its own
   (a function that calls `system "l ..."`, as team codebases do). Only
   `\l`, `system "l ..."` in the test file and `.utl.require` were watched,

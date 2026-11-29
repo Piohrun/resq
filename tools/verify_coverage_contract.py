@@ -15,6 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 from coverage_contract import validate_coverage_artifact  # noqa: E402
+from quickstart_contract import CONTRACT, compare_coverage  # noqa: E402
 from reconcile_coverage import reconcile_reports  # noqa: E402
 from validate_report import validate  # noqa: E402
 
@@ -80,6 +81,16 @@ def verify(q_executable: str, requested_output: Path | None = None) -> Path:
         coverage = load(coverage_dir / "test-results.json")
         detail = json.loads((coverage_dir / "coverage.json").read_text(encoding="utf-8"))
         validate_coverage_artifact(detail, coverage)
+        # A report can be valid and reconcile with the correctness lane while a
+        # function has silently stopped being measured. The recorded figures of
+        # this fixed project are what shows that.
+        drift = compare_coverage(detail, json.loads(CONTRACT.read_text(encoding="utf-8")))
+        if drift:
+            raise RuntimeError(
+                "quickstart coverage disagrees with tests/contracts/quickstart-coverage.json:\n  "
+                + "\n  ".join(drift[:20])
+                + "\nIf the change is intended, run tools/quickstart_contract.py --record."
+            )
         evidence = reconcile_reports(correctness, coverage)
         (root / "coverage-reconciliation.json").write_text(
             json.dumps(evidence, indent=2) + "\n", encoding="utf-8"
@@ -93,7 +104,7 @@ def verify(q_executable: str, requested_output: Path | None = None) -> Path:
         ]
         if not metrics or any(not metric["file"] for metric in metrics):
             raise RuntimeError("coverage context metrics lack stable file joins")
-        print("coverage contract passed: detailed aggregates, contexts, and 30-test lane parity")
+        print("coverage contract passed: detailed aggregates, contexts, recorded quickstart figures, and 30-test lane parity")
         return root / "coverage-reconciliation.json"
     finally:
         if temporary is not None:

@@ -123,6 +123,27 @@
     .tst.testState.cdiff.genBody[nStmts], (enlist "    acc"), enlist " };"
  };
 
+/ ---- source layouts ---------------------------------------------------------
+/ The same function as teams write it. q changes a tab that opens a line to a
+/ space and drops the blanks that end one when it loads a script, so the text
+/ it holds is not the file's. An instrumenter that compares the two sees
+/ another function and leaves it unmeasured, which no behaviour check can
+/ notice: every layout must instrument, and that is asserted below.
+.tst.testState.cdiff.layoutTabs:{[src]
+  {[line] n: (sum mins line = " ") div 4; (n # "\t"), (4 * n) _ line} each src
+ };
+.tst.testState.cdiff.layoutTrailing:{[src]
+  @[src; where 0 = (til count src) mod 2; {[line] line, "  \t "}]
+ };
+.tst.testState.cdiff.layoutBlankLines:{[src]
+  if[4 > count src; :src];
+  (2 # src), (enlist "    "), (2 _ -2 _ src), (enlist ""), -2 # src
+ };
+.tst.testState.cdiff.layoutCrlf:{[src] src ,\: "\r"};
+.tst.testState.cdiff.layouts: `spaces`tabs`trailing`blankLines`crlf!(
+  {[src] src}; .tst.testState.cdiff.layoutTabs; .tst.testState.cdiff.layoutTrailing;
+  .tst.testState.cdiff.layoutBlankLines; .tst.testState.cdiff.layoutCrlf);
+
 / ---- the differential check ------------------------------------------------
 / Load a generated function, exercise it, instrument it, exercise it again, and
 / compare BOTH the returned values and the side-effect count.
@@ -229,7 +250,10 @@
   .tst.testState.cdiff.seedRng seed;
   n: 2 + .tst.testState.cdiff.randInt 5;
   src: .tst.testState.cdiff.genSource[".cdiffgen.f"; n];
-  .tst.testState.cdiff.checkSource["seed_", string seed; src]
+  / Drawn after the body, so a seed still builds the function it always did.
+  layout: .tst.testState.cdiff.pick key .tst.testState.cdiff.layouts;
+  .tst.testState.cdiff.checkSource["seed_", string[seed], "_", string layout;
+    .tst.testState.cdiff.layouts[layout] src]
  };
 
 / ---- fixed corpus: one function per dangerous construct --------------------
@@ -271,8 +295,24 @@
   (`signatureOnly;
     (enlist ".cdiffgen.f:{[x] x + 1 };"));
   (`noParams;
-    (enlist ".cdiffgen.f:{ 42 };"))
+    (enlist ".cdiffgen.f:{ 42 };"));
+  / A comment after an argument of $[...] sits inside the next argument's
+  / range; a probe written there is commented out or breaks the rewrite.
+  (`condExprCommentsBetweenArguments;
+    (".cdiffgen.f:{[x]"; "    acc: $[x > 2; 5;    / high"; "      x > 0; 6;    / low";
+     "      7];"; "    acc"; " };"))
  );
+
+/ One function with a guard, a loop, a conditional expression and both kinds
+/ of comment, in every layout.
+.tst.testState.cdiff.layoutBase: (
+  ".cdiffgen.f:{[x]"; "    acc: 0;"; "    if[x < 0;"; "        :`negative"; "    ];";
+  "    / a comment line"; "    do[2;"; "        acc: acc + 1"; "    ];";
+  "    acc: acc + $[x > 1;"; "        5;"; "        7];   / trailing comment";
+  "    acc"; " };");
+.tst.testState.cdiff.corpus,: {[layout]
+  (`$"layout_", string layout; .tst.testState.cdiff.layouts[layout] .tst.testState.cdiff.layoutBase)
+ } each key .tst.testState.cdiff.layouts;
 
 .tst.testState.cdiff.runCorpus:{[]
   {[e] (e 0; .tst.testState.cdiff.checkSource[string e 0; e 1])}
@@ -313,10 +353,12 @@
     bad: $[count res`diverged; -3! (res`diverged)[;0]; ""];
     must[0 = count res`diverged;
          "instrumentation changed behaviour for: ", bad];
-    / The corpus must actually be exercising instrumentation, not silently
-    / falling back to "could not rewrite" for everything.
-    must[8 <= count res`passed;
-         "expected most of the corpus to instrument, got ", string count res`passed];
+    / Each case must be measured. One that loads and is left uninstrumented
+    / behaves the same before and after, so it would pass the check above.
+    must[(count res`passed) = count .tst.testState.cdiff.corpus;
+         "the whole corpus must load and instrument; not instrumented: ",
+         (-3! (res`notInstrumented)[;0]), ", passed ", string[count res`passed],
+         " of ", string count .tst.testState.cdiff.corpus];
   };
 
   should["preserve behaviour across seeded random functions"]{
@@ -326,7 +368,9 @@
     bad: $[count res`diverged; -3! (res`diverged)[;0]; ""];
     must[0 = count res`diverged;
          "instrumentation changed behaviour for: ", bad];
-    must[(2*seedCount) div 3 <= count res`passed;
-         "expected most seeds to instrument, got ", string count res`passed];
+    must[seedCount = count res`passed;
+         "every seed must load and instrument; not instrumented: ",
+         (-3! 20 sublist (res`notInstrumented)[;0]), ", passed ", string[count res`passed],
+         " of ", string seedCount];
   };
  };

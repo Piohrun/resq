@@ -84,7 +84,7 @@ REQUIRED = {
     "tests/contracts/lifecycle-v2-golden.json",
     "tests/contracts/quickstart-coverage.json",
     "tests/contracts/ci-lanes.json", "tests/contracts/soak-budgets.json",
-    "tools/render_quickstart_coverage.py",
+    "tools/render_quickstart_coverage.py", "tools/quickstart_contract.py",
     "tools/verify_qspec_compatibility.py", "tools/verify_soak.py",
     "tools/verify_installation.py",
     "docs/OPERATIONS_RUNBOOK.md",
@@ -149,7 +149,7 @@ def check_package(expected_tag: str = "") -> None:
         "tools/verify_coverage_performance.py",
         "tools/verify_python_contracts.py",
         "tools/verify_formatter_boundaries.py", "tools/migrate_identity_state.py",
-        "tools/render_quickstart_coverage.py",
+        "tools/render_quickstart_coverage.py", "tools/quickstart_contract.py",
         "tools/verify_qspec_compatibility.py", "tools/verify_soak.py",
         "tools/verify_installation.py",
     ):

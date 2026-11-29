@@ -137,4 +137,47 @@
     (fns[`.self.origin;`hits]) musteq 1f;
     (fns[`.self.origin;`functionInstrumented`statementEligible]) mustmatch 10b;
   };
+
+  should["keep counting a file that another source loads again"]{
+    dir:.tst.testState.sourceText.project[];
+    (hsym `$dir,"/src/util.q") 0: (".util.double:{[x] x * 2};";".util.unused:{[x] x};");
+    / A module that loads its own dependency. q runs this \l, not resQ, and it
+    / binds util.q's functions to fresh definitions over their wrappers.
+    (hsym `$dir,"/src/app.q") 0: ("\\l src/util.q";".app.run:{[x] 1 + .util.double x};");
+    (hsym `$dir,"/tests/test_app.q") 0: (
+        "\\l src/util.q";"\\l src/app.q";
+        ".tst.desc[\"app\"]{should[\"call both\"]{";
+        "  .util.double[2] musteq 4; .app.run[2] musteq 5;";
+        " }};");
+    got:.tst.testState.sourceText.cover[dir;"-cov-statements"];
+    (got 0) musteq 0;
+    fns:got 1;
+    (fns[`.util.double`.app.run`.util.unused;`hits]) mustmatch 2 1 0f;
+    must[all fns[`.util.double`.util.unused;`statementInstrumented];
+        "the file loaded again carries statement probes again"];
+  };
+
+  should["probe a conditional that has comments between its arguments"]{
+    dir:.tst.testState.sourceText.project[];
+    (hsym `$dir,"/src/grade.q") 0: (
+        ".grade.of:{[s]";
+        "    $[s>90; `A;    / top";
+        "      \"B\"~first string `B; `B;    / a condition that opens with a string";
+        "      `F]";
+        " };");
+    (hsym `$dir,"/tests/test_grade.q") 0: (
+        "\\l src/grade.q";
+        ".tst.desc[\"grade\"]{should[\"grade\"]{";
+        "  .grade.of[95] musteq `A; .grade.of[5] musteq `B;";
+        " }};");
+    got:.tst.testState.sourceText.cover[dir;"-cov-statements -cov-branches -cov-completeness-min 100 -cov-branch-completeness-min 100"];
+    (got 0) musteq 0;
+    fn:got[1;`.grade.of];
+    (fn`statementInstrumented) musteq 1b;
+    (fn`branchSitesEligible`branchSitesInstrumented) mustmatch 2 2f;
+    / s>90 goes both ways; the second condition is only ever true.
+    (fn`branchFound`branchHit) mustmatch 4 3f;
+    / Each site starts at its condition, not at the comment before it.
+    (asc {x`line} each fn`branches) mustmatch 2 3f;
+  };
  };

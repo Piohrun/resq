@@ -209,6 +209,23 @@
       } each "\n" vs text
  };
 
+/ q keeps the source path, line, and original text at the tail of a lambda's
+/ value. Dynamically evaluated text can have no source path. A native load
+/ resolves symlinks, so compare file identity when the spellings differ.
+.tst.static.sameSourceFile:{[origin;target]
+    if[(not 10h=type origin) or 0=count origin; :0b];
+    if[origin~target; :1b];
+    if[(not count target) or not "/"=first origin; :0b];
+    cmd: "(test ",.resq.util.shellQuote[origin]," -ef ",.resq.util.shellQuote[target]," && echo yes; true)";
+    (enlist "yes")~@[system; cmd; {[e] ()}]
+ };
+
+/ Whether q loaded this lambda from that file. Two files can hold one text.
+.tst.static.loadedFrom:{[fn;file]
+    if[not 100h=type fn; :0b];
+    .tst.static.sameSourceFile[first -3#value fn; file]
+ };
+
 / The last assignment of each name, in the order the names first appear.
 / Indexing an empty table with the empty grouping signals type.
 .tst.static.lastByName:{[rows]

@@ -386,16 +386,7 @@ if[not `parent in key `.tst.mutate; .tst.mutate.parent: 0b];
     "{[",args,"] .[",at,"; (`hits;",string[i],"); :; 1b]; (get[",at,"][`orig] ",string[i],")[",args,"]}"
  };
 
-/ q keeps the source path, line, and original text at the tail of a lambda's
-/ value. Dynamically evaluated text can have no source path. A native load
-/ resolves symlinks, so compare file identity when the spellings differ.
-.tst.mutate.sameSourceFile:{[origin;target]
-    if[(not 10h=type origin) or 0=count origin; :0b];
-    if[origin~target; :1b];
-    if[(not count target) or not "/"=first origin; :0b];
-    cmd: "(test ",.resq.util.shellQuote[origin]," -ef ",.resq.util.shellQuote[target]," && echo yes; true)";
-    (enlist "yes")~@[system; cmd; {[e] ()}]
- };
+.tst.mutate.sameSourceFile: .tst.static.sameSourceFile;
 
 .tst.mutate.matches:{[live;plan;i]
     parts:value live;

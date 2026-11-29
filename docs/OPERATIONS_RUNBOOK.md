@@ -12,11 +12,17 @@ lane evidence exists.
 |---|---|---|
 | Licence-free | `tools/verify_static.py`, `tools/verify_python_contracts.py`, shell syntax on GitHub-hosted Linux | Combined contract log, 14 days; this is the only lane run for untrusted public forks |
 | Correctness | strict normal and four-worker isolated full JSON/JUnit | Both report sets plus a stable-ID/verdict parity receipt, 14 days |
-| Coverage | `tools/verify_coverage_contract.py --out-dir …` | Isolated correctness report, non-isolated detailed coverage, and reconciliation JSON, 14 days |
+| Coverage | `tools/verify_coverage_contract.py --out-dir …`; it also compares the quickstart's coverage with `tests/contracts/quickstart-coverage.json` | Isolated correctness report, non-isolated detailed coverage, and reconciliation JSON, 14 days |
 | Compatibility | `tools/verify_qspec_compatibility.py --out-dir …` | Pinned upstream, native, and qspec-launcher reports plus receipt, 14 days |
 | Performance | `tools/verify_benchmark_regression.py` | Raw contract log naming workload/environment mismatch decisions, 14 days |
 | Hostile/release | execution/shard/property/quarantine/snapshot/TTY/hostile/pilot tools | Combined fail-closed fault log, 14 days; the release workflow retains the complete audit for 90 days |
 | Soak/scale | `tools/verify_soak.py` and `tools/verify_report_scale.py` nightly | Resource samples, 10k green/failure-heavy artifacts, and repeated 10k plus qualified 100k q/Python lifecycle measurements, 30 days |
+
+`tests/contracts/quickstart-coverage.json` records what `examples/quickstart`
+measures: the coverage totals, the hits of every function and the mutation
+outcomes. The suite (`tests/test_quickstart_contract.q`) and the coverage lane
+fail when a run disagrees. After a deliberate change to the example or to what
+resQ counts, run `tools/quickstart_contract.py --record` and review the diff.
 
 GitHub Actions artifacts are the archived example result for each workflow run.
 The authoritative release artifact is schema-v1 `release-audit.json` together

@@ -83,7 +83,7 @@ if[not `coverageParseFailed in key `.tst;.tst.coverageParseFailed:0b];
     ".tst.covCFast";".tst.covCSafe";".tst.covIgnoreNoUpdate";".tst.selectCoverageProbes";
     ".tst.covFuncArity";".tst.covFunctionContext";".tst.covSameSource";
     ".tst.covEpochGuard";".tst.covNeedsOriginalFrame";".tst.covCompileIn";".tst.covLambdaWrapper";".tst.covDerivedWrapper";".tst.covDispatch";".tst.wrapCoverageBody";".tst.coverageBeginAttempt";".tst.coverageEndAttempt";
-    ".tst.coverageMarkEntryOnly";".tst.coverageIsEntryOnly");
+    ".tst.coverageMarkEntryOnly";".tst.coverageIsEntryOnly";".tst.coverageRewrapDisplaced";".tst.coverageFunctionsForFile");
 
 / Re-entrancy latch. When resQ's own lib is an explicit coverage source, the
 / bookkeeping helpers above the probes can themselves be wrapped; a hit taken
@@ -572,6 +572,8 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
 / @param pathStr (string) Absolute normalized path
 .tst.instrumentFile:{[pathStr]
     if[not .tst.coverageEnabled; :()];
+    / The load that brought us here can have loaded other sources on its way.
+    .tst.coverageRewrapDisplaced[];
 
     absPath: .tst.resolvePath pathStr;
     
@@ -589,6 +591,39 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
     if[0=count fns;:()];
     .tst.coverageLoadedFiles:distinct .tst.coverageLoadedFiles,fileSym;
     .tst.instrumentSourceDefinition[fileSym;source;] each fns;
+ };
+
+/ A source file can load another one itself (\l src/util.q at the top of a
+/ module). q runs that line, so nothing here sees the load, and it binds the
+/ functions of a file that already carries wrappers to fresh definitions. Its
+/ calls then went uncounted for the rest of the run. Instrument again each
+/ loaded file with a name that holds its own source once more instead of the
+/ wrapper. A name bound to anything else is left alone, as it is everywhere:
+/ a stub a test put there, or the same text loaded from another file, which
+/ owns the name from then on. Returns the files instrumented again.
+if[not `coverageRewrapping in key `.tst;.tst.coverageRewrapping:0b];
+.tst.coverageRewrapDisplaced:{[]
+    if[.tst.coverageRewrapping;:`symbol$()];
+    files:@[get;`.tst.coverageLoadedFiles;{`symbol$()}];
+    displaced:files where {[file]
+        names:.tst.coverageFunctionsForFile file;
+        names:names where names in key .tst.coverageOwners;
+        any {[file;name]
+            binding:.tst.coverageBinding name;
+            if[not first binding;:0b];
+            owner:.tst.coverageOwners name;
+            live:last binding;
+            if[live~owner`wrapper;:0b];
+            if[not .tst.covSameSource[live;owner`original];:0b];
+            $[100h=type live;.tst.static.loadedFrom[live;string file];1b]
+          }[file] each names
+      } each files;
+    if[0=count displaced;:displaced];
+    .tst.coverageRewrapping:1b;
+    {[file] @[.tst.instrumentFile;string file;{[p;e]
+        -1 "Coverage: could not instrument ",p,": ",.tst.toString e}[string file]]} each displaced;
+    .tst.coverageRewrapping:0b;
+    displaced
  };
 
 / Match a saved parse tree against the live closure, without evaluating code
@@ -766,6 +801,7 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
 / the wrappers in place. Returns the files instrumented.
 .tst.instrumentSourcesInMemory:{[]
     if[not 1b ~ @[get; `.tst.coverageEnabled; 0b]; :`symbol$()];
+    .tst.coverageRewrapDisplaced[];
     files: (key .tst.coverageData) except @[get; `.tst.coverageLoadedFiles; {`symbol$()}];
     files: files where .tst.coverageFileInMemory each files;
     {[f] @[.tst.instrumentFile; string f; {[p;e]
@@ -1144,6 +1180,11 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
     maskedLines:mask`lines;
     masked:"\n" sv {(),x} each maskedLines;
     if[not (count masked)=count raw;:()];
+    / A comment after an argument of $[...] sits inside the next argument's
+    / range. Find where a condition starts and ends in text that has comments
+    / blanked and string quotes kept, so a probe is never written into one.
+    commentFree:"\n" sv {(),x} each .tst.qlex.maskLines[seg;1b;0b;1b];
+    if[not (count commentFree)=count raw;commentFree:raw];
     relativePath:.tst.repoRelativePath string fileSym;
     functionText:.tst._covNameStr functionName;
     lambdaSpans:.tst.covLambdaSpansInFunction[
@@ -1178,7 +1219,7 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
             ci:0;
             while[ci<count conditionIndexes;
                 conditionIndex:conditionIndexes ci;
-                range:.tst.covTrimRange[raw;args conditionIndex];
+                range:.tst.covTrimRange[commentFree;args conditionIndex];
                 location:.tst.covOffsetLocation[raw;startLine;range 0];
                 nonempty:range[1]>range 0;
                 owners:lambdaSpans where

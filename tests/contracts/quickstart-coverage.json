@@ -18,5 +18,35 @@
     "statementFunctionsInstrumented": 20,
     "branchSitesFound": 17,
     "branchSitesInstrumented": 17
+  },
+  "functions": {
+    "examples/quickstart/src/analytics/moving_avg.q::.analytics.sma": 223,
+    "examples/quickstart/src/gateway/auth.q::.perm.check": 4,
+    "examples/quickstart/src/gateway/auth.q::.perm.shutdown": 1,
+    "examples/quickstart/src/order/service.q::.order.create": 10,
+    "examples/quickstart/src/order/service.q::.order.findById": 2,
+    "examples/quickstart/src/order/service.q::.order.getByUser": 0,
+    "examples/quickstart/src/order/service.q::.order.getUserTier": 0,
+    "examples/quickstart/src/order/service.q::.order.notifyUser": 0,
+    "examples/quickstart/src/order/service.q::.order.paymentCallback": 1,
+    "examples/quickstart/src/order/service.q::.order.processPaymentAsync": 0,
+    "examples/quickstart/src/tick/feed.q::.feed.genTrade": 1,
+    "examples/quickstart/src/tick/feed.q::.feed.onTimer": 0,
+    "examples/quickstart/src/tick/feed.q::.feed.subscribe": 1,
+    "examples/quickstart/src/user/service.q::.user.create": 17,
+    "examples/quickstart/src/user/service.q::.user.deactivate": 2,
+    "examples/quickstart/src/user/service.q::.user.findById": 12,
+    "examples/quickstart/src/user/service.q::.user.getActive": 1,
+    "examples/quickstart/src/user/service.q::.user.logEvent": 18,
+    "examples/quickstart/src/user/service.q::.user.sendEmail": 0,
+    "examples/quickstart/src/user/service.q::.user.updateRole": 1
+  },
+  "mutation": {
+    "mutants": 119,
+    "killed": 72,
+    "timedOut": 0,
+    "survived": 32,
+    "notCovered": 15,
+    "notAssessed": 0
   }
 }

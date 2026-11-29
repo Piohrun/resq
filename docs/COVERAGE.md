@@ -91,6 +91,10 @@ file, including when two files define the same function name.
 `initCoverage` performs the same idempotent stop first,
 so embedded callers may safely repeat init/run/stop cycles.
 
+A source file that loads another one itself (`\l src/util.q` at the top of a
+module) rebinds the functions of a file that may already carry wrappers. resQ
+instruments such a file again, so calls made after the reload are counted.
+
 Instrumentation checks each definition against the source before replacing it.
 The check reads the file's text the way q loaded it: q changes a tab that
 opens a line to a space and drops the blanks that end one, so a function
