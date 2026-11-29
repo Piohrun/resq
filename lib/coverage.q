@@ -59,6 +59,9 @@ if[not `coverageParseFailed in key `.tst;.tst.coverageParseFailed:0b];
     ".tst.coverageMetricKey";".tst.coverageAssign";".tst.safeValue";".tst.safeSet";
     ".tst.recordCoverageLifecycle";".tst.coverageDropOwnership";
     ".tst.ensureCoverageContext";".tst.coverageCurrentContext";".tst.coverageContextMeta";
+    ".tst.recordExecutionFast";".tst.recordExecutionSafe";
+    ".tst.covLFast";".tst.covLSafe";".tst.covSFast";".tst.covSSafe";
+    ".tst.covCFast";".tst.covCSafe";".tst.covIgnoreNoUpdate";".tst.selectCoverageProbes";
     ".tst.coverageBeginAttempt";".tst.coverageEndAttempt");
 
 / Re-entrancy latch. When resQ's own lib is an explicit coverage source, the
@@ -66,6 +69,11 @@ if[not `coverageParseFailed in key `.tst;.tst.coverageParseFailed:0b];
 / while another hit is being recorded must record nothing, or the wrapper ->
 / recordExecution -> wrapped-helper chain recurses to 'stack.
 if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
+
+.tst.covIgnoreNoUpdate:{[e]
+    if[(10h = type e) and e like "noupdate*"; :()];
+    'e
+ };
 
 / Helpers
 .tst.resolvePath:{[path]
@@ -501,7 +509,7 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
  };
 
 / Record execution (called by wrappers)
-.tst.recordExecution:{[file;funcName]
+.tst.recordExecutionFast:{[file;funcName]
     if[not .tst.coverageEnabled; :()];
     / A wrapped bookkeeping helper called from THIS body re-enters here through
     / its wrapper; absorbing the nested call bounds the recursion at depth one
@@ -521,6 +529,12 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
         (`function;fileSym;funcName;`; -1j);{[e] ::}];
     .tst.coverageRecording::0b;
  };
+
+.tst.recordExecutionSafe:{[file;funcName]
+    @[{[a] .tst.recordExecutionFast[a 0; a 1]}; (file; funcName); .tst.covIgnoreNoUpdate]
+ };
+
+.tst.recordExecution: $[0i < system "s"; .tst.recordExecutionSafe; .tst.recordExecutionFast];
 
 / @param name (symbol) Function name (e.g. `.user.create`)
 / @param fileSym (symbol) Source file symbol
@@ -832,6 +846,7 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
            ()];
     fs: `$distinct .tst.resolvePath each raw;
     .tst.resetCoverageMeasurements[];
+    .tst.selectCoverageProbes[];
     .tst.coverageEnabled:: 1b;
 
     .tst.seedCoverageFile each fs;
@@ -932,7 +947,7 @@ if[not `branchCoverageData in key `.tst;.tst.branchCoverageData:(`symbol$())!()]
 / Files -> stable branch-site ids whose enclosing function rewrite survived.
 if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
 
-.tst.covL:{[f;n]
+.tst.covLFast:{[f;n]
     if[not f in key .tst.lineCoverageData;
         .tst.lineCoverageData[f]:(`long$())!`long$()];
     if[not n in key .tst.lineCoverageData f;
@@ -942,13 +957,21 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
     .tst.lineCoverageData[f;n]+:1j;
  };
 
-.tst.covS:{[siteId;f;n]
+.tst.covLSafe:{[f;n]
+    @[{[a] .tst.covLFast[a 0; a 1]}; (f; n); .tst.covIgnoreNoUpdate]
+ };
+
+.tst.covSFast:{[siteId;f;n]
     siteKey:`$.tst.toString siteId;
     .tst.statementCoverageData[siteKey]:1+$[siteKey in key .tst.statementCoverageData;
         .tst.statementCoverageData siteKey;0j];
-    .tst.covL[f;n];
+    .tst.covLFast[f;n];
     .[.tst.recordCoverageContextMetric;
         (`statement;f;`;siteId;-1j);{[e] ::}]
+ };
+
+.tst.covSSafe:{[siteId;f;n]
+    @[{[a] .tst.covSFast[a 0; a 1; a 2]}; (siteId; f; n); .tst.covIgnoreNoUpdate]
  };
 
 / Record one condition evaluation and return the value byte-for-byte. q control
@@ -956,7 +979,7 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
 / uses q's own conditional semantics. Invalid conditions are trapped only for
 / accounting, then reach the original control form and raise their original
 / error; neither edge is credited for a condition that cannot select one.
-.tst.covC:{[siteId;file;functionName;condition]
+.tst.covCFast:{[siteId;file;functionName;condition]
     siteKey:`$.tst.toString siteId;
     outcome:@[{[x](1b;$[x;1b;0b])};condition;{[e](0b;0b)}];
     if[first outcome;
@@ -969,6 +992,24 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
             (`branch;file;functionName;siteId;"j"$edge);{[e] ::}]];
     condition
  };
+
+.tst.covCSafe:{[siteId;file;functionName;condition]
+    @[{[a] .tst.covCFast[a 0; a 1; a 2; a 3]};
+      (siteId; file; functionName; condition); .tst.covIgnoreNoUpdate];
+    condition
+ };
+
+/ Select fast (single-thread) vs noupdate-safe (peach / -s N) probes once per
+/ session so single-threaded statement coverage pays zero dispatch overhead.
+.tst.selectCoverageProbes:{[]
+    mt: 0i < system "s";
+    .tst.recordExecution:: $[mt; .tst.recordExecutionSafe; .tst.recordExecutionFast];
+    .tst.covL:: $[mt; .tst.covLSafe; .tst.covLFast];
+    .tst.covS:: $[mt; .tst.covSSafe; .tst.covSFast];
+    .tst.covC:: $[mt; .tst.covCSafe; .tst.covCFast];
+    ::
+ };
+.tst.selectCoverageProbes[];
 
 .tst.covOffsetLocation:{[flat;startLine;offset]
     prefix:offset#flat;

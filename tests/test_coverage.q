@@ -1360,4 +1360,49 @@
         must[not any {0<count ss[x;"stack"]} each output;
              "the second coverage session must not recurse"];
     };
+
+    should["not fail with noupdate when instrumented functions run under peach with -s 2"]{
+        root:.utl.tempRoot[],"/resq_cov_peach_",string[.z.i],"_",string `long$.z.p;
+        srcDir:root,"/src";
+        tstDir:root,"/tests";
+        outDir:root,"/out";
+        out:root,"/out.txt";
+        status:root,"/status.txt";
+        .utl.ensureDir each (srcDir;tstDir);
+        (hsym `$srcDir,"/par.q") 0: (
+            "\\d .par";
+            "step:{[x]";
+            "  if[x > 1; :x * 2];";
+            "  x + 1";
+            " };";
+            "run:{[xs]";
+            "  step peach xs";
+            " };";
+            "\\d .");
+        (hsym `$tstDir,"/test_par.q") 0: (
+            "\\l src/par.q";
+            ".tst.desc[\"par\"]{";
+            "  should[\"runs peach\"]{";
+            "    (.par.run 1 2 3) musteq 2 4 6";
+            "  };";
+            " }");
+        inner:"cd ",.utl.shellQuote[root]," && timeout -k 2 20 ",
+            .utl.shellQuote[.resq.HOME,"/bin/resq"],
+            " cover tests --source src -cov-statements -cov-branches -s 2 -strict -quiet",
+            " -outDir ",.utl.shellQuote[outDir],
+            " -state-file ",.utl.shellQuote[root,"/state.json"],
+            " -flake-history ",.utl.shellQuote[root,"/flake.json"],
+            " -quarantine-file ",.utl.shellQuote[root,"/quarantine.json"],
+            " -flake-proposal-file ",.utl.shellQuote[root,"/proposals.json"]," > ",
+            .utl.shellQuote[out]," 2>&1; code=$?; echo $code > ",
+            .utl.shellQuote[status],"; true";
+        @[system;"sh -c ",.utl.shellQuote inner;{[e]e}];
+        statusLines:@[read0;hsym `$status;{()}];
+        output:@[read0;hsym `$out;{()}];
+        exitCode:$[count statusLines;"J"$first statusLines;0Nj];
+        system "rm -rf ",.utl.shellQuote root;
+        must[0=exitCode;
+             "peach coverage child failed (",string[exitCode],"): ",
+             "\n" sv output];
+    };
  };
