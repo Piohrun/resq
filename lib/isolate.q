@@ -464,10 +464,34 @@
         @[get; `.tst.app.excludeTagFilter; ()])
  };
 
+/ Forward active q runtime flags from the parent process into isolated and
+/ mutation children so `-s`, `-w`, `-z`, `-g`, `-P`, `-T`, `-W` apply
+/ consistently across normal, isolated, and mutation runs.
+.tst.isolate.qRuntimeFlags:{[]
+    flags: ();
+    s: @[system; "s"; {0i}];
+    if[0i <> s; flags,: ("-s"; string s)];
+    w: @[system; "w"; {0 0 0 0 0 0j}];
+    if[(3 < count w) and 0j < w 3;
+        wMb: "j"$w[3] div 1048576;
+        if[0j < wMb; flags,: ("-w"; string wMb)]];
+    z: @[system; "z"; {0i}];
+    if[0i <> z; flags,: ("-z"; string z)];
+    g: @[system; "g"; {0i}];
+    if[0i <> g; flags,: ("-g"; string g)];
+    p: @[system; "P"; {7i}];
+    if[7i <> p; flags,: ("-P"; string p)];
+    t: @[system; "T"; {0i}];
+    if[0i <> t; flags,: ("-T"; string t)];
+    wd: @[system; "W"; {2i}];
+    if[2i <> wd; flags,: ("-W"; string wd)];
+    flags
+ };
+
 / Child argv derives from normalized CLI values plus effective parent settings.
 / Parent reporter/lifecycle/isolation options are deliberately absent.
 .tst.isolate.childArgv:{[file; wd]
-    argv: (.tst.isolate.qExe; .resq.HOME, "/resq.q"; "-q"; "test"; file);
+    argv: (.tst.isolate.qExe; .resq.HOME, "/resq.q"; "-q"), .tst.isolate.qRuntimeFlags[], ("test"; file);
     argv: .tst.isolate.appendValue[argv; "-only";
         .tst.isolate.serializeValues @[get; `.tst.app.runSpecs; ()]];
     argv: .tst.isolate.appendValue[argv; "-exclude";
