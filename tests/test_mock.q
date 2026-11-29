@@ -15,6 +15,23 @@
   (get `..foo) musteq 0;
   delete foo from `.;
   };
+ should["restore a root binding mocked through both spellings"]{
+  `.tst.context mock `.;
+  .tst.registerCleanup[{[u] ![`.;();0b;enlist `resqAliasPrice]}; enlist (::)];
+  `..resqAliasPrice set 100;
+  `resqAliasPrice mock 200;
+  `..resqAliasPrice mock 300;
+  (get `..resqAliasPrice) musteq 300;
+  .tst.restore[];
+  (get `..resqAliasPrice) musteq 100;
+  };
+ should["remove a new root binding mocked through both spellings"]{
+  `.tst.context mock `.;
+  `..resqAliasCreated mock 200;
+  `resqAliasCreated mock 300;
+  .tst.restore[];
+  (`resqAliasCreated in key `.) musteq 0b;
+  };
  should["restore a legitimate dne-valued target instead of deleting it"]{
   .tst.testState.mockDneOriginal: `dne;
   `.tst.testState.mockDneOriginal mock 42;

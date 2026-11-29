@@ -84,13 +84,13 @@
     if[not -11h=type name; '"Mock name must be symbol"];
     if[null name; '"Mock name null"];
     fctx: @[get;`.tst.context;{` }];
-    / Build fully qualified name
-    / Original logic: if name starts with . OR context is not root/null, qualify it
-    / Otherwise use unqualified name (for root context compatibility)
-    fqn: $[(string[name] like ".*") or (not fctx in ``.); $[(string[name] like ".*"); name; ` sv fctx, name]; name];
+    fqn: $[(string[name] like ".*") or fctx in ``.; name; ` sv fctx,name];
+    fqnStr: string fqn;
+    / q accepts both rootPrice and ..rootPrice for a root binding. Record
+    / its absolute name so every spelling shares the original and cleanup.
+    if[not "." in fqnStr; fqn: ` sv `.,fqn];
 
     / Validate - cannot mock system namespaces
-    fqnStr: string fqn;
     systemNs: `.q`.Q`.z`.h`.j`.tst`.resq`.utl;
     if[fqn in systemNs; '"Cannot mock a system namespace"];
 
@@ -223,6 +223,8 @@
 / Helper to properly delete a variable by symbol
 .tst.deleteVar:{[sym]
     s: string sym;
+    / Delete an absolute root member directly from its dictionary.
+    if[(s like "..*") and not "." in 2 _ s; s:2 _ s; sym:`$s];
     / Handle namespaced variables (e.g. .foo.bar)
     / .z callbacks (.z.pg, .z.ps, .z.ts, ...) are not dictionary entries; q
     / unsets one with \x. Without this a handler mocked while unset stayed
