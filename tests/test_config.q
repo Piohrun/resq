@@ -756,5 +756,23 @@
     / -last-failed found the project's state: only the failing test ran
     ({x`testId} each hereRows) musteq enlist first {x`testId} each rootRows;
   };
+
+  should["enable statement coverage under resq test when resq.json sets covStatements"]{
+    if[not .tst.testState.cfgAbove.canRun; :must[1b; "q or timeout unavailable"]];
+    root: .resq.util.tempRoot[], "/resq_cfg_cov_", string[.z.i], "_", string `long$.z.p;
+    .tst.registerCleanup[{[d] @[system; "rm -rf -- ", .resq.util.shellQuote d; {}]}; enlist root];
+    .resq.util.ensureDir each (root, "/src"; root, "/tests");
+    (hsym `$root, "/src/m.q") 0: ("\\d .m"; "f:{[x] x + 1};"; "\\d .");
+    (hsym `$root, "/tests/test_m.q") 0: ("\\l src/m.q"; ".tst.desc[\"m\"]{ should[\"f\"]{ (.m.f 1) musteq 2 } }");
+    (hsym `$root, "/resq.json") 0: enlist "{\"covStatements\": true, \"coverageSources\": [\"src\"]}";
+    cmd: "cd ", .resq.util.shellQuote[root], " && ", .resq.util.shellQuote[.resq.HOME, "/bin/resq"],
+        " test tests -json -quiet -outDir out -state-file s.json -flake-history f.json -quarantine-file q.json -flake-proposal-file p.json 2>&1; echo exit=$?";
+    out: @[system; "sh -c ", .resq.util.shellQuote cmd; {[e] enlist "exit=-1"}];
+    (last out) musteq "exit=0";
+    .resq.util.isFile[root, "/out/coverage.json"] musteq 1b;
+    covDoc: .j.k raze read0 hsym `$root, "/out/coverage.json";
+    covDoc[`summary;`statementMode] musteq 1b;
+    covDoc[`summary;`linesHit] musteq 1f;
+  };
  };
 

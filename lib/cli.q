@@ -513,7 +513,7 @@ initCLI:{[parsed]
     if[0 < count options`mutationPlan;
         if[not .tst.mutate.startChild[`.tst.mutate.child; options`mutationPlan];
             -2 "resQ ERROR: unreadable mutation plan: ", options`mutationPlan;
-            exit 2]];
+            exit 1]];
     if[0 < count options`mutationTests; .tst.app.mutationTests: "," vs options`mutationTests];
     if[0 < count options`mutators; .tst.app.mutators: options`mutators];
     if[0 < count options`mutationSince; .tst.app.mutationSince: options`mutationSince];
@@ -523,6 +523,7 @@ initCLI:{[parsed]
     / Coverage Support
     .tst.app.runCoverage: 0b;
     if[options`coverage; .tst.app.runCoverage: 1b];
+    if[1b~@[get;`.tst.coverageStatements;0b]; .tst.app.runCoverage: 1b];
     if[options`covBranches;.tst.app.runCoverage:1b];
     if[1b~@[get;`.tst.coverageBranches;0b];.tst.app.runCoverage:1b];
     if[(options`covContexts) or options`covAttemptContexts;
@@ -532,9 +533,14 @@ initCLI:{[parsed]
         .tst.app.coverageMin: options`coverageMin;
         .tst.app.runCoverage: 1b];
     if[0 < @[get; `.tst.app.coverageMin; 0]; .tst.app.runCoverage: 1b];
-    / A threshold set in resq.json turns coverage on, as its flag does. These
-    / three were stored and then never enforced under `resq test`.
-    if[any 0 < @[get;;0] each `.tst.app.coverageFunctionMin`.tst.app.coverageLineMin`.tst.app.coverageCompletenessMin;
+    / Any coverage threshold set in resq.json turns coverage (and its matching
+    / instrumentation mode) on, as its CLI flag does.
+    if[0 < @[get; `.tst.app.coverageFunctionMin; 0]; .tst.app.runCoverage: 1b];
+    if[any 0 < @[get;;0] each `.tst.app.coverageLineMin`.tst.app.coverageCompletenessMin;
+        .tst.coverageStatements: 1b;
+        .tst.app.runCoverage: 1b];
+    if[any 0 < @[get;;0] each `.tst.app.coverageBranchMin`.tst.app.coverageBranchCompletenessMin;
+        .tst.coverageBranches: 1b;
         .tst.app.runCoverage: 1b];
     if[not 10h=type options`coverageFunctionMin;
         .tst.app.coverageFunctionMin:options`coverageFunctionMin;
