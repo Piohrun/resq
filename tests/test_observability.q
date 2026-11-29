@@ -287,3 +287,80 @@
   };
  };
 
+/ `dirty` is true for a changed source and for a report directory an earlier
+/ job step left in the checkout alike. The state says which it was.
+.tst.desc["the git context says what kind of difference a dirty tree has"]{
+  should["tell untracked reports, untracked q files and tracked edits apart"]{
+    if[0 = count @[system; "which git 2>/dev/null"; {()}]; :must[1b; "git unavailable"]];
+    repo: .utl.tempRoot[], "/resq_vcs_detail_", string[.z.i], "_", string `long$.z.p;
+    .utl.ensureDir repo;
+    .tst.registerCleanup[{[d] @[system; "rm -rf -- ", .utl.shellQuote d; {}]}; enlist repo];
+    q: .utl.shellQuote repo;
+    sh: {[q;cmd] system "sh -c ", .utl.shellQuote "cd ", q, " && ", cmd, " && true";}[q];
+    sh "git init -q && mkdir -p kdb/src && echo 'f:{x}' > kdb/src/a.q && echo 'ignored.q' > .gitignore && ",
+        "git add -A && git -c user.name=t -c user.email=t@example.invalid commit -qm init";
+    `.tst.app.vcsProbe mock 1b;
+    state: .tst.vcsState[;"normal"];
+    detail: {[s] s `dirty`trackedDirty`untrackedSources};
+
+    clean: state repo;
+    (clean`status) musteq "ok";
+    detail[clean] mustmatch (0b; 0b; 0j);
+    (clean`pathBase) mustmatch "";
+
+    / reports, as one step of a job leaves them for the next
+    sh "mkdir -p artifacts/tests && echo '{}' > artifacts/tests/test-results.json";
+    detail[state repo] mustmatch (1b; 0b; 0j);
+
+    / a q file git ignores is no difference; one it does not track is a source
+    sh "echo 'g:{x}' > ignored.q";
+    detail[state repo] mustmatch (1b; 0b; 0j);
+    sh "echo 'h:{x}' > scratch.q && mkdir -p artifacts/gen && echo 'k:{x}' > artifacts/gen/deep.q";
+    detail[state repo] mustmatch (1b; 0b; 2j);
+
+    / a tracked file that differs from the commit
+    sh "rm -rf artifacts scratch.q && echo '/ edit' >> kdb/src/a.q";
+    detail[state repo] mustmatch (1b; 1b; 0j);
+
+    / tracked files only, as the mutation report reads the state
+    tracked: .tst.vcsState[repo; "no"];
+    (tracked`dirty`trackedDirty) mustmatch 11b;
+    must[not `untrackedSources in key tracked; "the tracked-only state does not count untracked files"];
+
+    / the directory the paths start from, below the top of the repository
+    (.tst.vcsState[repo, "/kdb"; "normal"]`pathBase) mustmatch "kdb";
+    (.tst.vcsState[repo, "/kdb/src"; "no"]`pathBase) mustmatch "kdb/src";
+    .tst.vcsPathBase[repo] mustmatch "";
+  };
+
+  should["give the commit alone outside a repository and when the probe is off"]{
+    outside: .utl.tempRoot[], "/resq_vcs_none_", string[.z.i], "_", string `long$.z.p;
+    .utl.ensureDir outside;
+    .tst.registerCleanup[{[d] @[system; "rm -rf -- ", .utl.shellQuote d; {}]}; enlist outside];
+    `.tst.app.vcsProbe mock 1b;
+    plain: .tst.vcsState[outside; "normal"];
+    if[not "ok" ~ plain`status;
+        (key plain) mustmatch `sha`branch`dirty`status;
+        .tst.vcsPathBase[outside] mustmatch ""];
+    `.tst.app.vcsProbe mock 0b;
+    (.tst.vcsState[outside; "normal"]) mustmatch `sha`branch`dirty`status!("";"";0b;"disabled");
+  };
+
+  should["give the run its detail and keep the manifest's revision to commit, branch and dirty flag"]{
+    row:`suite`description`status`time`assertsRun`file`line!(
+      `vcs_detail;`row;`pass;0D00:00:00.001;1i;`$"tests/vcs_detail.q";1j);
+    model:.tst.withIsolatedRunState[{[payload]
+      .tst.app.vcsProbe:1b;
+      .tst.beginRunMetadata[];
+      .tst.canonicalRunModel payload};enlist row];
+    vcs:model[`run;`vcs];
+    revision:model[`manifest;`revision];
+    (key revision) mustmatch `sha`branch`dirty`status;
+    (revision`sha) mustmatch vcs`sha;
+    if["ok"~vcs`status;
+      `trackedDirty`pathBase mustin key vcs;
+      must[-1h=type vcs`trackedDirty;"trackedDirty is a boolean"];
+      must[10h=abs type vcs`pathBase;"pathBase is text"]];
+  };
+ };
+

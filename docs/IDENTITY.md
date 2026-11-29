@@ -30,7 +30,8 @@ otherwise. The same path appears as `file` in reports and in `coverage.json`.
 The project directory can be a subdirectory of a git repository: a project kept
 in `kdb/` reports `tests/test_orders.q`, which git tracks as
 `kdb/tests/test_orders.q`. A consumer that joins reports to git paths adds that
-directory. `run.cwd` in the report records the directory resQ started in.
+directory, which the report gives as `run.vcs.pathBase`. `run.cwd` records the
+directory resQ started in.
 
 `caseId` is:
 

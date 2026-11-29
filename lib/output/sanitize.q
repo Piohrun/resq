@@ -837,14 +837,46 @@
     if[(99h=type cached) and (0<count cached) and root~cachedRoot;:cached];
     .tst.app.vcsProbeCount:1j+"j"$@[get;`.tst.app.vcsProbeCount;0j];
     result:.tst.vcsState[root;"normal"];
+    / A test report's paths start at the project directory, which a resq.json
+    / above the start directory places higher.
+    if["ok"~result`status;
+        result[`pathBase]:.tst.vcsPathBase @[.tst.projectDir;::;{[r;e] r}[root]]];
     .tst.app.vcsContextCacheRoot:root;
     .tst.app.vcsContextCache:result;
     result
  };
 
+/ A directory's path below the top of its git repository: "" at the top and
+/ outside a repository. A report writes paths relative to a directory that a
+/ repository can hold below its top; a reader joins them to git paths with this.
+.tst.vcsPathBase:{[dir]
+    lines:.tst.commandLines "git -C ",.resq.util.shellQuote[dir],
+        " rev-parse --show-prefix 2>/dev/null";
+    p:$[count lines;first lines;""];
+    $[(0<count p) and "/"=last p;-1 _ p;p]
+ };
+
+/ How many q files anywhere in the repository git neither tracks nor ignores,
+/ or null when git could not say. Untracked reports do not make the code under
+/ test differ from the commit; an untracked q file can. This walks every
+/ untracked directory, so the caller asks only when there is something untracked.
+.tst.vcsUntrackedSources:{[root]
+    / One parenthesised command: q captures the output of the last command of a
+    / list only, and the marker is what tells an empty listing from a failed one.
+    lines:.tst.commandLines "(git -C ",.resq.util.shellQuote[root],
+        " ls-files --others --exclude-standard --full-name -- ':/*.q' 2>/dev/null",
+        " && echo resq-listing-complete)";
+    if[not (0<count lines) and "resq-listing-complete"~last lines;:0Nj];
+    "j"$-1+count lines
+ };
+
 / The repository state at root: commit, branch, and whether anything differs
 / from the commit. untracked is git's --untracked-files value: "normal" counts
 / an untracked file as a difference, "no" counts tracked files only.
+/ In a repository the state also says what kind of difference it is:
+/ trackedDirty (a tracked file differs from the commit), untrackedSources
+/ (untracked q files, unless untracked is "no"), and pathBase (root's path
+/ below the top of the repository).
 .tst.vcsState:{[root;untracked]
     if[not 1b~@[get;`.tst.app.vcsProbe;1b];:`sha`branch`dirty`status!("";"";0b;"disabled")];
     quoted:.resq.util.shellQuote root;
@@ -860,9 +892,19 @@
     branch:$[count headLines;14 _ first headLines;""];
     if[sha~"(initial)";sha:""];
     if[branch~"(detached)";branch:""];
-    dirty:any not lines like "# *";
+    changed:lines where not lines like "# *";
+    dirty:0<count changed;
     status:$[(count oidLines)+(count headLines);"ok";"unavailable"];
-    `sha`branch`dirty`status!(sha;branch;dirty;status)
+    state:`sha`branch`dirty`status!(sha;branch;dirty;status);
+    if[not status~"ok";:state];
+    / porcelain v2 starts an untracked entry with "?" and an ignored one with "!".
+    isUntracked:changed like "[?!] *";
+    state[`trackedDirty]:any not isUntracked;
+    if[not untracked~"no";
+        sources:$[any isUntracked;.tst.vcsUntrackedSources root;0j];
+        if[not null sources;state[`untrackedSources]:sources]];
+    state[`pathBase]:.tst.vcsPathBase root;
+    state
  };
 
 .tst.envValue:{[environment;name]

@@ -15,6 +15,16 @@ All notable changes to the **resQ** project will be documented in this file.
 - `docs/TEAM_CHEATSHEET.md`: resQ on one page for a team, with the five
   commands that matter, the exit codes and a three-step CI recipe, each
   checked on the bundled quickstart.
+- `run.vcs` says what kind of difference a dirty tree had and where the
+  report's paths start: `trackedDirty` (a tracked file differed from the
+  commit), `untrackedSources` (q files git neither tracks nor ignores) and
+  `pathBase` (the project directory's path below the top of the repository).
+  `dirty` is unchanged and still counts an untracked file, so a report
+  directory an earlier job step left in the checkout made the next run look
+  modified; a reader such as Atlas can now see that the q source was the
+  commit's. `mutation-report.json` gains `vcs.trackedDirty` and
+  `vcs.pathBase`. The fields are additions to report schema 2;
+  `manifest.revision` is unchanged.
 
 ### Fixed
 

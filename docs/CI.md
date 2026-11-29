@@ -202,7 +202,10 @@ an untracked file as the run starts, and the reports one job step leaves in the
 checkout are untracked files to the next step. A consumer that ties a report to
 its commit, such as a coverage review, treats a dirty run as unverified.
 `mutation-report.json` differs on purpose: its `vcs.dirty` counts tracked
-files only.
+files only. A report also says which kind of difference it saw, in
+`run.vcs.trackedDirty` and `run.vcs.untrackedSources`
+([Test reporting](REPORTING.md)), so a consumer can accept a run whose only
+difference was a report directory.
 
 Machine reporter flags ADD an artifact; they do not replace the console report.
 A `-junit -json` run still prints the failure list, summary and verdict, then

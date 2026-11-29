@@ -952,6 +952,22 @@ def validate(document: Any) -> None:
         raise ValueError("run.vcs.dirty: expected boolean")
     if "status" in vcs and vcs["status"] not in {"ok", "unavailable", "disabled"}:
         raise ValueError("run.vcs.status: invalid")
+    # What kind of difference a dirty tree had, and where the report's paths start.
+    if "trackedDirty" in vcs:
+        if not isinstance(vcs["trackedDirty"], bool):
+            raise ValueError("run.vcs.trackedDirty: expected boolean")
+        if vcs["trackedDirty"] and not vcs["dirty"]:
+            raise ValueError("run.vcs.trackedDirty: set although dirty is false")
+    if "untrackedSources" in vcs:
+        count = vcs["untrackedSources"]
+        if isinstance(count, bool) or not isinstance(count, int) or count < 0:
+            raise ValueError("run.vcs.untrackedSources: expected non-negative integer")
+        if count and not vcs["dirty"]:
+            raise ValueError("run.vcs.untrackedSources: positive although dirty is false")
+    if "pathBase" in vcs:
+        base = vcs["pathBase"]
+        if not isinstance(base, str) or base.startswith("/") or base.endswith("/") or ".." in base.split("/"):
+            raise ValueError("run.vcs.pathBase: expected a path below the repository root, without a trailing slash")
     validate_run_shard(document)
     require(summary, {"suiteCount", "testCount", "assertionCount", "passCount", "failCount", "errorCount", "skipCount", "duration", "durationSeconds"}, "summary")
     if summary["testCount"] != len(document["tests"]):

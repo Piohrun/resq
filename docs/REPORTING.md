@@ -156,6 +156,30 @@ and reserved-prefix checked. See the [ingestion contract](INGESTION.md) before
 mapping any value to a Prometheus or Loki label. VCS discovery uses one cached
 probe per run and can be disabled with `-no-vcs`.
 
+`run.vcs` says what the run was made from:
+
+| Field | Meaning |
+|---|---|
+| `sha`, `branch` | The commit and branch checked out. Empty outside a repository. |
+| `status` | `ok`, `unavailable` outside a git repository, or `disabled` with `-no-vcs`. |
+| `dirty` | Git listed a modified or an untracked file as the run started. |
+| `trackedDirty` | A tracked file differed from the commit. |
+| `untrackedSources` | How many q files in the repository git neither tracks nor ignores. |
+| `pathBase` | The project directory's path below the top of the repository, `""` at the top. |
+
+The last three are present when `status` is `ok`. `dirty` alone cannot tell a
+changed source from a report directory that an earlier job step left in the
+checkout: both are differences to git. A run with `dirty` true,
+`trackedDirty` false and `untrackedSources` 0 ran q source that is the
+commit's, apart from files git ignores. `untrackedSources` is left out when
+git could not list the untracked files. Listing them walks every untracked
+directory once, and only when something is untracked.
+
+`file` in the report and in `coverage.json` is relative to the project
+directory. A reader that needs git paths puts `pathBase` in front: with
+`pathBase` `kdb`, `tests/test_orders.q` is `kdb/tests/test_orders.q` in git.
+`manifest.revision` keeps `sha`, `branch`, `dirty` and `status` only.
+
 The original schema-v2 core comprises `schemaVersion`, `framework`,
 `frameworkVersion`, `run`, `summary`, `tests`, `performance`, `coverage`, and
 `diagnostics`. Current 1.8 producers also always emit `flake`,

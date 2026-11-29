@@ -179,7 +179,11 @@ if[not `reporters in key `.resq.plugins;.resq.plugins.reporters:()!()];
         "identityCodec=",.j.j identityCodec;
         "unit=",string[unit],";count=",string shardCount;
         .tst.toString @[get;`.resq.VERSION;{"unknown"}]),sourceBasis);
-    revision:$[(99h=type run) and `vcs in key run;run`vcs;()!()];
+    / The commit the run was made from. run.vcs also says what kind of
+    / difference a dirty tree had and where the report's paths start; those
+    / describe one run's directory and stay out of the shared manifest.
+    revision:$[(99h=type run) and `vcs in key run;
+        {(`sha`branch`dirty`status inter key x)#x} run`vcs;()!()];
     `schemaVersion`kind`digest`digestAlgorithm`identityAlgorithm`identityCodec`frameworkVersion`revision`shard`files`tests!(
         .tst.MANIFEST_SCHEMA_VERSION;"resq-execution-manifest";digest;
         "md5-source-topology-v3";.tst.IDENTITY_ALGORITHM;identityCodec;

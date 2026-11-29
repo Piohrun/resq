@@ -43,6 +43,35 @@ class ReportInvariantTests(unittest.TestCase):
         self.add_complete_marker(document)
         validate(document)
 
+    def test_vcs_detail_is_optional_typed_and_consistent_with_dirty(self) -> None:
+        document = self.document()
+        validate(document)
+        for detail in (
+            {"dirty": False, "trackedDirty": False, "untrackedSources": 0, "pathBase": ""},
+            # A report directory left in the checkout: dirty, and the q source is the commit's.
+            {"dirty": True, "trackedDirty": False, "untrackedSources": 0, "pathBase": "kdb"},
+            {"dirty": True, "trackedDirty": True, "untrackedSources": 2, "pathBase": "services/kdb"},
+            # git could not list the untracked files.
+            {"dirty": True, "trackedDirty": False, "pathBase": ""},
+        ):
+            with self.subTest(detail=detail):
+                document["run"]["vcs"] = {"sha": "a" * 40, "branch": "main", "status": "ok", **detail}
+                validate(document)
+        for detail, message in (
+            ({"dirty": False, "trackedDirty": True}, "trackedDirty: set although dirty is false"),
+            ({"dirty": False, "untrackedSources": 1}, "untrackedSources: positive although dirty is false"),
+            ({"dirty": True, "trackedDirty": "no"}, "trackedDirty: expected boolean"),
+            ({"dirty": True, "untrackedSources": -1}, "untrackedSources: expected non-negative integer"),
+            ({"dirty": True, "untrackedSources": True}, "untrackedSources: expected non-negative integer"),
+            ({"dirty": False, "pathBase": "/abs"}, "pathBase"),
+            ({"dirty": False, "pathBase": "kdb/"}, "pathBase"),
+            ({"dirty": False, "pathBase": "../other"}, "pathBase"),
+            ({"dirty": False, "pathBase": 3}, "pathBase"),
+        ):
+            with self.subTest(detail=detail):
+                document["run"]["vcs"] = {"sha": "a" * 40, "branch": "main", "status": "ok", **detail}
+                self.assert_invalid(document, message)
+
     def test_rejects_summary_status_drift(self) -> None:
         document = self.document()
         document["summary"]["passCount"] = 0

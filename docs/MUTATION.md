@@ -186,7 +186,10 @@ resq mutate src/ -tests tests/ -qspec-compat -qspec-discovery
 mutant runs: the commit, the branch and whether a tracked file differed from
 the commit (`dirty`; untracked files, such as reports a pipeline writes into
 the checkout, do not count), and the SHA-256 of each source file with mutants,
-under the path `mutants[].file` uses. A reader can check these against the
+under the path `mutants[].file` uses. In a repository `vcs` also has
+`trackedDirty`, which equals `dirty` here, and `pathBase`: the path below the
+top of the repository of the directory resQ ran in, which `mutants[].file` and
+the keys of `sources` are relative to (`""` at the top). A reader can check these against the
 commit to tie each survivor to the exact source it was made from. `status` is
 `ok`, `unavailable` outside a git checkout, or `disabled` with `-no-vcs`; a
 file whose digest cannot be computed is left out of `sources`.

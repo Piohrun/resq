@@ -261,7 +261,10 @@
             "sha": {"type": "string"},
             "branch": {"type": "string"},
             "dirty": {"type": "boolean"},
-            "status": {"enum": ["ok", "unavailable", "disabled"]}
+            "status": {"enum": ["ok", "unavailable", "disabled"]},
+            "trackedDirty": {"type": "boolean"},
+            "untrackedSources": {"type": "integer", "minimum": 0},
+            "pathBase": {"type": "string", "pattern": "^(?!/)(?!.*/$).*$"}
           },
           "additionalProperties": false
         },
