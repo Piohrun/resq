@@ -2,9 +2,9 @@
  / applyConfig writes run-wide settings (.tst.app.strict, .tst.app.qspecCompat
  / and more). Without a restore, a -strict or -qspec-compat self-suite run lost
  / those settings for every file after this one. The names come from
- / applyConfig's own source so a new setting is covered automatically.
+ / applyCheckedConfig's own source so a new setting is covered automatically.
  before{
-  src: last value .tst.applyConfig;
+  src: last value .tst.applyCheckedConfig;
   names: key[`.tst.app] where {[src;n] 0 < count src ss ".tst.app.",string[n],":"}[src] each key `.tst.app;
   .tst.testState.configSaved: names!get each ` sv/: `.tst.app,/:names;
   .tst.testState.configCovStatements: @[get; `.tst.coverageStatements; 0b];
@@ -431,6 +431,33 @@
   .tst.app.coverageCompletenessMin:priorState 2;
   .tst.app.allowPartialLineCoverage:priorState 3;
   applied mustmatch (81;72;93;1b);
+  };
+ should["apply only the benchmark settings that passed validation"]{
+  percentages:`benchmarkAlphaPercent`benchmarkEffectMin;
+  .tst.applyConfig percentages!3 7;
+  cfg:`benchmarkAlphaPercent`benchmarkEffectMin`benchmarkMinSamples!101 101 13;
+  .tst.validateConfig[cfg] mustmatch ("benchmarkAlphaPercent must be between 1 and 100";
+      "benchmarkEffectMin must be between 0 and 100");
+  .tst.invalidConfigKeys[cfg] mustmatch percentages;
+  .tst.applyConfig cfg;
+  .tst.configIgnoredKeys mustmatch percentages;
+  (.tst.app.benchmarkAlphaPercent;.tst.app.benchmarkEffectMin;.tst.app.benchmarkMinSamples)
+      mustmatch 3 7 13;
+  .tst.validateConfig[percentages!1 0] mustmatch ();
+  .tst.validateConfig[percentages!100 100] mustmatch ();
+  };
+ should["describe rejected shard units and handle compound formats"]{
+  cfg:`shardUnit`fmt!(`process;(enlist `name)!enlist "json");
+  .tst.invalidConfigKeys[cfg] mustmatch `fmt`shardUnit;
+  warnings:.tst.validateConfig cfg;
+  must[any warnings like "Unsupported format*";"a format object needs a diagnostic"];
+  must[any warnings like "shardUnit must be one of*";"a rejected shard unit needs a diagnostic"];
+  };
+ should["apply a single legacy symbol filter as a list of strings"]{
+  cfg:(enlist `runSpecs)!enlist `fast;
+  .tst.validateConfig[cfg] mustmatch ();
+  .tst.applyConfig cfg;
+  .tst.app.runSpecs mustmatch enlist "fast";
   };
  should["reject out-of-range independent coverage thresholds"]{
   names:`coverageFunctionMin`coverageLineMin`coverageCompletenessMin;

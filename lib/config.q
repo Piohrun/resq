@@ -167,13 +167,33 @@ defaultConfig:defaultConfig,enlist[`watchLoaders]!enlist ();
 .tst.CONFIG_JSON_SAFE_INTEGER_MAX:"J"$"9007199254740991";
 .tst.CONFIG_SPEC_MAX_COUNT:256j;
 .tst.CONFIG_SPEC_MAX_LENGTH:1024j;
-.tst.configIntegerNames:`fuzzLimit`maxTestTime`reportLimit`reportListLimit,
-    `diffLargeTableThreshold`diffHugeTableThreshold`coverageMin,
-    `coverageFunctionMin`coverageLineMin`coverageCompletenessMin,
-    `coverageBranchMin`coverageBranchCompletenessMin`coverageContextMax,
-    `coverageContextEntryMax`seed`shardIndex`shardCount`flakeEvidenceMin,
-    `flakeFailureMin`flakeWindow`benchmarkAlphaPercent`benchmarkEffectMin,
-    `benchmarkMinSamples`finalDiffLimit;
+/ Normalize and validate integer fields from the same ordered list of bounds.
+.tst.configIntegerRules:flip `name`minimum`maximum!flip (
+    (`fuzzLimit;0;0W);
+    (`maxTestTime;0;0W);
+    (`reportLimit;0;0W);
+    (`reportListLimit;0;0W);
+    (`diffLargeTableThreshold;0;0W);
+    (`diffHugeTableThreshold;0;0W);
+    (`coverageMin;0;100);
+    (`coverageFunctionMin;0;100);
+    (`coverageLineMin;0;100);
+    (`coverageCompletenessMin;0;100);
+    (`coverageBranchMin;0;100);
+    (`coverageBranchCompletenessMin;0;100);
+    (`coverageContextMax;1;0W);
+    (`coverageContextEntryMax;1;0W);
+    (`seed;0;0W);
+    (`shardIndex;0;0W);
+    (`shardCount;1;0W);
+    (`flakeEvidenceMin;2;0W);
+    (`flakeFailureMin;1;0W);
+    (`flakeWindow;0;0W);
+    (`benchmarkAlphaPercent;1;100);
+    (`benchmarkEffectMin;0;100);
+    (`benchmarkMinSamples;2;0W);
+    (`finalDiffLimit;0;0W));
+.tst.configIntegerNames:.tst.configIntegerRules`name;
 
 .tst.configDecimalSyntax:{[text]
     if[not 10h=type text;:0b];
@@ -284,35 +304,24 @@ defaultConfig:defaultConfig,enlist[`watchLoaders]!enlist ();
 / Pure value-layer normalization shared by file loading, validation, and
 / application. It returns a new dictionary and never weakens an invalid value
 / into a default; rejected values remain visible to validation diagnostics.
-/ The same dictionary with a general list of values. A document with one key,
-/ or with values all of one type, has a typed value list, and replacing one
-/ value with something of another type (fmt 5 with a symbol) signalled 'type.
-.tst.generalDict:{[d]
-    if[0h=type value d;:d];
-    (enlist `resqGeneral) _ d,(enlist `resqGeneral)!enlist (::)
- };
-
-.tst.normalizeConfigDocument:{[document]
-    cfg:document;
+/ Merge each converted value. Single-key documents may have a typed value
+/ vector that cannot accept the new type through indexed assignment.
+.tst.normalizeConfigDocument:{[cfg]
     if[(type cfg) in -20 20h;cfg:(enlist key cfg)!enlist value cfg];
     if[not 99h=type cfg;:cfg];
-    cfg:.tst.generalDict cfg;
-    integerNames:.tst.configIntegerNames where .tst.configIntegerNames in key cfg;
+    integerNames:.tst.configIntegerNames inter key cfg;
     if[count integerNames;
         integerValues:{[doc;setting]
             .tst.normalizeConfigIntegerValue[setting;doc setting]}[cfg;] each integerNames;
         cfg:cfg,integerNames!integerValues];
-    if[`excludeSpecs in key cfg;
-        cfg[`excludeSpecs]:.tst.normalizeConfigSpecPatterns cfg`excludeSpecs];
-    if[`runSpecs in key cfg;
-        cfg[`runSpecs]:.tst.normalizeConfigSpecPatterns cfg`runSpecs];
-    if[`shardUnit in key cfg;
-        if[10h=type cfg`shardUnit;cfg[`shardUnit]:`$lower cfg`shardUnit]];
-    if[`reportProfile in key cfg;
-        if[10h=type cfg`reportProfile;cfg[`reportProfile]:`$lower cfg`reportProfile]];
+    specs:`excludeSpecs`runSpecs inter key cfg;
+    cfg:cfg,specs!.tst.normalizeConfigSpecPatterns each cfg specs;
+    enums:`shardUnit`reportProfile inter key cfg;
+    enums:enums where 10h=type each cfg enums;
+    cfg:cfg,enums!(`$lower each cfg enums);
     if[`testFilePatterns in key cfg;
         if[10h=type cfg`testFilePatterns;
-            cfg[`testFilePatterns]:enlist cfg`testFilePatterns]];
+            cfg:cfg,(enlist `testFilePatterns)!enlist enlist cfg`testFilePatterns]];
     cfg
  };
 
@@ -441,8 +450,8 @@ loadConfig:{[path]
     $[10h = type fmt; `$lower fmt;
       -11h = type fmt; `$lower string fmt;
       11h = type fmt; `$lower string first fmt;
-      0h = type fmt; `;                / a list of formats is not a format
-      `$lower string fmt]
+      0 > type fmt; `$lower string fmt;
+      `]
  }
 
 .tst.normalizeFmt:{[fmt]
@@ -520,379 +529,155 @@ loadConfig:{[path]
     1b
  };
 
-.tst.validNonNegativeConfigInteger:{[v]
-    if[not .tst.validConfigInteger v; :0b];
-    0<=v
+/ An issue carries every key to ignore and one diagnostic for the caller.
+.tst.configIssue:{[names;message] enlist ((),names;message)};
+
+.tst.configNamedIssues:{[names;suffix]
+    {[n;s] (enlist n;string[n],s)}[;suffix] each names
  };
 
-/ Validate a configuration dictionary. Returns a list of warning messages
-/ (empty if the config is valid).
-validateConfig:{[cfg]
-  if[(type cfg) in -20 20h; cfg:(enlist key cfg)!enlist value cfg];
-  if[not 99h = type cfg; cfg:()!()];
-  cfg:.tst.normalizeConfigDocument cfg;
+.tst.configTypeIssues:{[cfg;names;types;suffix]
+    present:((),names) inter key cfg;
+    invalid:present where not (type each cfg present) in types;
+    .tst.configNamedIssues[invalid;suffix]
+ };
 
-  warnings:();
-  knownKeys:key .tst.defaultConfig;
-  unknownKeys:(key cfg) except knownKeys;
-  if[0<count unknownKeys; warnings,: enlist "Unknown config keys: ", ", " sv string unknownKeys];
+.tst.configIntegerRangeIssue:{[rule]
+    name:rule`name;
+    low:rule`minimum;
+    high:rule`maximum;
+    suffix:$[high<>0W;" must be between ",string[low]," and ",string high;
+        name~`flakeWindow;" must be >= flakeEvidenceMin";
+        low=1;" must be > 0";
+        " must be >= ",string low];
+    .tst.configIssue[name;string[name],suffix]
+ };
 
-  cfgFmtRaw: .tst.normalizeFmtInput $[`fmt in key cfg; cfg`fmt; "text"];
-  if[`fmt in key cfg;
-    if[not cfgFmtRaw in `text`console`xml`junit`xunit`json;
-      warnings,: enlist "Unsupported format: ", (string cfgFmtRaw), " (expected text, console, junit, xunit, or json)"
-    ];
-  ];
+/ A seed that survived normalization as a float or string may need a more
+/ specific diagnostic alongside the integer type requirement.
+.tst.configSeedIssues:{[seed]
+    if[-9h=type seed;
+        if[(not null seed) and not seed in (0w;-0w);
+            if[("j"$abs seed)>.tst.CONFIG_JSON_SAFE_INTEGER_MAX;
+                :.tst.configIssue[`seed;"seed JSON numbers above 2^53-1 are unsafe; use a decimal string"]]]];
+    if[10h=type seed;
+        :.tst.configIssue[`seed;$[.tst.configDecimalSyntax seed;
+            "seed decimal string is negative or outside the finite q-long range";
+            "seed must be a strict decimal string"]]];
+    ()
+ };
 
-  checkType:{[cfg;name;allowed;msg]
-    if[not name in key cfg; :()];
-    $[(type cfg name) in allowed; (); enlist msg]
-  };
+.tst.configIntegerIssues:{[cfg]
+    rules:.tst.configIntegerRules;
+    rules:select from rules where name in key cfg;
+    integers:(type each cfg rules`name) in -5 -6 -7h;
+    issues:.tst.configNamedIssues[rules[`name] where not integers;" must be an integer scalar"];
+    if[`seed in key cfg;issues,:.tst.configSeedIssues cfg`seed];
+    rules:rules where integers;
+    issues,raze {[rule;v]
+        if[not .tst.validConfigInteger v;
+            :.tst.configIssue[rule`name;string[rule`name]," must be a finite non-null integer scalar"]];
+        $[v within (rule`minimum;rule`maximum);();.tst.configIntegerRangeIssue rule]
+        }'[rules;cfg rules`name]
+ };
 
-  boolNames:`describeOnly`xmlOutput`runPerformance`passOnly`exit`strict`failFast`failHard`pollutionGuard`qNamespaceExports`expectationLineAnnotations`qspecCompat`covStatements`allowPartialLineCoverage`randomOrder`lastFailed`failedFirst`strictPlugins`covBranches`covContexts`covAttemptContexts`quarantineNonBlocking`flakeProposals`snapshotAudit`snapshotGate`benchmarkGate`benchmarkAcceptEnvironment`vcsProbe`finalDiffs`rootLoad;
-  boolMsgs:("describeOnly must be a boolean";
-            "xmlOutput must be a boolean";
-            "runPerformance must be a boolean";
-            "passOnly must be a boolean";
-            "exit must be a boolean";
-            "strict must be a boolean";
-            "failFast must be a boolean";
-            "failHard must be a boolean";
-            "pollutionGuard must be a boolean";
-            "qNamespaceExports must be a boolean";
-            "expectationLineAnnotations must be a boolean";
-            "qspecCompat must be a boolean";
-            "covStatements must be a boolean";
-            "allowPartialLineCoverage must be a boolean";
-            "randomOrder must be a boolean";
-            "lastFailed must be a boolean";
-            "failedFirst must be a boolean";
-            "strictPlugins must be a boolean";
-            "covBranches must be a boolean";
-            "covContexts must be a boolean";
-            "covAttemptContexts must be a boolean";
-            "quarantineNonBlocking must be a boolean";
-            "flakeProposals must be a boolean";
-            "snapshotAudit must be a boolean";
-            "snapshotGate must be a boolean";
-            "benchmarkGate must be a boolean";
-            "benchmarkAcceptEnvironment must be a boolean";
-            "vcsProbe must be a boolean";
-            "finalDiffs must be a boolean";
-            "rootLoad must be a boolean");
-  warnings,: raze checkType[cfg;;enlist -1h;]'[boolNames; boolMsgs];
+/ Relational checks identify both offending keys when applying either half
+/ independently would leave the pair inconsistent.
+.tst.configNumberPair:{[cfg;names]
+    if[not all names in key cfg;:0b];
+    vals:cfg names;
+    if[not all (type each vals) in -5 -6 -7h;:0b];
+    not any null vals
+ };
 
-  intNames:.tst.configIntegerNames;
-  intMsgs:("fuzzLimit must be an integer scalar";
-           "maxTestTime must be an integer scalar";
-           "reportLimit must be an integer scalar";
-           "reportListLimit must be an integer scalar";
-           "diffLargeTableThreshold must be an integer scalar";
-           "diffHugeTableThreshold must be an integer scalar";
-           "coverageMin must be an integer scalar";
-           "coverageFunctionMin must be an integer scalar";
-           "coverageLineMin must be an integer scalar";
-           "coverageCompletenessMin must be an integer scalar";
-           "coverageBranchMin must be an integer scalar";
-           "coverageBranchCompletenessMin must be an integer scalar";
-           "coverageContextMax must be an integer scalar";
-           "coverageContextEntryMax must be an integer scalar";
-           "seed must be an integer scalar";
-           "shardIndex must be an integer scalar";
-           "shardCount must be an integer scalar";
-           "flakeEvidenceMin must be an integer scalar";
-           "flakeFailureMin must be an integer scalar";
-           "flakeWindow must be an integer scalar";
-           "benchmarkAlphaPercent must be an integer scalar";
-           "benchmarkEffectMin must be an integer scalar";
-           "benchmarkMinSamples must be an integer scalar";
-           "finalDiffLimit must be an integer scalar");
-  warnings,: raze checkType[cfg;;(-5h;-6h;-7h);]'[intNames; intMsgs];
-  if[`seed in key cfg;
-    seedValue:cfg`seed;
-    if[-9h=type seedValue;
-      if[(not null seedValue) and not seedValue in (0w;-0w);
-        if[("j"$abs seedValue)>.tst.CONFIG_JSON_SAFE_INTEGER_MAX;
-          warnings,:enlist "seed JSON numbers above 2^53-1 are unsafe; use a decimal string"]]];
-    if[10h=type seedValue;
-      if[.tst.configDecimalSyntax seedValue;
-        warnings,:enlist "seed decimal string is negative or outside the finite q-long range";
-        warnings,:enlist "seed must be a strict decimal string"]]];
+.tst.configSelectionIssues:{[cfg]
+    issues:();
+    if[.tst.configNumberPair[cfg;`flakeWindow`flakeEvidenceMin];
+        if[cfg[`flakeWindow]<cfg`flakeEvidenceMin;
+            issues,:.tst.configIssue[`flakeWindow`flakeEvidenceMin;"flakeWindow must be >= flakeEvidenceMin"]]];
+    if[.tst.configNumberPair[cfg;`shardIndex`shardCount];
+        if[cfg[`shardIndex]>=cfg`shardCount;
+            issues,:.tst.configIssue[`shardIndex`shardCount;"shardIndex must be less than shardCount"]]];
+    if[`shardUnit in key cfg;
+        if[not any cfg[`shardUnit]~/: `file`test`case;
+            issues,:.tst.configIssue[`shardUnit;"shardUnit must be one of: file, test, case"]]];
+    if[`reportProfile in key cfg;
+        if[not any cfg[`reportProfile]~/: `full`results`telemetry;
+            issues,:.tst.configIssue[`reportProfile;"reportProfile must be one of: full, results, telemetry"]]];
+    if[`labels in key cfg;
+        if[not .tst.validLabels cfg`labels;
+            issues,:.tst.configIssue[`labels;"labels must be a bounded string-to-string object with valid keys"]]];
+    if[all `reportProfile`shardCount in key cfg;
+        if[(type cfg`shardCount) in -5 -6 -7h;
+            if[(cfg[`shardCount]>1) and not `full~cfg`reportProfile;
+                issues,:.tst.configIssue[`reportProfile;"sharded runs require reportProfile full"]]]];
+    issues
+ };
 
-  / Range check: numeric keys must be non-negative. A correctly-typed but
-  / negative value (e.g. fuzzLimit:-5, maxTestTime:-1) is nonsensical; warn and
-  / let invalidConfigKeys ignore it (default retained). Only checked when the
-  / value is an integer of the right type and not null.
-  checkNonNeg:{[cfg;name;msg]
-    if[not name in key cfg; :()];
-    v: cfg name;
-    if[not (type v) in -5 -6 -7h; :()];
-    if[(null v) or v in (0Wh;-0Wh;0Wi;-0Wi;0W;-0W);
-      :enlist string[name]," must be a finite non-null integer scalar"];
-    $[v < 0; enlist msg; ()]
-  };
-  rangeMsgs:("fuzzLimit must be >= 0";
-             "maxTestTime must be >= 0";
-             "reportLimit must be >= 0";
-             "reportListLimit must be >= 0";
-             "diffLargeTableThreshold must be >= 0";
-             "diffHugeTableThreshold must be >= 0";
-             "coverageMin must be between 0 and 100";
-             "coverageFunctionMin must be between 0 and 100";
-             "coverageLineMin must be between 0 and 100";
-             "coverageCompletenessMin must be between 0 and 100";
-             "coverageBranchMin must be between 0 and 100";
-             "coverageBranchCompletenessMin must be between 0 and 100";
-             "coverageContextMax must be > 0";
-             "coverageContextEntryMax must be > 0";
-             "seed must be >= 0";
-             "shardIndex must be >= 0";
-             "shardCount must be > 0";
-             "flakeEvidenceMin must be >= 2";
-             "flakeFailureMin must be > 0";
-             "flakeWindow must be >= flakeEvidenceMin";
-             "benchmarkAlphaPercent must be between 1 and 100";
-             "benchmarkEffectMin must be between 0 and 100";
-             "benchmarkMinSamples must be >= 2";
-             "finalDiffLimit must be >= 0");
-  warnings,: raze checkNonNeg[cfg;;]'[intNames; rangeMsgs];
-  if[`coverageMin in key cfg;
-    if[(type cfg`coverageMin) in -5 -6 -7h;
-      if[(not null cfg[`coverageMin]) and (cfg[`coverageMin] > 100);
-        warnings,: enlist "coverageMin must be between 0 and 100"]]];
-  percentNames:`coverageFunctionMin`coverageLineMin`coverageCompletenessMin`coverageBranchMin`coverageBranchCompletenessMin`benchmarkAlphaPercent`benchmarkEffectMin;
-  checkPercentMax:{[cfg;n]
-      if[not n in key cfg;:()];
-      if[not (type cfg n) in -5 -6 -7h;:()];
-      if[(null cfg n) or cfg[n]<=100;:()];
-      enlist string[n]," must be between 0 and 100"
-  };
-  warnings,:raze checkPercentMax[cfg;] each percentNames;
-  if[`shardCount in key cfg;
-    if[(type cfg`shardCount) in -5 -6 -7h;
-      if[(not null cfg`shardCount) and 1>cfg`shardCount;
-        warnings,:enlist "shardCount must be > 0"]]];
-  if[`coverageContextMax in key cfg;
-    if[(type cfg`coverageContextMax) in -5 -6 -7h;
-      if[(not null cfg`coverageContextMax) and 1>cfg`coverageContextMax;
-        warnings,:enlist "coverageContextMax must be > 0"]]];
-  if[`coverageContextEntryMax in key cfg;
-    if[(type cfg`coverageContextEntryMax) in -5 -6 -7h;
-      if[(not null cfg`coverageContextEntryMax) and 1>cfg`coverageContextEntryMax;
-        warnings,:enlist "coverageContextEntryMax must be > 0"]]];
-  if[`flakeEvidenceMin in key cfg;
-    if[(type cfg`flakeEvidenceMin) in -5 -6 -7h;
-      if[(not null cfg`flakeEvidenceMin) and 2>cfg`flakeEvidenceMin;
-        warnings,:enlist "flakeEvidenceMin must be >= 2"]]];
-  if[`flakeFailureMin in key cfg;
-    if[(type cfg`flakeFailureMin) in -5 -6 -7h;
-      if[(not null cfg`flakeFailureMin) and 1>cfg`flakeFailureMin;
-        warnings,:enlist "flakeFailureMin must be > 0"]]];
-  if[`benchmarkAlphaPercent in key cfg;
-    if[(type cfg`benchmarkAlphaPercent) in -5 -6 -7h;
-      if[(not null cfg`benchmarkAlphaPercent) and 1>cfg`benchmarkAlphaPercent;
-        warnings,:enlist "benchmarkAlphaPercent must be between 1 and 100"]]];
-  if[`benchmarkMinSamples in key cfg;
-    if[(type cfg`benchmarkMinSamples) in -5 -6 -7h;
-      if[(not null cfg`benchmarkMinSamples) and 2>cfg`benchmarkMinSamples;
-        warnings,:enlist "benchmarkMinSamples must be >= 2"]]];
-  if[all `flakeWindow`flakeEvidenceMin in key cfg;
-    if[(type cfg`flakeWindow) in -5 -6 -7h;
-      if[(type cfg`flakeEvidenceMin) in -5 -6 -7h;
-        if[(not null cfg`flakeWindow) and (not null cfg`flakeEvidenceMin) and
-           cfg[`flakeWindow]<cfg`flakeEvidenceMin;
-          warnings,:enlist "flakeWindow must be >= flakeEvidenceMin"]]]];
-  if[all `shardIndex`shardCount in key cfg;
-    if[(type cfg`shardIndex) in -5 -6 -7h;
-      if[(type cfg`shardCount) in -5 -6 -7h;
-        if[(not null cfg`shardIndex) and (not null cfg`shardCount) and
-           cfg[`shardIndex]>=cfg`shardCount;
-          warnings,:enlist "shardIndex must be less than shardCount"]]]];
-  if[`reportProfile in key cfg;
-    if[not $[-11h=type cfg`reportProfile;(cfg`reportProfile) in `full`results`telemetry;0b];
-      warnings,:enlist "reportProfile must be one of: full, results, telemetry"]];
-  if[`labels in key cfg;
-    if[not .tst.validLabels cfg`labels;
-      warnings,:enlist "labels must be a bounded string-to-string object with valid keys"]];
-  if[all `reportProfile`shardCount in key cfg;
-    if[(type cfg`shardCount) in -5 -6 -7h;
-      if[((not null cfg`shardCount) and cfg[`shardCount]>1) and not ((cfg`reportProfile)~`full);
-        warnings,:enlist "sharded runs require reportProfile full"]]];
+.tst.configPathIssues:{[cfg]
+    allowed:10 -10 -11h;
+    issues:.tst.configTypeIssues[cfg;`outDir;allowed;" must be a string or symbol"];
+    issues,:.tst.configTypeIssues[cfg;`stateFile;allowed;" must be a nonempty string or symbol"];
+    if[`stateFile in key cfg;
+        if[0=count .tst.toString cfg`stateFile;
+            issues,:.tst.configIssue[`stateFile;"stateFile must be a nonempty string or symbol"]]];
+    names:`flakeHistoryFile`quarantineFile`flakeProposalFile inter key cfg;
+    issues,:.tst.configTypeIssues[cfg;names;allowed;" must be a nonempty string or symbol"];
+    empty:names where 0=count each .tst.toString each cfg names;
+    issues,:.tst.configNamedIssues[empty;" must be nonempty"];
+    issues,.tst.configTypeIssues[cfg;`benchmarkBaseline;allowed;" must be a string or symbol"]
+ };
 
-  warnings,: raze checkType[cfg;;(10h;-10h;-11h);]'[enlist `outDir; enlist "outDir must be a string or symbol"];
-  warnings,: raze checkType[cfg;;(10h;-10h;-11h);]'[enlist `stateFile; enlist "stateFile must be a nonempty string or symbol"];
-  if[`stateFile in key cfg;if[0=count .tst.toString cfg`stateFile;
-      warnings,:enlist "stateFile must be a nonempty string or symbol"]];
-  pathNames:`flakeHistoryFile`quarantineFile`flakeProposalFile;
-  pathMsgs:("flakeHistoryFile must be a nonempty string or symbol";
-      "quarantineFile must be a nonempty string or symbol";
-      "flakeProposalFile must be a nonempty string or symbol");
-  warnings,:raze checkType[cfg;;(10h;-10h;-11h);]'[pathNames;pathMsgs];
-  warnings,:raze {[cfg;n]
-      $[(n in key cfg) and 0=count .tst.toString cfg n;
-        enlist string[n]," must be nonempty";()]}[cfg;] each pathNames;
-  warnings,:raze checkType[cfg;;(10h;-10h;-11h);]'[
-      enlist `benchmarkBaseline;enlist "benchmarkBaseline must be a string or symbol"];
-  if[(1b~$[`lastFailed in key cfg;cfg`lastFailed;0b]) and
-     1b~$[`failedFirst in key cfg;cfg`failedFirst;0b];
-      warnings,:enlist "lastFailed and failedFirst cannot both be true"];
+.tst.configListIssues:{[cfg]
+    specs:`excludeSpecs`runSpecs inter key cfg;
+    invalid:specs where not .tst.validConfigSpecPatterns each cfg specs;
+    issues:.tst.configNamedIssues[invalid;" must be at most 256 strings of at most 1024 bytes"];
+    issues,:.tst.configTypeIssues[cfg;`pluginFiles;0 10 11 -11h;" must be a string/symbol or list"];
+    if[`testFilePatterns in key cfg;
+        if[not .tst.validTestFilePatterns cfg`testFilePatterns;
+            issues,:.tst.configIssue[`testFilePatterns;"testFilePatterns must be a nonempty string or list of safe basename glob strings"]]];
+    if[`coverageSources in key cfg;
+        if[not .tst.validCoverageSources cfg`coverageSources;
+            issues,:.tst.configIssue[`coverageSources;"coverageSources must be a nonempty path string/symbol or list of paths"]]];
+    if[`watchLoaders in key cfg;
+        if[not .tst.validWatchLoaders cfg`watchLoaders;
+            issues,:.tst.configIssue[`watchLoaders;"watchLoaders must be a q function name or a list of function names"]]];
+    issues
+ };
 
-  specNames:`excludeSpecs`runSpecs;
-  specMsgs:("excludeSpecs must be at most 256 strings of at most 1024 bytes";
-            "runSpecs must be at most 256 strings of at most 1024 bytes");
-  warnings,:raze {[cfg;name;message]
-      $[(name in key cfg) and not .tst.validConfigSpecPatterns cfg name;
-        enlist message;()]}[cfg;;]'[specNames;specMsgs];
-  warnings,: raze checkType[cfg;;(0h;10h;11h;-11h);]'[
-      enlist `pluginFiles;enlist "pluginFiles must be a string/symbol or list"];
+.tst.configBooleanNames:`describeOnly`xmlOutput`runPerformance`passOnly`exit`strict,
+    `failFast`failHard`pollutionGuard`qNamespaceExports`expectationLineAnnotations,
+    `qspecCompat`covStatements`allowPartialLineCoverage`randomOrder`lastFailed,
+    `failedFirst`strictPlugins`covBranches`covContexts`covAttemptContexts,
+    `quarantineNonBlocking`flakeProposals`snapshotAudit`snapshotGate`benchmarkGate,
+    `benchmarkAcceptEnvironment`vcsProbe`finalDiffs`rootLoad;
 
-  if[`testFilePatterns in key cfg;
-    if[not .tst.validTestFilePatterns cfg`testFilePatterns;
-      warnings,:enlist "testFilePatterns must be a nonempty string or list of safe basename glob strings"
-    ];
-  ];
+/ Validate once, retaining the normalized values that passed through the rules.
+/ Both error reporting and selective application are projections of these issues.
+.tst.configAssessment:{[document]
+    cfg:.tst.normalizeConfigDocument document;
+    if[99h<>type cfg;cfg:()!()];
+    issues:();
+    unknown:(key cfg) except key .tst.defaultConfig;
+    if[count unknown;
+        issues,:.tst.configIssue[unknown;"Unknown config keys: ",", " sv string unknown]];
+    if[`fmt in key cfg;
+        fmt:.tst.normalizeFmtInput cfg`fmt;
+        if[not fmt in `text`console`xml`junit`xunit`json;
+            issues,:.tst.configIssue[`fmt;"Unsupported format: ",string[fmt]," (expected text, console, junit, xunit, or json)"]]];
+    issues,:.tst.configTypeIssues[cfg;.tst.configBooleanNames;enlist -1h;" must be a boolean"];
+    issues,:.tst.configIntegerIssues cfg;
+    issues,:.tst.configSelectionIssues cfg;
+    issues,:.tst.configPathIssues cfg;
+    if[(1b~cfg`lastFailed) and 1b~cfg`failedFirst;
+        issues,:.tst.configIssue[`lastFailed`failedFirst;"lastFailed and failedFirst cannot both be true"]];
+    issues,:.tst.configListIssues cfg;
+    invalid:distinct (`symbol$()),raze first each issues;
+    `config`warnings`invalidKeys!(cfg;last each issues;invalid)
+ };
 
-  if[`coverageSources in key cfg;
-    if[not .tst.validCoverageSources cfg`coverageSources;
-      warnings,:enlist "coverageSources must be a nonempty path string/symbol or list of paths"
-    ];
-  ];
-
-  if[`watchLoaders in key cfg;
-    if[not .tst.validWatchLoaders cfg`watchLoaders;
-      warnings,:enlist "watchLoaders must be a q function name or a list of function names"
-    ];
-  ];
-
-  warnings
- }
-
-/ Identify which config keys are INVALID and must not be applied. A key is
-/ invalid if it is unknown, fails its expected type, has an unsupported format
-/ value, or coerced to a null (e.g. "I"$"abc" -> 0N). Returned as a symbol
-/ list; applyConfig consults this so validation is authoritative -- a warned
-/ value is never written into .tst.app / .resq.config.
-invalidConfigKeys:{[cfg]
-  if[(type cfg) in -20 20h; cfg:(enlist key cfg)!enlist value cfg];
-  if[not 99h = type cfg; cfg:()!()];
-  cfg:.tst.normalizeConfigDocument cfg;
-
-  invalid:`symbol$();
-  knownKeys:key .tst.defaultConfig;
-  invalid,: (key cfg) except knownKeys;
-
-  / fmt: invalid if it does not normalize to a supported format.
-  if[`fmt in key cfg;
-    cfgFmtRaw: .tst.normalizeFmtInput cfg`fmt;
-    if[not cfgFmtRaw in `text`console`xml`junit`xunit`json; invalid,: `fmt];
-  ];
-
-  / Boolean-typed keys: must be a single boolean.
-  boolNames:`describeOnly`xmlOutput`runPerformance`passOnly`exit`strict`failFast`failHard`pollutionGuard`qNamespaceExports`expectationLineAnnotations`qspecCompat`covStatements`allowPartialLineCoverage`randomOrder`lastFailed`failedFirst`strictPlugins`covBranches`covContexts`covAttemptContexts`quarantineNonBlocking`flakeProposals`snapshotAudit`snapshotGate`benchmarkGate`benchmarkAcceptEnvironment`vcsProbe`finalDiffs`rootLoad;
-  invalid,: boolNames where {[cfg;n] (n in key cfg) and not -1h = type cfg n}[cfg] each boolNames;
-
-  / Integer-typed keys: must be a single integer-like value, not null, AND
-  / non-negative. The null check catches loadConfig's "I"$"abc" -> 0N coercion
-  / path; the >= 0 range check rejects insane-but-typed values like fuzzLimit:-5
-  / or maxTestTime:-1, which pass the type guard but are nonsensical -> ignored
-  / with a warning, default retained (the warn-and-ignore contract).
-  intNames:.tst.configIntegerNames;
-  invalid,: intNames where {[cfg;n]
-      if[not n in key cfg; :0b];
-      v: cfg n;
-      not .tst.validNonNegativeConfigInteger v
-    }[cfg] each intNames;
-  if[`coverageMin in key cfg;
-    if[(type cfg`coverageMin) in -5 -6 -7h;
-      if[(not null cfg[`coverageMin]) and (cfg[`coverageMin] > 100); invalid,:`coverageMin]]];
-  percentNames:`coverageFunctionMin`coverageLineMin`coverageCompletenessMin`coverageBranchMin`coverageBranchCompletenessMin;
-  invalid,:percentNames where {[cfg;n]
-      if[not n in key cfg;:0b];
-      if[not (type cfg n) in -5 -6 -7h;:0b];
-      if[null cfg n;:0b];
-      cfg[n]>100
-    }[cfg] each percentNames;
-  if[`shardCount in key cfg;
-    if[(type cfg`shardCount) in -5 -6 -7h;
-      if[(not null cfg`shardCount) and 1>cfg`shardCount;invalid,:`shardCount]]];
-  if[`coverageContextMax in key cfg;
-    if[(type cfg`coverageContextMax) in -5 -6 -7h;
-      if[(not null cfg`coverageContextMax) and 1>cfg`coverageContextMax;
-        invalid,:`coverageContextMax]]];
-  if[`coverageContextEntryMax in key cfg;
-    if[(type cfg`coverageContextEntryMax) in -5 -6 -7h;
-      if[(not null cfg`coverageContextEntryMax) and 1>cfg`coverageContextEntryMax;
-        invalid,:`coverageContextEntryMax]]];
-  if[`flakeEvidenceMin in key cfg;
-    if[(type cfg`flakeEvidenceMin) in -5 -6 -7h;
-      if[(not null cfg`flakeEvidenceMin) and 2>cfg`flakeEvidenceMin;invalid,:`flakeEvidenceMin]]];
-  if[`benchmarkAlphaPercent in key cfg;
-    if[(type cfg`benchmarkAlphaPercent) in -5 -6 -7h;
-      if[(not null cfg`benchmarkAlphaPercent) and 1>cfg`benchmarkAlphaPercent;invalid,:`benchmarkAlphaPercent]]];
-  if[`benchmarkMinSamples in key cfg;
-    if[(type cfg`benchmarkMinSamples) in -5 -6 -7h;
-      if[(not null cfg`benchmarkMinSamples) and 2>cfg`benchmarkMinSamples;invalid,:`benchmarkMinSamples]]];
-  if[`flakeFailureMin in key cfg;
-    if[(type cfg`flakeFailureMin) in -5 -6 -7h;
-      if[(not null cfg`flakeFailureMin) and 1>cfg`flakeFailureMin;invalid,:`flakeFailureMin]]];
-  if[all `flakeWindow`flakeEvidenceMin in key cfg;
-    if[(type cfg`flakeWindow) in -5 -6 -7h;
-      if[(type cfg`flakeEvidenceMin) in -5 -6 -7h;
-        if[(not null cfg`flakeWindow) and (not null cfg`flakeEvidenceMin) and
-           cfg[`flakeWindow]<cfg`flakeEvidenceMin;invalid,:`flakeWindow`flakeEvidenceMin]]]];
-  if[all `shardIndex`shardCount in key cfg;
-    if[(type cfg`shardIndex) in -5 -6 -7h;
-      if[(type cfg`shardCount) in -5 -6 -7h;
-        if[(not null cfg`shardIndex) and (not null cfg`shardCount) and
-           cfg[`shardIndex]>=cfg`shardCount;
-          invalid,:`shardIndex`shardCount]]]];
-
-  / outDir: string or symbol atom.
-  if[`outDir in key cfg; if[not (type cfg`outDir) in 10 -10 -11h; invalid,: `outDir]];
-  if[`stateFile in key cfg;
-    if[(not (type cfg`stateFile) in 10 -10 -11h) or 0=count .tst.toString cfg`stateFile;
-      invalid,:`stateFile]];
-  pathNames:`flakeHistoryFile`quarantineFile`flakeProposalFile;
-  invalid,:pathNames where {[cfg;n]
-      (n in key cfg) and ((not (type cfg n) in 10 -10 -11h) or 0=count .tst.toString cfg n)
-    }[cfg] each pathNames;
-  if[`benchmarkBaseline in key cfg;
-    if[not (type cfg`benchmarkBaseline) in 10 -10 -11h;invalid,:`benchmarkBaseline]];
-  if[`shardUnit in key cfg;
-    if[not $[-11h=type cfg`shardUnit;(cfg`shardUnit) in `file`test`case;0b];
-      invalid,:`shardUnit]];
-  if[`reportProfile in key cfg;
-    if[not $[-11h=type cfg`reportProfile;(cfg`reportProfile) in `full`results`telemetry;0b];
-      invalid,:`reportProfile]];
-  if[`labels in key cfg;
-    if[not .tst.validLabels cfg`labels;invalid,:`labels]];
-  if[all `reportProfile`shardCount in key cfg;
-    if[(type cfg`shardCount) in -5 -6 -7h;
-      if[((not null cfg`shardCount) and cfg[`shardCount]>1) and not ((cfg`reportProfile)~`full);
-        invalid,:`reportProfile]]];
-  if[(1b~$[`lastFailed in key cfg;cfg`lastFailed;0b]) and
-     1b~$[`failedFirst in key cfg;cfg`failedFirst;0b];
-      invalid,:`lastFailed`failedFirst];
-
-  / Spec lists are bounded strings only; normalization converts legacy symbols
-  / and comma-separated strings without interning file input.
-  specNames:`excludeSpecs`runSpecs;
-  invalid,:specNames where {[cfg;n]
-      (n in key cfg) and not .tst.validConfigSpecPatterns cfg n}[cfg] each specNames;
-  if[`pluginFiles in key cfg;
-    if[not (type cfg`pluginFiles) in 0 10 11 -11h;invalid,:`pluginFiles]];
-
-  if[`testFilePatterns in key cfg;
-    if[not .tst.validTestFilePatterns cfg`testFilePatterns; invalid,:`testFilePatterns]];
-
-  if[`coverageSources in key cfg;
-    if[not .tst.validCoverageSources cfg`coverageSources; invalid,:`coverageSources]];
-
-  if[`watchLoaders in key cfg;
-    if[not .tst.validWatchLoaders cfg`watchLoaders; invalid,:`watchLoaders]];
-
-  distinct invalid
- }
+validateConfig:{[cfg] (.tst.configAssessment cfg)`warnings}
+invalidConfigKeys:{[cfg] (.tst.configAssessment cfg)`invalidKeys}
 
 / Print validation warnings (separated from validateConfig so unit tests can
 / inspect warnings without polluting the run output).
@@ -912,10 +697,13 @@ applyConfig:{[cfg]
         -1 "CONFIG WARNING: ignoring malformed configuration (expected dictionary)";
         :()
     ];
-    cfg:.tst.normalizeConfigDocument cfg;
+    .tst.applyCheckedConfig .tst.configAssessment cfg
+ }
 
-    invalid: .tst.invalidConfigKeys cfg;
-    / For the command line, which stops on any of these; see resq.q.
+/ Apply exactly the values checked by configAssessment.
+applyCheckedConfig:{[assessment]
+    cfg:assessment`config;
+    invalid:assessment`invalidKeys;
     .tst.configIgnoredKeys: invalid;
     if[0 < count invalid;
         -1 "CONFIG WARNING: ignoring invalid value(s) for: ", ", " sv string invalid;
