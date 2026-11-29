@@ -169,4 +169,24 @@
     / the command opens the string and its continuation line closes it
     .tst.lineStartsInString[("\\t s:\"abc"; "  def\""; "x:1"; "y:2")] mustmatch 0000b;
   };
+  should["keep indented slash lines and blank lines inside multi-line strings"]{
+    lines: (".tst.testState.mls.slash:\"line1"; "    /api/v1/trades"; ""; "line4\"");
+    .tst.testState.mls.slash: ();
+    .tst.evalPreprocessed .tst.preprocessScript lines;
+    .tst.testState.mls.slash mustmatch "line1\n    /api/v1/trades\n\nline4";
+  };
+  should["not let an unmatched quote in a system command corrupt dslMaskedSource"]{
+    lines: ("\\c 25 80 / \"odd quote"; "retry: 5"; "retry musteq 5");
+    masked: .tst.dslMaskedSource lines;
+    (count masked) musteq count "\n" sv lines;
+    must[0 < count ss[masked; "retry: 5"]; "code after system command must stay unmasked"];
+  };
+  should["not inject line-tag bytes into compound description expressions"]{
+    expr: .tst.annotateExpectationLine[12; "should[\" \" sv (\"adds\"; \"numbers\")]{ 1 musteq 1 }"];
+    must[0 = count ss[expr; "\\001"]; "compound description must not be line-tagged inside string"];
+    flat: @[expr; where expr = "["; :; "<"];
+    must[0 < count ss[flat; "shouldEntry<12]"]; "fallback must preserve line number via shouldEntry[12]"];
+    lit: .tst.annotateExpectationLine[12; "should[\"adds numbers\"]{ 1 musteq 1 }"];
+    must[0 < count ss[lit; "\\00112\\001"]; "standalone literal description still gets tagged"];
+  };
  };

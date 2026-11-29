@@ -91,6 +91,26 @@
 / a comment, so later text is never annotated). The previous per-character
 / walk tested every verb at every offset. Verbs are identifiers followed by
 / "[", so two matches can never overlap and at most one verb fits an offset.
+/ True when txt[openAt] opens a string literal that ends immediately before
+/ optional whitespace and `]` or `;` (so it is the entire first argument, not
+/ the left operand of an expression like `" " sv (...)`).
+.tst.isStandaloneStringArg:{[txt;openAt]
+    if[(openAt >= count txt) or not "\"" = txt openAt; :0b];
+    i: openAt + 1;
+    esc: 0b;
+    while[i < count txt;
+        c: txt i;
+        $[esc; esc: 0b;
+          c = "\\"; esc: 1b;
+          c = "\"";
+            [j: i + 1;
+             while[(j < count txt) and txt[j] in " \t"; j+: 1];
+             :(j < count txt) and txt[j] in "];"];
+          ::];
+        i+: 1];
+    0b
+ };
+
 .tst.annotateExpectationLineWith:{[lineNo;line;shadowed]
     verbs: ("should";"it";"shouldEach";"holds";"perf";"skip";"pending";"skipIf";"retry";"testOnly");
     txt: (),line;
@@ -123,7 +143,7 @@
         / explicit .tst.holds[...] call, `.tst.` is already in the output;
         / preserve it and replace only the constructor name.
         after: (hit 0) + 1 + count verb;
-        tagged: (verb in .tst.lineTaggedVerbs) and (after < count txt) and "\"" = txt after;
+        tagged: (verb in .tst.lineTaggedVerbs) and .tst.isStandaloneStringArg[txt; after];
         out,: $[hit 2; verb; ".tst.",verb],$[tagged;
             "Entry[0N][\"\\001",string[lineNo],"\\001";
             "Entry[",string[lineNo],"]["];
@@ -327,30 +347,13 @@
       }[maskedLines;] each names
  };
 
-/ Mask strings, comments, block comments and text after a script terminator,
-/ preserving every remaining character offset for lexical scope analysis.
+/ Mask strings, comments, block comments, system commands and text after a
+/ script terminator, preserving every remaining character offset for lexical
+/ scope analysis.
 .tst.dslMaskedSource:{[lines]
-    source:.tst.sourceText each lines;
-    out:enlist ();
-    state:0;                   / open block comments; q nests them
-    stopped:0b;
-    i:0;
-    while[i<count source;
-        ln:source i;
-        trimmed:.tst.rstrip ln;
-        blank:count[ln]#" ";
-        $[stopped;
-            out,:enlist blank;
-          state>0;
-            [out,:enlist blank;
-             state+:$[trimmed~enlist "/";1;trimmed~enlist "\\";-1;0]];
-          trimmed~enlist "/";
-            [out,:enlist blank;state:1];
-          (0<count ln) and ("\\"=first ln) and trimmed~enlist "\\";
-            [out,:enlist blank;stopped:1b];
-          out,:enlist ln];
-        i+:1];
-    .tst.maskQLine "\n" sv 1 _ out
+    src: .tst.lexableLines lines;
+    if[0 = count src; :""];
+    .tst.maskQLine "\n" sv src
  };
 
 / Return nested lambda ranges. Root scope 0 covers the complete statement/file;
@@ -966,6 +969,7 @@
     / Counting each line on its own merged the statements after a string
     / with a bracket in it (TorQ's usage texts) into it.
     netBrackets: .tst.lineBracketCounts lines;
+    inStr: .tst.lineStartsInString lines;
     out: ();              / list of (startLineNo; list-of-lines)
     depth: 0;             / current unbalanced bracket depth
     i: 0;
@@ -974,10 +978,11 @@
         ln: lines i;
         blank: 0 = count .tst.rstrip ln;
         leadWs: (0 < count ln) and (first ln) in " \t";
-        / Continue the current statement when brackets are still open, or this is
-        / a whitespace-led continuation line, or a blank line inside a statement.
-        cont: (0 < count out) and ((depth > 0) or leadWs or blank);
-        $[blank and 0 = depth;
+        inS: inStr i;
+        / Continue the current statement when inside an open multi-line string,
+        / when brackets are still open, or on a whitespace-led continuation line.
+        cont: (0 < count out) and (inS or (depth > 0) or leadWs or blank);
+        $[blank and (0 = depth) and not inS;
             ::;                                   / separator between statements
           cont;
             out[(count out)-1; 1]: (out[(count out)-1; 1]), enlist ln;
@@ -1036,7 +1041,9 @@
 / are line comments. Signals on the first failing statement (the caller traps and
 / then localizes with parse, exactly as before).
 .tst.evalPreprocessed:{[ppLines]
-    kept: where not {lt: .tst.lstrip x; (0 < count lt) and "/" = first lt} each ppLines;
+    inStr: .tst.lineStartsInString ppLines;
+    isComment: (not inStr) and {lt: .tst.lstrip x; (0 < count lt) and "/" = first lt} each ppLines;
+    kept: where not isComment;
     code: ppLines kept;
     stmts: .tst.groupStatements code;
     / The line of the statement being evaluated, in the file as written. A
