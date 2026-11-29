@@ -448,7 +448,8 @@ site instrumentation; there is deliberately no branch equivalent of
   the legacy `-cov-min` gate stays function-based. `-cov-lines-min` is available
   for CI and refuses partial instrumentation unless explicitly acknowledged.
 - **`\l` / `system "l "` only** — the loader intercepts these two forms. Custom loaders are not auto-detected unless loader hijacking is explicitly enabled (experimental, see below).
-- **Compiled operators skipped** — `+/`, `each`, `':'`, etc. cannot be wrapped.
+- **Compiled operators skipped** — `+/`, `each`, `':'`, etc. cannot be wrapped. User projections (`104h`) and compositions (`105h`) are wrapped for function-entry coverage.
+- **Multi-threaded `peach` (`-s N`)** — kdb+ forbids updating globals from secondary threads (`'noupdate`). When `system "s"` is positive, resQ automatically switches its coverage probes to thread-safe mode so `peach` workloads run without crashing, while skipping probe counter updates on secondary threads. Main-thread hits remain accurate; run `resq cover` without `-s` (single-threaded) for complete hit accounting across `peach` bodies.
 - **Branch coverage is conditional-edge coverage** — no path or MC/DC records.
   Eligible anonymous-lambda conditions are included under their enclosing
   function; dynamically constructed source and compiled operators remain out of

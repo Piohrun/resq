@@ -13,6 +13,14 @@ r`results
 / Your harness decides whether to continue, report, or terminate.
 ```
 
+By default, loading `lib/init.q` exports bare convenience aliases (`describe`,
+`musteq`, `must`, etc.) into the root namespace when those names are not
+already defined. If your host application wants zero root-namespace additions,
+set `.resq.noRootExports: 1b` before loading `lib/init.q` (or start q with
+`RESQ_NO_ROOT_EXPORTS=1`). Test files loaded by `.resq.run` still receive bare
+DSL bindings via resQ's test-file loader; host harness code uses `.resq.*` and
+`.tst.*`.
+
 Use separate processes for side-by-side qspec comparisons: both implementations
 own `.tst`, so loading both into the same process is unsupported. See
 [qspec parity](QSPEC_PARITY.md) for migration evidence against workplace suites.
