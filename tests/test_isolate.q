@@ -612,6 +612,21 @@
     must[.tst.isotest.anyLike[r`out; "[1/1]"]; "valid discovered file must still run"];
   };
 
+  skipIf[(not .tst.isotest.canQ) or not .tst.isotest.canTimeout; "strict plugin errors fail a passing aggregate and preserve discovery exit codes"]{
+    wd:.tst.isotest.workDir[];
+    testFile:.tst.isotest.writeFixture[wd;"test_pass.q";.tst.isotest.fxPass1];
+    plugin:.tst.isotest.writeFixture[wd;"plugin.q";enlist
+        ".resq.registerReporter[`broken;{[model;events]'\"reporter boom\"}];"];
+    emptyDir:wd,"/empty";
+    .utl.ensureDir emptyDir;
+    options:" -quiet -strict-plugins -plugin ",.utl.shellQuote plugin;
+    paths:(testFile;emptyDir;wd,"/missing.q");
+    runs:.tst.isotest.run each (.utl.shellQuote each paths),\:options;
+    (runs`code) musteq 1 3 4;
+    must[all .tst.isotest.anyLike[;"reporter boom"] each runs`out;
+        "the parent plugin must run even when discovery found no files or failed"];
+  };
+
   skipIf[(not .tst.isotest.canQ) or not .tst.isotest.canTimeout; "valid zero-test JSON is not a dead child"]{
     wd: .tst.isotest.workDir[];
     f: .tst.isotest.writeFixture[wd; "test_empty_filter.q"; enlist ".tst.desc[\"nothing selected\"]{ should[\"x\"]{ must[1b; \"yes\"] }; };"];

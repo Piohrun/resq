@@ -1157,16 +1157,12 @@
  };
 
 / Aggregate per-spec results into the global pass/fail bit. Any load error
-/ or empty-results state forces a failure.
+/ forces failure. An empty shard may complete successfully.
 .tst.runAllPhase.computePassed:{[]
-    if[(1b~@[get;`.tst.app.emptyShard;0b]) and
-       (0=count .tst.app.loadErrors) and 0=count .resq.state.results;
-        .tst.app.passed:1b;
-        :()];
     rows:.tst.resultRows .resq.state.results;
-    allStatePass:$[count rows;not any .tst.rowBlocksRun each rows;1b];
-    .tst.app.passed:(0=count .tst.app.loadErrors) and allStatePass and 0<count rows;
-    if[0 < count .tst.app.loadErrors; .tst.app.passed: 0b];
+    .tst.app.passed:(0=count .tst.app.loadErrors) and
+        $[count rows;not any .tst.rowBlocksRun each rows;
+          1b~@[get;`.tst.app.emptyShard;0b]];
  };
 
 / Coverage report writers. Skipped entirely unless -cov / -coverage was
@@ -1415,11 +1411,15 @@
     if[count errors; '"Coverage failed: ","; " sv errors];
  };
 
+.tst.runAllPhase.finishExecution:{[]
+    .tst.app.executionState:$[count .tst.toString
+        @[get;`.tst.app.executionIncompleteReason;""];`incomplete;`completed];
+ };
+
 / End-of-run cleanup. Every step is trapped so one bad cleanup does not
 / skip the rest. Only namespaces THIS run created are removed.
 .tst.runAllPhase.finalCleanup:{[]
-    .tst.app.executionState:$[count .tst.toString
-        @[get;`.tst.app.executionIncompleteReason;""];`incomplete;`completed];
+    .tst.runAllPhase.finishExecution[];
     @[.tst.cleanupAllFixtures; (); {[e] .tst.recordCleanupError[`sessionFixture;e]}];
     @[.tst.restore; (); {[e] .tst.recordCleanupError[`mockRestore;e]}];
     @[.tst.clearDeferreds; (); {[e] .tst.recordCleanupError[`deferredCleanup;e]}];
@@ -1538,6 +1538,35 @@
     1b
  };
 
+/ An isolated parent gets its execution verdict from the merged worker rows
+/ and discovery. A load or infrastructure failure must survive plugin callbacks
+/ and gate evaluation even if the callbacks only see passing test rows.
+.tst.runAllPhase.finalizeResults:{[mode;executionCode]
+    isolatedParent:mode~`isolatedParent;
+    / The in-process runner records framework errors and continues reporting.
+    / The isolated parent propagates unexpected I/O/report errors to the
+    / launcher. Plugin and benchmark exceptions are recorded in both modes.
+    phase:$[isolatedParent;{[name;fn]fn[]};.tst.runAllPhase.runSafely];
+    summarize:$[executionCode=.resq.EXIT.PASS;.tst.runAllPhase.computePassed;{.tst.app.passed:0b}];
+    phase[`flakeState;.tst.applyFlakeState];
+    phase[`resultsSummary;summarize];
+    .tst.runAllPhase.runSafely[`plugins;.tst.runRegisteredPlugins];
+    / Strict plugins can add blocking result rows.
+    phase[`pluginResultsSummary;summarize];
+    if[isolatedParent;.tst.runAllPhase.finishExecution[]];
+    .tst.runAllPhase.runSafely[`benchmarkRegression;.tst.applyBenchmarkRegression];
+    phase[`snapshotAudit;.tst.applySnapshotAudit];
+    phase[`snapshotManifest;.tst.writeSnapshotInventory];
+    / The isolated parent returns this post-gate code even if a reporter
+    / subsequently changes app.passed. In-process callers read the live flag.
+    if[(executionCode=.resq.EXIT.PASS) and not 1b~.tst.app.passed;executionCode:.resq.EXIT.FAIL];
+    phase[`flakePersistence;.tst.persistFlakeState];
+    phase[`rerunState;.tst.persistRerunState];
+    phase[`report;$[isolatedParent;{.resq.report .resq.state.results};
+        {.tst.markIsolatedReportBegin[];.tst.printRunAudit[];.resq.report .resq.state.results}]];
+    executionCode
+ };
+
 .tst.runAll:{[]
     continue: .tst.runAllPhase.runSafely[`initRun; .tst.runAllPhase.initRun];
     if[continue; continue: .tst.runAllPhase.runSafely[`loadTests; {.tst.loadTests .tst.app.args}]];
@@ -1562,17 +1591,6 @@
     .tst.runAllPhase.runSafely[`restorePersistence; .tst.restoreRunPersistenceConfig];
     / Cleanup has run. Nothing below is written for an interrupted run.
     if[.tst.noteInterrupted[]; :(::)];
-    .tst.runAllPhase.runSafely[`flakeState; .tst.applyFlakeState];
-    .tst.runAllPhase.runSafely[`resultsSummary; .tst.runAllPhase.computePassed];
-    .tst.runAllPhase.runSafely[`plugins; .tst.runRegisteredPlugins];
-    / Strict plugin failures append canonical error rows. Recompute before state
-    / persistence and reporting so every downstream verdict agrees.
-    .tst.runAllPhase.runSafely[`pluginResultsSummary; .tst.runAllPhase.computePassed];
-    .tst.runAllPhase.runSafely[`benchmarkRegression; .tst.applyBenchmarkRegression];
-    .tst.runAllPhase.runSafely[`snapshotAudit; .tst.applySnapshotAudit];
-    .tst.runAllPhase.runSafely[`snapshotManifest; .tst.writeSnapshotInventory];
-    .tst.runAllPhase.runSafely[`flakePersistence; .tst.persistFlakeState];
-    .tst.runAllPhase.runSafely[`rerunState; .tst.persistRerunState];
-    .tst.runAllPhase.runSafely[`report; {.tst.markIsolatedReportBegin[]; .tst.printRunAudit[]; .resq.report .resq.state.results}];
+    .tst.runAllPhase.finalizeResults[`inProcess;.resq.EXIT.PASS];
     ::
  };

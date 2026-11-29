@@ -1363,42 +1363,18 @@
     / policy once, after all files have been merged, so the parent has one
     / denominator, one verdict, and one atomic history update.
     .tst.restoreRunPersistenceConfig[];
-    .tst.applyFlakeState[];
-
-    status: .tst.normalizeResultStatus each .resq.state.results`status;
-    hasLoadError: any (.resq.state.results`suite) in `FILE_LOAD_ERROR;
-    resultRows:.tst.resultRows .resq.state.results;
-    anyFailure:$[count resultRows;any .tst.rowBlocksRun each resultRows;0b];
-    noResults: 0 = count .resq.state.results;
-    exitCode: $[hasLoadError; .resq.EXIT.LOAD_ERROR;
-                noResults and 1b~@[get;`.tst.app.emptyShard;0b]; .resq.EXIT.PASS;
-                0 = n; .resq.EXIT.NO_TESTS;
-                unavailable; .resq.EXIT.FAIL;
-                noResults; .resq.EXIT.FAIL;
-                anyFailure; .resq.EXIT.FAIL;
-                .resq.EXIT.PASS];
-    .tst.app.passed: exitCode = .resq.EXIT.PASS;
     .tst.finalizeRerunSelectionMetadata count .resq.state.results;
     .tst.captureCanonicalRunSnapshot[];
-    .tst.runAllPhase.runSafely[`plugins;.tst.runRegisteredPlugins];
-    resultRows:.tst.resultRows .resq.state.results;
-    anyFailure:$[count resultRows;any .tst.rowBlocksRun each resultRows;0b];
-    / A strict plugin can turn an otherwise-green aggregate red, but must not
-    / erase the more specific load/no-tests exit classification already chosen.
-    if[(exitCode=.resq.EXIT.PASS) and anyFailure;
-        exitCode:.resq.EXIT.FAIL;
-        .tst.app.passed:0b];
-    .tst.app.executionState:$[count .tst.toString
-        @[get;`.tst.app.executionIncompleteReason;""];`incomplete;`completed];
-    .tst.runAllPhase.runSafely[`benchmarkRegression;.tst.applyBenchmarkRegression];
-    .tst.applySnapshotAudit[];
-    .tst.writeSnapshotInventory[];
-    if[(exitCode=.resq.EXIT.PASS) and not 1b~.tst.app.passed;
-        exitCode:.resq.EXIT.FAIL];
-    .tst.persistFlakeState[];
-    .tst.persistRerunState[];
-    .resq.report .resq.state.results;
-    exitCode
+
+    / Keep the parent's discovery-specific exit codes. Quarantine, result
+    / rows, plugins and gates are judged by the same finalizer as a normal run.
+    noRows:0=count .resq.state.results;
+    code:$[any .resq.state.results[`suite] in enlist `FILE_LOAD_ERROR;.resq.EXIT.LOAD_ERROR;
+           noRows and 1b~@[get;`.tst.app.emptyShard;0b];.resq.EXIT.PASS;
+           0=n;.resq.EXIT.NO_TESTS;
+           unavailable;.resq.EXIT.FAIL;
+           .resq.EXIT.PASS];
+    .tst.runAllPhase.finalizeResults[`isolatedParent;code]
  };
 
 \d .
