@@ -51,6 +51,14 @@
   threw: $[10h = type res; res like "THREW: *"; 0b];
   threw musteq 0b;
   };
+ should["accept keyed tables in parametrize"]{
+  .tst.paramResults: ();
+  kt: ([k:`a`b] v:10 20);
+  .tst.parametrize[kt; {[k;v] .tst.paramResults,: enlist (k;v)}];
+  (count .tst.paramResults) musteq 4;
+  (`a; 10) mustin .tst.paramResults;
+  (`b; 20) mustin .tst.paramResults;
+  };
  };
 
 ::

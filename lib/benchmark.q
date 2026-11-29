@@ -15,7 +15,7 @@
 / what it contained. A function must be CALLED; only a string of q source is
 / evaluated with `value`.
 .tst.benchmark.invoke:{[c]
-  $[(type c) within 100 104h; c[]; value c]
+  $[(type c) within 100 105h; c[]; value c]
  }
 
 / ---------------------------------------------------------------------------

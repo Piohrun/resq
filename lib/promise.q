@@ -187,19 +187,22 @@ eventually:{[cond; timeoutMs; intervalMs]
     
     startTime: .z.p;
     timeout: startTime + `long$timeoutMs * 1000000; / Convert ms to ns as long
-    intervalSec: intervalMs % 1000.0; / Convert to seconds for system sleep
+    lastErr: "";
     
     / Poll until condition succeeds or timeout
     while[1b;
-        / Try the condition
-        result: @[cond; ::; {`error}];
-        
-        / If succeeded, return true
-        if[(result ~ 1b) or (result ~ `long$1); :1b];
+        / Try the condition, preserving the last error message for timeout diagnostics
+        outcome: @[{[f] (1b; f[])}; cond; {[e] (0b; .tst.toString e)}];
+        if[first outcome;
+            result: last outcome;
+            if[(result ~ 1b) or (result ~ 1j) or (result ~ 1i) or (result ~ 1h); :1b];
+            lastErr: ""];
+        if[not first outcome; lastErr: last outcome];
         
         / Check timeout
         if[.z.p > timeout; 
-            '"Eventually timed out after ", string[timeoutMs], "ms"
+            '"Eventually timed out after ", string[timeoutMs], "ms",
+                $[count lastErr; " (last error: ", lastErr, ")"; ""]
         ];
         
         / Sleep for interval

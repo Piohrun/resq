@@ -72,7 +72,8 @@
                  0 < count recNs; recNs;
                  "resq"];
     name: .tst.output.escapeXml rec`description;
-    statusDesc: $[0=count rec`description; "unspecified"; .tst.output.caseName rec`description];
+    descStr: .tst.toString rec`description;
+    statusDesc: $[0=count descStr; "unspecified"; .tst.output.caseName descStr];
     suite: .tst.output.escapeXml recSuite, $[`junitClassSuffix in key rec; .tst.toString rec`junitClassSuffix; ""];
     / The message column carries the raw failures LIST (a list of strings) built
     / upstream. Render it to a single plain char vector (joined with "\n", capped
@@ -155,7 +156,7 @@
     / passed in explicitly as the first projected argument.
     suiteBlocks: raze {[t;stamp;host; x]
         suiteName: .tst.output.escapeXml x;
-        suiteRows: t where (t`suite) = x;
+        suiteRows: t where (t`suite) ~\: x;
         testCount: count suiteRows;
         suiteStatus: .tst.normalizeResultStatus each suiteRows`status;
         errMask: suiteStatus = `error;

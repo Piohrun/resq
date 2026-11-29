@@ -245,6 +245,15 @@
         res[`result] mustmatch `testFail;
         (any res[`failures] like "*Performance Failure: Avg Time*") mustmatch 1b;
     };
+
+    should["invoke 105h compositions rather than returning their parts"]{
+        .tst.testState.compCalls: 0j;
+        comp: ('[neg; {[x] .tst.testState.compCalls+: 1j; 7}]);
+        (.tst.benchmark.invoke comp) musteq -7;
+        .tst.testState.compCalls musteq 1j;
+        cmp: .tst.benchCompare["a"; {1+1}; "b"; {2+2}; `iterations`warmup!(5; 1)];
+        must[not null cmp`ratio; "benchCompare ratio must be finite/non-null"];
+    };
 };
 
 / A perf block used to compute its averages and throw them away unless a budget

@@ -49,7 +49,8 @@
     recSuite:  $[0 < count recSuiteName; recSuiteName;
                  0 < count recNs; recNs;
                  "resq"];
-    statusDesc: $[0<count rec`description; .tst.output.caseName rec`description; "unspecified"];
+    descStr: .tst.toString rec`description;
+    statusDesc: $[0<count descStr; .tst.output.caseName descStr; "unspecified"];
     suite: .tst.output.escapeXml recSuite;
     / The message column carries the raw failures LIST (a list of strings) built
     / upstream. Render it to a single plain char vector (joined with "\n", capped
@@ -143,7 +144,7 @@
     suites: distinct t`suite;
     collectionBlocks: raze {[t;runSeed;x]
         suiteName: .tst.output.escapeXml x;
-        suiteRows: t where (t`suite) = x;
+        suiteRows: t where (t`suite) ~\: x;
         testCount: count suiteRows;
         suiteStatus: .tst.normalizeResultStatus each suiteRows`status;
         skipMask: suiteStatus in `skip`pending;
@@ -209,7 +210,7 @@
     t:.tst.resultTable results;
     if[not 98h=type t; :.tst.output.xunitQspecNode["test-suite";()!();""]];
     specNodes:{[t;s]
-        rows:t where (t`suite)=s;
+        rows:t where (t`suite)~\:s;
         statuses:.tst.normalizeResultStatus each rows`status;
         kinds:$[`kind in cols rows;`$.tst.toString each rows`kind;(count rows)#`test];
         failureCounts:{count $[10h=type x;enlist x;x]} each rows`failures;

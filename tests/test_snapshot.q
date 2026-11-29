@@ -432,5 +432,13 @@
         r:probe {1 2 3 mustmatchs "tmp_resq_snapfail_missing_under_strict"};
         ((r 0) like "ERR Snapshot missing under -strict*") musteq 1b;
     };
+
+    should["reject dot and dot-dot snapshot names including single-char string dot"]{
+        .tst.validSnapLeaf[enlist "."] musteq 0b;
+        .tst.validSnapLeaf[".."] musteq 0b;
+        .tst.validSnapLeaf[".allowed"] musteq 1b;
+        mustthrow["*Invalid snapshot name*"; (.tst.snapPath; enlist ".")];
+        mustthrow["*Invalid snapshot name*"; (.tst.snapTxtPath; enlist ".")];
+    };
 };
 

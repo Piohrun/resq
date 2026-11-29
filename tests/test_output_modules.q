@@ -785,5 +785,26 @@
         (`state`observations`failures`passes`nonBlocking`owner!(`suspect;3;1;2;0b;""); ()!()));
     mustnotthrow[(); (.resq.reportText; rows)];
   };
+
+  should["render junit and xunit reports without length error on string-typed suite columns"]{
+    rows: flip `suite`description`status`message`time`failures`assertsRun!(
+        ("short"; "much longer suite name");
+        (`; "ok");
+        (`pass; `pass);
+        (""; "");
+        0D00:00:00.001 0D00:00:00.002;
+        ((); ());
+        1 1i);
+    .tst.loadOutputModule `junit;
+    jXml: .tst.output.junitTop rows;
+    must[0 < count ss[jXml; "unspecified"]; "junit must treat null symbol description as unspecified"];
+    must[0 < count ss[jXml; "much longer suite name"]; "junit must render varying-length string suites"];
+    .tst.loadOutputModule `xunit;
+    xXml: .tst.output.xunitTop rows;
+    must[0 < count ss[xXml; "unspecified"]; "xunit must treat null symbol description as unspecified"];
+    must[0 < count ss[xXml; "much longer suite name"]; "xunit must render varying-length string suites"];
+    xqXml: .tst.output.xunitQspecTop rows;
+    must[0 < count ss[xqXml; "much longer suite name"]; "qspec xunit must render varying-length string suites"];
+  };
  };
 

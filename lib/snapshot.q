@@ -60,7 +60,7 @@ setUpdateSnaps:{[b] .tst.updateSnaps: b}
 validSnapLeaf:{[n]
     if[not 10h = type n; :0b];
     if[0 = count n; :0b];
-    if[any n ~/: ("."; ".."); :0b];
+    if[any n ~/: (enlist "."; ".."); :0b];
     if[any n in "/\\:"; :0b];
     codes: "i"$n;
     not (any 32 > codes) or any 127 = codes

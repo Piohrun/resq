@@ -120,11 +120,13 @@ benchCompare:{[name1;func1;name2;func2;opts]
   -1 "Comparing: ", name1, " vs ", name2;
   stats1: bench[func1; opts];
   stats2: bench[func2; opts];
-  -1 name1, ": Avg=", (string `int$stats1`avg_us), "us";
-  -1 name2, ": Avg=", (string `int$stats2`avg_us), "us";
-  ratio: stats1[`avg_us] % stats2[`avg_us];
-  winner: $[ratio > 1; name2; name1];
-  sup: $[ratio > 1; ratio; 1 % ratio];
+  -1 name1, ": Avg=", (benchUs stats1`avg_us), "us";
+  -1 name2, ": Avg=", (benchUs stats2`avg_us), "us";
+  a1: "f"$stats1`avg_us;
+  a2: "f"$stats2`avg_us;
+  ratio: $[a2 = 0f; $[a1 = 0f; 1f; 0w]; a1 % a2];
+  winner: $[ratio > 1f; name2; name1];
+  sup: $[ratio > 1f; ratio; a1 = 0f; $[a2 = 0f; 1f; 0w]; 1f % ratio];
   -1 "Winner: ",winner," (", (string sup),"x faster)";
   `stats1`stats2`ratio`winner!(stats1; stats2; ratio; `$winner)
  };

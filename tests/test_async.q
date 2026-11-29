@@ -44,6 +44,10 @@
   code: { .tst.eventually[{0b}; 200; 50] };
   mustthrow["*timed out*"; code];
   };
+ should["eventually accept 1i from sum and include last error on timeout"]{
+  .tst.eventually[{sum 010b}; 200; 20] musteq 1b;
+  mustthrow["*last error: boom_async*"; {.tst.eventually[{'"boom_async"}; 60; 20]}];
+  };
  should["track callback invocations"]{
   .tst.clearCallbackLogs[];
   cb: .tst.callbackSpy[`testCallback];

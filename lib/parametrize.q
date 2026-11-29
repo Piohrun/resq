@@ -65,7 +65,10 @@ paramCaseTotal:{[counts]
 parametrize:{[paramDict;func]
     / Handle table/keyed input (common when single param)
     pd: $[
-        99h = type paramDict; paramDict;                    / dict
+        99h = type paramDict;
+            $[(98h = type key paramDict) and 98h = type value paramDict;
+                flip 0!paramDict;                           / keyed table
+                paramDict];                                 / dict
         98h = type paramDict; flip paramDict;               / table
         (type paramDict) in -20 20h;                        / single-key form (`x!1 2 3)
             (enlist key paramDict)! enlist value paramDict;
