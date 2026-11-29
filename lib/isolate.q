@@ -781,20 +781,22 @@
     report: decoded`report;
     if[valid and `manifest in key report;
         childManifest:report`manifest;
-        if[(99h=type childManifest) and `tests in key childManifest;
-            .tst.isolate.childInventory,:.tst.eventRows childManifest`tests]];
+        if[99h=type childManifest;
+            if[`tests in key childManifest;
+                .tst.isolate.childInventory,:.tst.eventRows childManifest`tests]]];
     if[valid and `snapshotInventory in key report;
         childSnapshots:report`snapshotInventory;
-        if[(99h=type childSnapshots) and `entries in key childSnapshots;
-            declared:.tst.snapshotRows childSnapshots`entries;
-            declared:declared where {1b~x`declared} each declared;
-            if[count declared;
-                .tst.app.snapshotDeclarations,:{[entry]
-                    `backend`name`path`root`absolutePath`executionId`observedStatus`declared`dynamic!(
-                        `$entry`backend;.tst.toString entry`name;.tst.toString entry`path;
-                        .tst.toString entry`root;.tst.toString entry`absolutePath;"";"declared";
-                        1b;$[`dynamic in key entry;1b~entry`dynamic;1b])
-                  } each declared]]];
+        if[99h=type childSnapshots;
+            if[`entries in key childSnapshots;
+                declared:.tst.snapshotRows childSnapshots`entries;
+                declared:declared where {1b~x`declared} each declared;
+                if[count declared;
+                    .tst.app.snapshotDeclarations,:{[entry]
+                        `backend`name`path`root`absolutePath`executionId`observedStatus`declared`dynamic!(
+                            `$entry`backend;.tst.toString entry`name;.tst.toString entry`path;
+                            .tst.toString entry`root;.tst.toString entry`absolutePath;"";"declared";
+                            1b;$[`dynamic in key entry;1b~entry`dynamic;1b])
+                      } each declared]]]];
     tests: $[valid; report`tests; ()];
     rows: $[valid; .tst.isolate.rowsFromJson tests; ()];
     rowStatus: $[count rows;

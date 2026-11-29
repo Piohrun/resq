@@ -151,11 +151,11 @@
 .tst.performanceRecord:{[row]
     benchmark:row`benchmark;
     measurement:$[`measurement in key benchmark;benchmark`measurement;()!()];
-    timeStats:$[(99h=type measurement) and `time in key measurement;measurement`time;()!()];
-    spaceStats:$[(99h=type measurement) and `space in key measurement;measurement`space;()!()];
+    timeStats:$[99h=type measurement;$[`time in key measurement;measurement`time;()!()];()!()];
+    spaceStats:$[99h=type measurement;$[`space in key measurement;measurement`space;()!()];()!()];
     limits:$[`limits in key benchmark;benchmark`limits;()!()];
     valueOr:{[dict;name;fallback]
-        $[(99h=type dict) and name in key dict;dict name;fallback]};
+        $[99h=type dict;$[name in key dict;dict name;fallback];fallback]};
     fields:`benchmarkId`testId`file`suite`description`metric`unit`runs,
       `avgTimeMs`minTimeMs`medTimeMs`maxTimeMs`devTimeMs,
       `avgSpaceBytes`maxSpaceBytes`timeLimitMs`spaceLimitBytes,
@@ -378,11 +378,12 @@
     i:0;
     while[i<count benches;
         benchmark:benches i;
-        if[(99h=type benchmark) and `benchmarkId in key benchmark;
-            positions:where ids~\:.tst.toString benchmark`benchmarkId;
-            if[count positions;
-                benchmark[`comparison]:comparisons first positions;
-                benches[i]:benchmark]];
+        if[99h=type benchmark;
+            if[`benchmarkId in key benchmark;
+                positions:where ids~\:.tst.toString benchmark`benchmarkId;
+                if[count positions;
+                    benchmark[`comparison]:comparisons first positions;
+                    benches[i]:benchmark]]];
         i+:1];
     .resq.state.results[`benchmark]:benches;
     ::

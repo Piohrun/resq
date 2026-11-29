@@ -265,16 +265,16 @@
             " (raw results retained; non-blocking policy explicitly enabled)";
         -1 .resq.color[`yellow; "Run passed with quarantined failures."];
         :()];
-    if[(99h=type snapshotInventory) and 1b~snapshotInventory[`gate;`enabled] and
-       not 1b~snapshotInventory[`gate;`passed];
-        -1 "TOTAL FAILURES: snapshot inventory gate";
-        -1 .resq.color[`red;"Tests FAILED."];
-        :()];
-    if[(99h=type benchmarkAnalysis) and 1b~benchmarkAnalysis[`gate;`enabled] and
-       not 1b~benchmarkAnalysis[`gate;`passed];
-        -1 "TOTAL FAILURES: benchmark regression gate";
-        -1 .resq.color[`red;"Tests FAILED."];
-        :()];
+    if[99h=type snapshotInventory;
+        if[(1b~snapshotInventory[`gate;`enabled]) and not 1b~snapshotInventory[`gate;`passed];
+            -1 "TOTAL FAILURES: snapshot inventory gate";
+            -1 .resq.color[`red;"Tests FAILED."];
+            :()]];
+    if[99h=type benchmarkAnalysis;
+        if[(1b~benchmarkAnalysis[`gate;`enabled]) and not 1b~benchmarkAnalysis[`gate;`passed];
+            -1 "TOTAL FAILURES: benchmark regression gate";
+            -1 .resq.color[`red;"Tests FAILED."];
+            :()]];
 
     if[0 = totalTests;
         -1 "No tests ran.";
@@ -326,10 +326,11 @@
             / Show the budget alongside the measurement so the margin is visible.
             if[not null r`timeLimitMs;    line,: "  [limit ", .tst.fmtMs[r`timeLimitMs], "ms]"];
             if[not null r`spaceLimitBytes; line,: "  [limit ", string[`long$r`spaceLimitBytes], " bytes]"];
-            if[(99h=type r`comparison) and `classification in key r`comparison;
-                line,:"  [",.tst.toString[r[`comparison;`classification]],
-                    $[null r[`comparison;`relativeChangePercent];"";
-                      " ",.Q.f[2;"f"$r[`comparison;`relativeChangePercent]],"%"],"]"];
+            if[99h=type r`comparison;
+                if[`classification in key r`comparison;
+                    line,:"  [",.tst.toString[r[`comparison;`classification]],
+                        $[null r[`comparison;`relativeChangePercent];"";
+                          " ",.Q.f[2;"f"$r[`comparison;`relativeChangePercent]],"%"],"]"]];
             -1 line;
         } each perfRows;
     ]];

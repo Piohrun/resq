@@ -404,12 +404,12 @@
 .resq.gen.tableCandidates:{[generator;item]
   if[0=count item;:()];
   opts:$[99h=type generator;$[`options in key generator;generator`options;generator];()!()];
-  minimum:$[(99h=type opts) and `minRows in key opts;opts`minRows;0j];
+  minimum:$[99h=type opts;$[`minRows in key opts;opts`minRows;0j];0j];
   half:minimum|"j"$floor (count item)%2;
   candidates:enlist minimum#item;
   if[half<count item;candidates,:enlist half#item];
   if[(count[item]-half)>=minimum;candidates,:enlist half _ item];
-  schema:$[(99h=type opts) and `schema in key opts;opts`schema;()!()];
+  schema:$[99h=type opts;$[`schema in key opts;opts`schema;()!()];()!()];
   names:key schema;
   columnIndex:0j;
   while[columnIndex<count names;

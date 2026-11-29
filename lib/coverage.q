@@ -2227,12 +2227,13 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
 .tst.generateCoverageJSON:{[outFile]
     if[not .tst.coverageEnabled;'"Coverage not enabled"];
     outPath:.tst.resolvePath outFile;
-    model:$[(99h=type .tst.lastCoverageModel) and `files in key .tst.lastCoverageModel;
-        .tst.lastCoverageModel;.tst.coverageModel[]];
+    model:$[99h=type .tst.lastCoverageModel;
+        $[`files in key .tst.lastCoverageModel;.tst.lastCoverageModel;.tst.coverageModel[]];
+        .tst.coverageModel[]];
     public:.tst.coveragePublicModel model;
     runMetadata:@[get;`.tst.app.runMetadata;{()!()}];
-    runId:$[(99h=type runMetadata) and `id in key runMetadata;
-        .tst.toString runMetadata`id;""];
+    runId:$[99h=type runMetadata;
+        $[`id in key runMetadata;.tst.toString runMetadata`id;""];""];
     if[not runId like "run_????????????????????????????????";
         '"coverage JSON requires authoritative run identity"];
     payload:`schemaVersion`kind`framework`frameworkVersion`runId`summary`files`contextMeasurement!(
@@ -2340,8 +2341,9 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
 .tst.generateHTML:{[outFile]
     if[not .tst.coverageEnabled;'"Coverage not enabled"];
     outPath:.tst.resolvePath outFile;
-    model:$[(99h=type .tst.lastCoverageModel) and `files in key .tst.lastCoverageModel;
-        .tst.lastCoverageModel;.tst.coverageModel[]];
+    model:$[99h=type .tst.lastCoverageModel;
+        $[`files in key .tst.lastCoverageModel;.tst.lastCoverageModel;.tst.coverageModel[]];
+        .tst.coverageModel[]];
     s:model`summary;
     html:"<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>resQ Coverage</title>";
     html,:"<style>body{font-family:sans-serif;margin:2rem}table{border-collapse:collapse;width:100%;margin-bottom:1rem}th,td{border:1px solid #ccc;padding:.35rem;text-align:left}.covered{background:#e7f7ea}.uncovered{background:#fde8e8}.unmeasured{background:#f3f3f3;color:#666}pre{margin:0;white-space:pre-wrap}</style></head><body>";

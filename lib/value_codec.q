@@ -166,7 +166,7 @@
             if[exact[raw; candidate]; text: candidate];
             digits+: 1];
         text}[raw]; exact; {[e] ""}];
-    system "P ", string saved;
+    @[system; "P ", string saved; {[e] ::}];
     found
  };
 

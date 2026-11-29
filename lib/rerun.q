@@ -30,8 +30,10 @@
 .tst.rerunFailedTests:{[doc;ids]
     listed:$[`failedTests in key doc;@[.tst.jsonObjectRows;doc`failedTests;{[err]()}];()];
     usable:listed where {[entry]
-        (99h=type entry) and $[all `testId`file in key entry;
-            all (type each entry`testId`file) in 10 -10h;0b]} each listed;
+        $[99h=type entry;
+            $[all `testId`file in key entry;
+                all (type each entry`testId`file) in 10 -10h;0b];
+            0b]} each listed;
     known:{[entry]
         (.tst.toString entry`testId;.tst.toString entry`file;
          $[`carried in key entry;"j"$entry`carried;0j])} each usable;

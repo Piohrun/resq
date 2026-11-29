@@ -140,7 +140,7 @@ if[not `reporters in key `.resq.plugins;.resq.plugins.reporters:()!()];
     allPaths:allPaths fileOrder;
     selectedPaths:.tst.repoRelativePath each selected;
     run:$[`run in key runModel;runModel`run;()!()];
-    runShard:$[(99h=type run) and `shard in key run;run`shard;()!()];
+    runShard:$[99h=type run;$[`shard in key run;run`shard;()!()];()!()];
     shardCount:"j"$$[`count in key runShard;runShard`count;1j];
     shardIndex:"j"$$[`index in key runShard;runShard`index;0j];
     unit:`$$[`unit in key runShard;runShard`unit;"file"];
@@ -182,13 +182,13 @@ if[not `reporters in key `.resq.plugins;.resq.plugins.reporters:()!()];
     / The commit the run was made from. run.vcs also says what kind of
     / difference a dirty tree had and where the report's paths start; those
     / describe one run's directory and stay out of the shared manifest.
-    revision:$[(99h=type run) and `vcs in key run;
-        {(`sha`branch`dirty`status inter key x)#x} run`vcs;()!()];
+    revision:$[99h=type run;$[`vcs in key run;
+        {(`sha`branch`dirty`status inter key x)#x} run`vcs;()!()];()!()];
     `schemaVersion`kind`digest`digestAlgorithm`identityAlgorithm`identityCodec`frameworkVersion`revision`shard`files`tests!(
         .tst.MANIFEST_SCHEMA_VERSION;"resq-execution-manifest";digest;
         "md5-source-topology-v3";.tst.IDENTITY_ALGORITHM;identityCodec;
         .tst.toString @[get;`.resq.VERSION;{"unknown"}];revision;
-        $[(99h=type run) and `shard in key run;run`shard;()!()];
+        $[99h=type run;$[`shard in key run;run`shard;()!()];()!()];
         fileEntries;testEntries)
  };
 
@@ -374,13 +374,15 @@ if[not `reporters in key `.resq.plugins;.resq.plugins.reporters:()!()];
         events,:.tst.oneEventTable .tst.eventRecord[sequence;"coverage.finished";runId;"coverage";runId;finished;coverage];
         sequence+:1];
     snapshotInventory:$[`snapshotInventory in key runModel;runModel`snapshotInventory;()!()];
-    if[(99h=type snapshotInventory) and 1b~snapshotInventory`enabled;
-        events,:.tst.oneEventTable .tst.eventRecord[sequence;"snapshots.audited";runId;"snapshots";runId;finished;snapshotInventory];
-        sequence+:1];
+    if[99h=type snapshotInventory;
+        if[1b~snapshotInventory`enabled;
+            events,:.tst.oneEventTable .tst.eventRecord[sequence;"snapshots.audited";runId;"snapshots";runId;finished;snapshotInventory];
+            sequence+:1]];
     benchmarkAnalysis:$[`benchmarkAnalysis in key runModel;runModel`benchmarkAnalysis;()!()];
-    if[(99h=type benchmarkAnalysis) and 1b~benchmarkAnalysis`enabled;
-        events,:.tst.oneEventTable .tst.eventRecord[sequence;"benchmarks.compared";runId;"benchmarks";runId;finished;benchmarkAnalysis];
-        sequence+:1];
+    if[99h=type benchmarkAnalysis;
+        if[1b~benchmarkAnalysis`enabled;
+            events,:.tst.oneEventTable .tst.eventRecord[sequence;"benchmarks.compared";runId;"benchmarks";runId;finished;benchmarkAnalysis];
+            sequence+:1]];
     runDiags:.tst.caseRows runModel`diagnostics;
     di:0;
     while[di<count runDiags;
