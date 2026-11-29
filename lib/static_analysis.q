@@ -123,151 +123,107 @@
   `$deps
  }
 
-/ Character constants to avoid q parser issues with braces in strings
-.tst.static.LBRACE: "c"$123  / "{"
-.tst.static.RBRACE: "c"$125  / "}"
+/ Discover named lambda assignments once using physical source positions.
+/ Coverage and discovery include literal set and conditional bindings. Mutation
+/ replaces only an unconditional, directly assigned lambda. Repeated bindings
+/ remain separate here so each consumer can apply its ownership rules.
+.tst.static.emptyLambdas:{[]
+    ([]name:`symbol$();line:`long$();col:`long$();endLine:`long$();endCol:`long$();
+        text:();mutable:`boolean$())
+ };
+
+.tst.static.lambdaBinding:{[prefix]
+    / An earlier statement can share the opening line.
+    splitAt:last where prefix=";";
+    lhs:.tst.qlex.rstrip (1+(-1)^splitAt) _ prefix;
+    if[0=count lhs;:()];
+    direct:":"=last lhs;
+    if[direct;
+        lhs:-1 _ lhs;
+        if[":"=last lhs;lhs:-1 _ lhs];
+        / In a chained assignment the innermost binding receives the lambda.
+        lhs:.tst.qlex.rstrip lhs;
+        start:count[lhs]-(reverse lhs in .tst.qlex.identChars)?0b;
+        if[(start>0) and "`"=lhs start-1;:()];
+        lhs:start _ lhs];
+    if[not direct;
+        if[not ("set"~-3#lhs) and lhs[count[lhs]-4] in " \t";:()];
+        lhs:.tst.qlex.rstrip -3 _ lhs];
+    lhs:.tst.qlex.lstrip .tst.qlex.rstrip lhs;
+    if[not direct;
+        if[not "`"=first lhs;:()];
+        lhs:1 _ lhs];
+    $[.tst.static.validFunctionName lhs;(lhs;direct);()]
+ };
+
+.tst.static.sourceInventory:{[lines]
+    lx:.tst.qlex.lexLines lines;
+    raw:lx`lines;
+    txt:lx`txt;
+    code:$[count txt;?[(.tst.qlex.keepWithQuotesFlat (5*lx`states)+lx`cls);txt;" "];""];
+    changes:.tst.qlex.namespaceChangesFromLex[lx;code;txt;lx`starts];
+    nsAtIndex:{[names;i] $[i<0;"";names i]}[changes`name;];
+    nsAt:nsAtIndex each changes[`line] bin til count raw;
+    rows:.tst.static.emptyLambdas[];
+    / Ignore nested anonymous lambdas and local assignments inside functions.
+    before:count[code]#0,-1 _ sums (code="{")-code="}";
+    opens:where (code="{") and 0=before;
+    closes:where (code="}") and 1=before;
+    matches:closes binr opens;
+    opens:opens where matches<count closes;
+    ends:closes matches where matches<count closes;
+    depth:count[code]#0,-1 _ sums (code in "([{")-code in ")]}";
+    starts:lx`starts;
+    source:"\n" sv raw;
+    i:0;
+    while[i<count opens;
+        op:opens i;cl:ends i;
+        ln:starts bin op;endLn:starts bin cl;
+        prefix:(starts ln;op-starts ln) sublist code;
+        lineEnd:starts[endLn]+count raw endLn;
+        rest:(1+cl;lineEnd-(1+cl)) sublist code;
+        rest:rest where not rest in " \t\r";
+        if[(0=count rest) or (first rest) in ";])";
+            binding:.tst.static.lambdaBinding prefix;
+            if[count binding;
+                ns:nsAtIndex changes[`pos] bin op;
+                name:.tst.static.qualified[ns;`$first binding];
+                plainEnd:(0=count rest) or ";"=first rest;
+                mutable:(last binding) and (0=depth op) and plainEnd;
+                rows,:enlist (name;1+ln;1+op-starts ln;1+endLn;1+cl-starts endLn;
+                    (op;1+cl-op) sublist source;mutable)]];
+        i+:1];
+    `lines`namespaces`lambdas!(raw;nsAt;rows)
+ };
+
+.tst.static.sourceFile:{[file]
+    h:$[10h=type file;hsym `$file;hsym file];
+    .tst.static.sourceInventory @[read0;h;{()}]
+ };
+
+.tst.static.lambdaArgs:{[text]
+    tail:.tst.qlex.lstrip 1 _ first "\n" vs text;
+    if[not "["=first tail;:()];
+    args:trim each ";" vs 1 _ (tail?"]")#tail;
+    args where 0<count each args
+ };
 
 .tst.static.exploreFile:{[file]
-  emptyResult: ([] name:`$(); args:(); line:`int$(); srcFile:`$(); dependencies:(); body:());
-  fHandle: $[10h=type file; hsym `$file; file];
-  if[() ~ key fHandle; :emptyResult];
-  lines: read0 fHandle;
-  fns: ([name:`$()] args:(); line:`int$(); srcFile:`$(); dependencies:(); body:());
-  currentNs: "";
-  inFunc: 0b;
-  braceDepth: 0;
-  / Braces of blocks that are not a function found here: a desc block, a
-  / lambda kept by index (`asserts[`m]:{...}`). A definition inside one is
-  / not one of the file's, and was taken for one.
-  outerDepth: 0;
-  currName: "";
-  currBody: "";
-  currArgs: ();
-  currLine: 0;
-  / Strings, comments, block comments, system commands, and script terminator
-  / masked via the unified qlex scanner. Namespace changes (`\d .ns` and
-  / top-level `system "d .ns"`) come from the same pass.
-  masked: .tst.static.maskLines lines;
-  nsByLine: .tst.qlex.namespacesByLine lines;
-
-  / Pattern for function definition: *:{*
-  funcPat: "*:", (enlist .tst.static.LBRACE), "*";
-  / Characters to exclude from function names
-  badChars: " \t()[]", (enlist .tst.static.LBRACE), (enlist .tst.static.RBRACE), "/";
-
-  i: 0;
-  do[count lines;
-    l: lines i;
-    cleanL: trim l;
-    maskedL: masked i;
-    / a line q does not run: a comment, a block comment, string contents
-    live: any not maskedL in " \t";
-    delta: sum (maskedL=.tst.static.LBRACE) - (maskedL=.tst.static.RBRACE);
-    wasInFunc: inFunc;
-    if[i < count nsByLine; currentNs: nsByLine i];
-    if[(not inFunc) and (braceDepth=0) and (outerDepth=0) and live;
-       / Collapse whitespace around the first ":" so `name: {` (space after
-       / the colon, or before it) is detected the same as `name:{`. We only
-       / normalize for definition detection / name extraction below; the raw
-       / cleanL is still used for body capture.
-       normL: cleanL;
-       if[":" in cleanL;
-         ci: cleanL ? ":";
-         lhs: trim ci # cleanL;
-         rhs: trim (ci+1) _ cleanL;
-         normL: lhs, ":", rhs;
-       ];
-       isColon: normL like funcPat;
-       isSet: cleanL like "* set {*";  / Remove extra wildcard in middle
-       
-       if[isColon or isSet;
-           bracePos: l ? .tst.static.LBRACE;
-           
-           / Verify brace is real (masked check)
-           if[bracePos < count maskedL;
-           if[maskedL[bracePos] = .tst.static.LBRACE;
-              validStart: 0b;
-              
-              if[isColon;
-                  parts: ":" vs cleanL;
-                  namePart: trim first parts;
-                  if[(count namePart) and not any namePart in badChars;
-                      currName: $[namePart like ".*"; namePart; count currentNs; currentNs,".",namePart; namePart];
-                      validStart: 1b;
-                  ];
-              ];
-              
-              if[isSet;
-                  parts: " set " vs cleanL;
-                  namePart: trim first parts;
-                  / Handle symbol usage `myFunc set ...
-                  if[namePart like "`*"; namePart: 1 _ namePart];
-                  
-                  if[(count namePart) and not any namePart in badChars;
-                      currName: $[namePart like ".*"; namePart; count currentNs; currentNs,".",namePart; namePart];
-                      validStart: 1b;
-                  ];
-              ];
-
-              if[validStart;
-                  currLine: i+1;
-                  currBody: cleanL;
-                  currArgs: ();
-                  / A lambda has an explicit argument declaration only when
-                  / the first executable character after "{" is "[". The old
-                  / first-bracket search misclassified indexing such as
-                  / f:{x[0]+1} as a one-argument declaration.
-                  tailMasked: (bracePos+1) _ maskedL;
-                  codePositions: where not tailMasked in " \t";
-                  if[count codePositions;
-                    openRel: first codePositions;
-                    closeRel: tailMasked ? "]";
-                    if[((tailMasked openRel)="[") and (openRel < closeRel);
-                      tailRaw: (bracePos+1) _ l;
-                      argPart: (openRel+1) _ closeRel # tailRaw;
-                      currArgs: trim each ";" vs argPart;
-                      / Remove empty args
-                      currArgs: currArgs where 0 < count each currArgs;
-                    ];
-                  ];
-                  inFunc: 1b;
-              ];
-           ];
-           ];
-       ];
-    ];
-    if[inFunc;
-        if[i+1 > currLine; currBody,: " ", l];
-        before: braceDepth;
-        braceDepth+: delta;
-        if[braceDepth <= 0;
-            inFunc: 0b;
-            braceDepth: 0;
-            / Only a lambda that is the whole value is a function: after its
-            / closing brace come at most ";", a bracket that closes around it
-            / (`if[c; f:{...}]`) and a comment. `x:{...} getenv y` and
-            / `x:{...}[]` are values, and were reported as functions.
-            from: $[(i+1)=currLine; bracePos; 0];
-            depthAt: before + sums (maskedL=.tst.static.LBRACE) - maskedL=.tst.static.RBRACE;
-            closeAt: first where (depthAt<=0) and (til count maskedL) >= from;
-            rest: $[null closeAt; ""; (1+closeAt) _ maskedL];
-            rest: rest where not rest in " \t\r";
-            plain: (0=count rest) or (first rest) in ";])";
-            deps: .tst.static.findDeps[currBody; currName];
-            / Ensure args is a enlisted list of strings if empty
-            if[0=count currArgs; currArgs: enlist ""];
-            if[currArgs ~ enlist ""; currArgs: ()]; 
-            
-            fileSym: $[10h=type file; `$file; -11h=type file; file; `$string file];
-            row: (`$currName; currArgs; currLine; fileSym; enlist deps; enlist currBody);
-            if[plain; fns: fns upsert row];
-        ];
-    ];
-    / a line that is no function's, and starts none
-    if[(not wasInFunc) and not currLine=i+1; outerDepth: 0|outerDepth+delta];
-    i+: 1;
-  ];
-  0!fns }
+    src:.tst.static.sourceFile file;
+    rows:src`lambdas;
+    / Preserve the original first-seen ordering and last assignment for a name.
+    rows:rows last each value group rows`name;
+    srcLines:src`lines;
+    bodies:{[lines;r]
+        ls:lines (r[`line]-1)+til 1+r[`endLine]-r`line;
+        ls[0]:trim first ls;
+        " " sv ls
+      }[srcLines;] each rows;
+    deps:.tst.static.findDeps'[bodies;string rows`name];
+    fileSym:$[10h=type file;`$file;file];
+    ([] name:rows`name;args:.tst.static.lambdaArgs each rows`text;line:"i"$rows`line;
+        srcFile:(count rows)#fileSym;dependencies:enlist each deps;body:enlist each bodies)
+ };
 
 / A projection hole and an explicit (::) compare equal in q. Only the hole
 / makes a projection; serializing the parse-tree item preserves that distinction.
@@ -303,15 +259,11 @@
 
 / Coverage also inventories explicit projections and compositions, including
 / unloaded modules. Parse source without evaluating assignments or their args.
-.tst.static.coverageDefinitions:{[file]
-    raw:.tst.static.exploreFile file;
-    result:select name,line from raw;
+.tst.static.coverageRows:{[source;known]
+    result:source`lambdas;
     result[`expression]:(count result)#enlist ();
-    h:$[10h=type file;hsym `$file;file];
-    lines:read0 h;
-    nsAt:.tst.qlex.namespacesByLine lines;
-    groups:.tst.groupStatements .tst.qlex.lexableLines lines;
-    known:key @[get;`.tst.coverageSourceBodies;{()!()}];
+    nsAt:source`namespaces;
+    groups:.tst.groupStatements .tst.qlex.lexableLines source`lines;
     i:0;
     while[i<count groups;
         st:groups i;
@@ -322,10 +274,19 @@
             found:.tst.static.coverageDerived[nsAt[st[0]-1];known,result`name;] each assignments;
             found:found where 0<count each found;
             if[count found;
-                added:([]name:first each found;line:(count found)#st 0;expression:last each found);
-                result,:added]];
+                n:count found;
+                line:n#st 0;
+                result,:([]name:first each found;line:line;col:n#0j;endLine:line;
+                    endCol:n#0j;text:n#enlist "";mutable:n#0b;expression:last each found)]];
         i+:1];
     / Match exploreFile's last-definition ownership for repeated names.
     result:`line xasc result;
-    `line xasc 0!select last line,last expression by name from result
+    `line xasc result last each value group result`name
+ };
+
+/ Public static view for a single file; cross-file callables are supplied by
+/ coverage to coverageRows explicitly.
+.tst.static.coverageDefinitions:{[file]
+    rows:.tst.static.coverageRows[.tst.static.sourceFile file;`symbol$()];
+    select name,line,expression from rows
  };

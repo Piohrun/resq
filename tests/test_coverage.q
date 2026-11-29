@@ -567,18 +567,19 @@
 
 .tst.desc["Coverage: reload + re-instrument (bug-1 regression)"]{
   before{
-    `.tst.origCovData mock .tst.coverageData;
-    `.tst.origCovEnabled mock .tst.coverageEnabled;
-    `.tst.origCovFiles mock .tst.trackedFiles;
-    `.tst.origCovOrig mock .tst.origFuncs;
-    `.tst.origCovWrap mock .tst.covWrappers;
-    `.tst.origCovOrder mock .tst.coverageInstallOrder;
-    .tst.coverageData: ()!();
-    .tst.trackedFiles: ();
-    .tst.origFuncs: ()!();
-    .tst.covWrappers: ()!();
-    .tst.coverageInstallOrder:`symbol$();
-    .tst.coverageEnabled: 1b;
+    `.tst.coverageEnabled mock 1b;
+    `.tst.coverageData mock ()!();
+    `.tst.trackedFiles mock ();
+    `.tst.origFuncs mock ()!();
+    `.tst.covWrappers mock ()!();
+    `.tst.coverageInstallOrder mock `symbol$();
+    `.tst.coverageInstallFailed mock 0b;
+    `.tst.coverageInstallErrors mock ();
+    `.tst.coverageLifecycleDiagnostics mock ();
+    `.tst.coverageBlockedValues mock ()!();
+    `.tst.coverageLoadedFiles mock `symbol$();
+    `.tst.coverageSources mock ()!();
+    `.tst.coverageSourceBodies mock ()!();
 
     / A simple \d-namespaced source, loaded then instrumented.
     .tst.relSrc: .tst.tempFile ".q";
@@ -591,12 +592,6 @@
     .tst.relSym: `$.tst.resolvePath .tst.relSrc;
   };
   after{
-    .tst.coverageData: .tst.origCovData;
-    .tst.coverageEnabled: .tst.origCovEnabled;
-    .tst.trackedFiles: .tst.origCovFiles;
-    .tst.origFuncs: .tst.origCovOrig;
-    .tst.covWrappers: .tst.origCovWrap;
-    .tst.coverageInstallOrder:.tst.origCovOrder;
     @[{delete relscratch from `.}; ::; {}];
   };
 
@@ -617,6 +612,35 @@
     / ...and the call must be counted (cumulative: 1 from before + 1 now).
     fData2: .tst.coverageData[.tst.relSym];
     must[fData2[`.relscratch.add] > 1; "hits must keep accruing after reload+re-instrument"];
+  };
+
+  should["report the measured source until a load refreshes its inventory"]{
+    measured:.tst.coverageFileModel .tst.relSym;
+    updated:measured`sourceLines;
+    updated,:enlist ".relscratch.another:{[x] x-1};";
+    (hsym `$.tst.relSrc) 0:updated;
+    pending:.tst.coverageFileModel .tst.relSym;
+    pending[`sourceLines] mustmatch measured`sourceLines;
+    pending[`functionFound] musteq 1j;
+    system "l ",.tst.relSrc;
+    .tst.instrumentFile .tst.relSrc;
+    .relscratch.another[5] musteq 4;
+    refreshed:.tst.coverageFileModel .tst.relSym;
+    refreshed[`sourceLines] mustmatch updated;
+    refreshed[`functionFound] musteq 2j;
+    refreshed[`functionHit] musteq 1j;
+  };
+
+  should["match the last binding in one file and refuse ambiguous projected bases"]{
+    src:.tst.static.sourceInventory (".relscratch.add:{[x;y] x-y};";".relscratch.add:{[x;y] x+y};");
+    .tst.coverageSources:(enlist `first)!enlist src;
+    .tst.coverageIndexBodies[];
+    .tst.coverageSourceBodies[`.relscratch.add] mustmatch "{[x;y] x+y}";
+    operand:(`.relscratch.add;.relscratch.add);
+    .tst.covOperandMatches["";operand] musteq 1b;
+    .tst.coverageSources[`second]:src;
+    .tst.coverageIndexBodies[];
+    .tst.covOperandMatches["";operand] musteq 0b;
   };
 
   should["keep counting when a second test file's namespace loads the source again"]{
@@ -719,8 +743,8 @@
     .tst.wrapFunc[`.relscratch.add; .tst.relSym];
     blocked: `.relscratch.add in key .tst.coverageBlockedValues;
     owned: `.relscratch.add in key .tst.covWrappers;
-    .tst.coverageBlockedValues _: `.relscratch.add;
-    `.tst.coverageInstallFailed mock 0b;
+    .tst.coverageInstallFailed musteq 1b;
+    (count .tst.coverageInstallErrors) musteq 1;
     blocked musteq 1b;
     owned musteq 0b;
   };
@@ -1361,34 +1385,12 @@
                   "  b + 1";
                   " };";
                   "\\d .");
-.tst.covSpanStarts: 3 8 9;
 
 .tst.desc["Coverage: definition spans"]{
-    / .tst.functionLineSpan stops at the line before the next definition, which
-    / is only an upper BOUND. Left untightened it swallowed everything after the
-    / last function (typically `\d .`, which the statement rewriter cannot
-    / `value`, costing that function its line records) and any top-level
-    / statement sitting between two definitions (which then got a probe and was
-    / re-executed at instrumentation time).
-
-    should["end a multi-line definition at its closing brace"]{
-        (.tst.covFunctionSpan[.tst.covSpanSrc; 3; .tst.covSpanStarts]) musteq (3; 6);
-    };
-
-    should["end a single-line definition on its own line"]{
-        (.tst.covFunctionSpan[.tst.covSpanSrc; 8; .tst.covSpanStarts]) musteq (8; 8);
-    };
-
-    should["not let the last definition absorb the file's footer"]{
-        / The bound here is 13 (end of file); the definition closes at 12, so
-        / the `\d .` on 13 stays out of the rewrite.
-        (.tst.covFunctionSpan[.tst.covSpanSrc; 9; .tst.covSpanStarts]) musteq (9; 12);
-    };
-
-    should["exclude a top-level statement that follows a definition"]{
-        span: .tst.covFunctionSpan[.tst.covSpanSrc; 3; .tst.covSpanStarts];
-        must[7 > span 1;
-             "line 7 is a top-level statement, not part of first_: ", -3! span];
+    should["end definitions at their own closing braces, excluding intervening statements and the footer"]{
+        rows:(.tst.static.sourceInventory .tst.covSpanSrc)`lambdas;
+        rows[`line] mustmatch 3 8 9;
+        rows[`endLine] mustmatch 6 8 12;
     };
 
     should["probe only the definition's own lines"]{
@@ -1399,11 +1401,11 @@
              "the trailing namespace directive must not be rewritten"];
     };
 
-    should["fail open to the bound when brackets never balance"]{
-        / An unterminated definition must behave exactly as it did before, so a
-        / file this cannot parse is never made worse.
-        bad: ("f:{[x]"; "  x + 1");
-        (.tst.covFunctionSpan[bad; 1; enlist 1]) musteq (1; 2);
+    should["exclude an unterminated lambda from instrumentation"]{
+        broken:("ok:{x};";"f:{[x]";"  x + 1");
+        rows:(.tst.static.sourceInventory broken)`lambdas;
+        rows[`name] mustmatch enlist `ok;
+        rows[`endLine] mustmatch enlist 1j;
     };
 
     should["not treat identifiers ending in if/do/while as control statement lists"]{
@@ -1491,7 +1493,7 @@
         hits3 musteq 1;
     };
 
-    should["not truncate covDefinitionEnd on braces inside a multiline string"]{
+    should["retain a complete lambda containing braces in a multiline string"]{
         src: (
             "f:{[x]";
             "  s: \"unbalanced } in string";
@@ -1499,7 +1501,8 @@
             "  x + count s";
             " };";
             "g:{[y] y * 2}");
-        (.tst.covFunctionSpan[src; 1; 1 6]) musteq (1; 5);
+        rows:(.tst.static.sourceInventory src)`lambdas;
+        rows[`endLine] mustmatch 5 6;
     };
 
     should["evaluate a statement rewrite in the namespace its function was compiled in"]{

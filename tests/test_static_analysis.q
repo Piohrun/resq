@@ -161,6 +161,35 @@
         (exec name from fns) mustmatch enlist `top;
     };
 
+    should["share exact lambda spans while preserving coverage and mutation eligibility"]{
+        path:.tst.tempFile ".q";
+        lines:("\\d .sharedinv";
+            "f:{x+1}; g:{x+2};";
+            "f::{[x] local:{x+3};local x};";
+            "`installed set {x};";
+            "if[1b;";
+            "  guarded:{x+4}];";
+            "projected:f[;];";
+            "applied:{x+5} 2;";
+            "use:({x};{x+6});";
+            "\\d .");
+        (hsym `$path) 0:lines;
+        source:.tst.static.sourceFile path;
+        found:source`lambdas;
+        found[`name] mustmatch `.sharedinv.f`.sharedinv.g`.sharedinv.f`.sharedinv.installed`.sharedinv.guarded;
+        found[`mutable] mustmatch 11100b;
+        (found[`col] 1) musteq 12;
+        (found[`text] 1) mustmatch "{x+2}";
+        (found[`endCol] 1) musteq 16;
+        candidates:.tst.mutate.functionsIn path;
+        candidates[`name] mustmatch 3#found`name;
+        candidates[`text] mustmatch 3#found`text;
+        coverage:.tst.static.coverageRows[source;`symbol$()];
+        coverage[`name] mustmatch `.sharedinv.g`.sharedinv.f`.sharedinv.installed`.sharedinv.guarded`.sharedinv.projected;
+        (coverage[`line] 1) musteq 3;
+        ((.tst.static.exploreFile path)`srcFile) mustmatch 4#`$path;
+    };
+
     should["exploreFile not follow a namespace switch inside a block"]{
         tf: .tst.tempFile ".q";
         contents: (

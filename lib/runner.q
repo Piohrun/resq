@@ -193,10 +193,9 @@
         / A q file that opens an unterminated block comment does not FAIL to
         / load -- it silently stops defining, so `system "l"` reports success and
         / half the module is missing. That produced a coverage run with
-        / initCoverage present but generateLCOV absent, surfacing much later as a
-        / vague "LCOV generator not available". Check the module's entry points
-        / explicitly and say exactly what is missing.
-        covExports: `initCoverage`stopCoverage`instrumentFile`generateLCOV`generateCoverageJSON`generateHTML;
+        / initCoverage present but a report writer absent. Name missing entry
+        / points before running tests.
+        covExports: `initCoverage`stopCoverage`instrumentFile`captureCoverageModel`writeCoverageLCOV`writeCoverageHTML`writeCoverageJSON;
         covMissing: covExports where not covExports in key `.tst;
         if[count covMissing;
             -1 "Coverage module loaded INCOMPLETELY - missing: ",
@@ -1304,6 +1303,14 @@
         gates;errors;allowPartial;partial;partialBranches;functionMin)
  };
 
+/ Each writer gets the same snapshot. A failed output does not suppress the others.
+.tst.coverageArtifactErrors:{[model;generator;label;path]
+    writer:@[get;generator;{::}];
+    if[writer~(::);:enlist "Coverage ",label," generator not available."];
+    .[{[fn;m;p] fn[m;p];()};(writer;model;path);
+      {[formatName;e] enlist formatName," generation failed: ",.tst.toString e}[label]]
+ };
+
 .tst.runAllPhase.generateCoverage:{[]
     if[not 1b ~ .tst.app.runCoverage; :()];
 
@@ -1316,42 +1323,16 @@
     -1 "Coverage outDir: ", outDirStr;
     .resq.util.ensureDir outDirStr;
 
-    errors: ();
-    covLCOV: @[get; `.tst.generateLCOV; {()}];
-    if[0 = count covLCOV; errors,: enlist "Coverage LCOV generator not available."];
-    if[0 < count covLCOV;
-        lcovOutcome: @[
-            {[pair] (pair 0) pair 1; (0b;"")};
-            (covLCOV;outDirStr, "/coverage.lcov");
-            {[e] (1b;e)}];
-        if[first lcovOutcome;
-            errors,: enlist "LCOV generation failed: ", .tst.toString last lcovOutcome];
-    ];
-
-    covHTML: @[get; `.tst.generateHTML; {()}];
-    if[0 = count covHTML; errors,: enlist "Coverage HTML generator not available."];
-    if[0 < count covHTML;
-        htmlOutcome: @[
-            {[pair] (pair 0) pair 1; (0b;"")};
-            (covHTML;outDirStr, "/coverage.html");
-            {[e] (1b;e)}];
-        if[first htmlOutcome;
-            errors,: enlist "HTML generation failed: ", .tst.toString last htmlOutcome];
-    ];
-
-    covJSON:@[get;`.tst.generateCoverageJSON;{()}];
-    if[0=count covJSON;errors,:enlist "Coverage JSON generator not available."];
-    if[0<count covJSON;
-        jsonOutcome:@[
-            {[pair] (pair 0) pair 1;(0b;"")};
-            (covJSON;outDirStr,"/coverage.json");
-            {[e] (1b;e)}];
-        if[first jsonOutcome;
-            errors,:enlist "Coverage JSON generation failed: ",
-                .tst.toString last jsonOutcome];
-    ];
-
-    summary: @[get; `.tst.lastCoverageSummary; {()!()}];
+    captured:@[{[unused] (1b;.tst.captureCoverageModel[])};::;{[e](0b;e)}];
+    errors:();
+    summary:()!();
+    $[first captured;
+        [model:last captured;
+         summary:model`summary;
+         errors,:.tst.coverageArtifactErrors[model;`.tst.writeCoverageLCOV;"LCOV";outDirStr,"/coverage.lcov"];
+         errors,:.tst.coverageArtifactErrors[model;`.tst.writeCoverageHTML;"HTML";outDirStr,"/coverage.html"];
+         errors,:.tst.coverageArtifactErrors[model;`.tst.writeCoverageJSON;"JSON";outDirStr,"/coverage.json"]];
+        errors,:enlist "Coverage model generation failed: ",.tst.toString last captured];
     evaluation:.tst.coverageGateEvaluation summary;
     gateDecision:evaluation[`gates;`functions];
     .tst.lastCoverageSummary:summary,

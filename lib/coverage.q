@@ -1,12 +1,15 @@
-/ coverage.q - runtime coverage instrumentation and LCOV/HTML reporting (load-safe)
+/ coverage.q - runtime coverage instrumentation and measurement model
 .resq.require .resq.PKGLOADING,"/qlex.q"
 .resq.require .resq.PKGLOADING,"/static_analysis.q"
 .resq.require .resq.PKGLOADING,"/loader.q"
+.resq.require .resq.PKGLOADING,"/output/coverage.q"
 
 / State. Preserve live ownership on a defensive module reload: resetting these
 / maps while wrappers are installed is precisely how a wrapper can be captured
 / as the next session's "original" and recurse forever.
 if[not `coverageData in key `.tst;.tst.coverageData:()!()]; / file -> func -> count
+if[not `coverageSources in key `.tst;.tst.coverageSources:()!()];
+if[not `coverageSourceBodies in key `.tst;.tst.coverageSourceBodies:()!()];
 if[not `coverageEnabled in key `.tst;.tst.coverageEnabled:0b];
 if[not `coverageEpoch in key `.tst;.tst.coverageEpoch:.z.p];
 if[not `trackedFiles in key `.tst;.tst.trackedFiles:()];
@@ -133,6 +136,7 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
 .tst.resetCoverageMeasurements:{[]
     .tst.trackedFiles::`symbol$();
     .tst.coverageData::()!();
+    .tst.coverageSources::()!();
     .tst.coverageSourceBodies::()!();
     .tst.coverageLoadedFiles::`symbol$();
     .tst.lastCoverageModel::()!();
@@ -494,23 +498,48 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
     `$paths
  };
 
-/ Seed every statically discoverable function at zero before tests load code.
-/ Runtime wrappers increment these same keys, making the source manifest the
-/ denominator rather than the accidental set of modules a test happened to load.
+/ A session keeps the source text and definition positions it measured. A
+/ load notification refreshes that file; report generation reads the snapshot.
+.tst.coverageIndexBodies:{[]
+    / Within a file, the last assignment owns its name. Across files, a
+    / multiply claimed name cannot establish the source of a projected base.
+    rows:raze {[src]
+        fns:src`lambdas;
+        fns last each value group fns`name
+    } each value .tst.coverageSources;
+    bodies:()!();
+    if[count rows;
+        byName:group rows`name;
+        bodies:(key byName)!{[texts;idx] $[1=count idx;texts first idx;""]}[
+            rows`text;] each value byName];
+    .tst.coverageSourceBodies:bodies;
+ };
+
+.tst.coverageSource:{[file;refresh]
+    if[file in key .tst.coverageSources;
+        cached:.tst.coverageSources file;
+        if[not refresh;:cached];
+        lines:@[read0;hsym file;{()}];
+        if[lines~cached`lines;:cached];
+        source:.tst.static.sourceInventory lines;
+        .tst.coverageSources[file]:source;
+        .tst.coverageIndexBodies[];
+        :source];
+    source:.tst.static.sourceFile file;
+    .tst.coverageSources[file]:source;
+    .tst.coverageIndexBodies[];
+    source
+ };
+
+/ Seed statically discovered names before tests load code. Runtime probes
+/ update the same keys, including for modules that were declared but unused.
 .tst.seedCoverageFile:{[file]
-    absPath: .tst.resolvePath file;
-    fileSym: `$absPath;
+    fileSym:`$.tst.resolvePath file;
     .tst.ensureCoverageEntry fileSym;
-    fHandle: hsym (`$":" , absPath);
-    fns: @[.tst.static.coverageDefinitions; fHandle; {([] name:`$(); line:`int$())}];
-    if[not 98h=type fns; :()];
-    srcLines: @[read0; fHandle; {()}];
-    nsAt: .tst.coverageSysDNamespaces srcLines;
-    {[fs;namespaces;row]
-        nm: .tst.coverageQualifyName[namespaces;row`line;row`name];
-        if[not nm in key .tst.coverageData fs;
-            .tst.coverageData[fs;nm]: 0j]
-    }[fileSym;nsAt] each fns;
+    source:.tst.coverageSource[fileSym;0b];
+    rows:.tst.static.coverageRows[source;key .tst.coverageSourceBodies];
+    missing:rows[`name] except key .tst.coverageData fileSym;
+    if[count missing;.tst.coverageData[fileSym;missing]:(count missing)#0j];
     ::
  };
 
@@ -761,24 +790,11 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
     fHandle: hsym (`$":" , absPath);
     if[() ~ key fHandle; :()];
 
-    fns: @[.tst.static.coverageDefinitions; fHandle; {() }];
-    if[not 98h = type fns; :()];
-    if[0 = count fns; :()];
-    .tst.coverageLoadedFiles: distinct .tst.coverageLoadedFiles,fileSym;
-
-    / exploreFile applies `\d <ns>` namespacing, but NOT the runtime
-    / `system "d <ns>"` form some sources use to open a namespace - those
-    / functions are returned BARE (e.g. `create` for a fn that actually loaded
-    / as `.user.create`), so wrapping the bare name finds nothing. Re-derive the
-    / runtime-`d` namespace active at each function's line and qualify any bare
-    / name accordingly, so the wrapped (and recorded) name matches the loaded
-    / definition and the LCOV report. Names exploreFile already qualified (`.*`)
-    / are left as-is.
-    lines: @[read0; fHandle; {()}];
-    nsAt: .tst.coverageSysDNamespaces lines;
-
-    starts:"j"$fns`line;
-    .tst.instrumentSourceDefinition[fileSym;lines;nsAt;starts;] each fns;
+    source:.tst.coverageSource[fileSym;1b];
+    fns:.tst.static.coverageRows[source;key .tst.coverageSourceBodies];
+    if[0=count fns;:()];
+    .tst.coverageLoadedFiles:distinct .tst.coverageLoadedFiles,fileSym;
+    .tst.instrumentSourceDefinition[fileSym;source;] each fns;
  };
 
 / Match a saved parse tree against the live closure, without evaluating code
@@ -788,12 +804,13 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
     actual:pair 1;
     if[-11h=type expected;
         name:.tst.static.qualified[ns;expected];
+        bodies:.tst.coverageSourceBodies;
+        if[name in key bodies;if[0=count bodies name;:0b]];
         live:.tst.safeValue name;
         if[(name in key .tst.covWrappers) and live~.tst.covWrappers name;
             if[actual~live;:1b];
             live:.tst.origFuncs name];
         if[not live~actual;:0b];
-        bodies:@[get;`.tst.coverageSourceBodies;{()!()}];
         if[(100h=type live) and name in key bodies;
             :bodies[name]~last value live];
         :1b];
@@ -813,8 +830,18 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
     all .tst.covOperandMatches[ns;] each flip (expected;actual)
  };
 
-.tst.instrumentSourceDefinition:{[file;lines;namespaces;starts;row]
-    name:.tst.coverageQualifyName[namespaces;row`line;row`name];
+/ Keep original line and column numbers for probes, while excluding other
+/ expressions on the opening and closing lines of this particular lambda.
+.tst.coverageDefinitionLines:{[lines;row]
+    lo:row[`line]-1;hi:row[`endLine]-1;
+    lines[hi]:row[`endCol]#lines hi;
+    startCol:row[`col]-1;
+    lines[lo]:(startCol#" "),startCol _ lines lo;
+    lines
+ };
+
+.tst.instrumentSourceDefinition:{[file;source;row]
+    name:row`name;
     / Runtime-discovered files share the same denominator as explicit roots,
     / including functions that were installed but never called.
     if[not name in key .tst.coverageData file; .tst.coverageData[file;name]:0j];
@@ -829,23 +856,18 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
             / Let the ownership guard record the conflict.
             :.tst.wrapFunc[name;file]]];
     if[count row`expression;
-        if[.tst.covDerivedMatches[namespaces[row[`line]-1];row`expression;original];
+        if[.tst.covDerivedMatches[source[`namespaces] row[`line]-1;row`expression;original];
             .tst.wrapFunc[name;file]];
         :()];
-    span:.tst.covFunctionSpan[lines;row`line;starts];
-    seg:lines[(span[0]-1)+til 1+span[1]-span 0];
-    if[not 100h=type original; :()];
-    bounds:.tst.covLambdaBounds seg;
-    if[0=count bounds; :()];
-    source:bounds sublist "\n" sv seg;
-    if[.tst.covNeedsOriginalFrame original; :()];
-    / A file can have some live definitions and some replaced by its caller.
-    / Only the exact source lambda may contribute hits or receive a rewrite.
-    if[not source~last value original; :()];
+    if[not 100h=type original;:()];
+    if[.tst.covNeedsOriginalFrame original;:()];
+    / A caller can replace one live definition with a stub from another file.
+    if[not row[`text]~last value original;:()];
     body:original;
     if[(1b~@[get;`.tst.coverageStatements;0b]) or
        1b~@[get;`.tst.coverageBranches;0b];
-        candidate:@[.tst.covPrepareStatements[name;file;lines;span 0;];span 1;{::}];
+        lines:.tst.coverageDefinitionLines[source`lines;row];
+        candidate:@[.tst.covPrepareStatements[name;file;lines;row`line;];row`endLine;{::}];
         if[100h=type candidate;
             body:candidate;
             if[1b~@[get;`.tst.coverageStatements;0b];
@@ -924,16 +946,14 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
 / same text. A function of that name that a test defined itself (a stub for a
 / module it never loads) does not make the file loaded.
 .tst.coverageFileInMemory:{[fileSym]
-    fns: @[.tst.mutate.functionsIn; string fileSym; {[e] ()}];
-    if[98h=type fns;
-        if[any {[name;text] live: .tst.safeValue name;
-            $[100h = type live; text ~ last value live; 0b]}'[fns`name; fns`text];:1b]];
-    h:hsym fileSym;
-    defs:.tst.static.coverageDefinitions h;
+    source:.tst.coverageSource[fileSym;1b];
+    fns:source`lambdas;
+    if[any {[r] live:.tst.safeValue r`name;
+        $[100h=type live;r[`text]~last value live;0b]} each fns;:1b];
+    defs:.tst.static.coverageRows[source;key .tst.coverageSourceBodies];
     derived:select from defs where 0<count each expression;
-    if[0=count derived;:0b];
-    ns:.tst.coverageSysDNamespaces read0 h;
-    any {[ns;r].tst.covDerivedMatches[ns[r[`line]-1];r`expression;.tst.safeValue r`name]}[ns] each derived
+    any {[ns;r].tst.covDerivedMatches[ns[r[`line]-1];r`expression;.tst.safeValue r`name]}[
+        source`namespaces] each derived
  };
 
 / The source files whose functions are in memory but were never instrumented.
@@ -974,8 +994,8 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
     / Resolve references to lambdas in other declared modules even when none
     / of the modules has been loaded. Their bodies are used to identify a live
     / projected base without running any code from the declared source.
-    defs:raze .tst.mutate.functionsIn each string fs;
-    .tst.coverageSourceBodies:$[count defs;defs[`name]!defs`text;()!()];
+    .tst.coverageSources:fs!.tst.static.sourceFile each fs;
+    .tst.coverageIndexBodies[];
     .tst.seedCoverageFile each fs;
 
     / Wrap what is already loaded so coverage has a chance to observe calls
@@ -992,60 +1012,6 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
         'msg];
 
     -1 "Coverage tracking initialized.";
- };
-
-/ Source lines a function spans: (startLine; endLine). exploreFile flattens a
-/ function's body to a single line, so height cannot come from there -- a
-/ function instead runs to the line before the next function starts, and the
-/ last one to end of file. Blank and comment lines in that range are filtered
-/ out by the caller, so trailing gaps between functions do not inflate the count.
-.tst.functionLineSpan:{[startLine; allStarts; totalLines]
-    st: "j"$ startLine;
-    if[(null st) or st < 1; :(0j; -1j)];
-    later: allStarts where allStarts > st;
-    endLine: $[count later; (min later) - 1; totalLines];
-    if[endLine > totalLines; endLine: totalLines];
-    (st; endLine)
- };
-
-/ The last line of a function DEFINITION, found by balancing brackets from its
-/ first line. `maxEnd` is the search bound from .tst.functionLineSpan.
-/ .
-/ The bound alone is too generous: it stops at the line before the NEXT
-/ definition, so the last function in a file absorbed everything after it. For
-/ the common `\d .` footer that meant the statement rewriter tried to `value` a
-/ system command, which it cannot -- the rewrite was rejected and the file's last
-/ function silently lost its line records while still reporting FN:/FNDA:. The
-/ same over-reach would have swallowed any top-level statement sitting between
-/ two definitions, probing it and re-running it at instrumentation time.
-/ .
-/ Fails open to `maxEnd` when the brackets never balance (an unterminated
-/ definition, or a body extending past the bound), preserving the old behaviour
-/ for anything this cannot parse.
-.tst.covDefinitionEnd:{[srcLines; startLine; maxEnd]
-    if[startLine < 1; :maxEnd];
-    if[maxEnd > count srcLines; :maxEnd];
-    seg: srcLines[(startLine - 1) + til 1 + maxEnd - startLine];
-    counts: @[.tst.lineBracketCounts; seg; {()}];
-    if[(count counts) <> count seg;
-        delta: @[get; `.tst.bracketDelta; {::}];
-        if[not (type delta) within 100 104h; :maxEnd];
-        counts: delta each seg];
-    depth: 0j;
-    i: 0;
-    while[i < count counts;
-        depth+: counts i;
-        if[depth <= 0j; :startLine + i];
-        i+: 1];
-    maxEnd
- };
-
-/ Span of a function definition: the search bound, tightened to where the
-/ definition actually closes.
-.tst.covFunctionSpan:{[srcLines; startLine; allStarts]
-    span: .tst.functionLineSpan[startLine; allStarts; count srcLines];
-    if[span[1] < span[0]; :span];
-    (span 0; .tst.covDefinitionEnd[srcLines; span 0; span 1])
  };
 
 / ---------------------------------------------------------------------------
@@ -1807,13 +1773,13 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
         fallback;2j;"j"$sum {x`covered} each edges;edges)
  };
 
-.tst.coverageFunctionModel:{[fileSym;fData;srcLines;nsAt;starts;statementSiteRows;branchRows;row]
-    nm:.tst.coverageQualifyName[nsAt;row`line;row`name];
+.tst.coverageFunctionModel:{[fileSym;fData;statementSiteRows;branchRows;row]
+    nm:row`name;
     hits:$[nm in key fData;"j"$fData nm;0j];
     measuredNames:$[fileSym in key .tst.stmtInstrumented;
         .tst.stmtInstrumented fileSym;`symbol$()];
     measured:nm in measuredNames;
-    span:.tst.covFunctionSpan[srcLines;row`line;starts];
+    span:row `line`endLine;
     probes:$[fileSym in key .tst.stmtProbeLines;
         .tst.stmtProbeLines fileSym;`long$()];
     inSpan:$[measured and span[1]>=span[0];
@@ -1847,25 +1813,20 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
 .tst.coverageFileModel:{[fileSym]
     path:string fileSym;
     if[path like ":*";path:1 _ path];
-    fHandle:hsym (`$":" , path);
-    staticFns:@[.tst.static.coverageDefinitions;fHandle;{([] name:`$();line:`int$())}];
-    if[not 98h=type staticFns;staticFns:([] name:`$();line:`int$())];
-    srcLines:@[read0;fHandle;{()}];
-    nsAt:.tst.coverageSysDNamespaces srcLines;
-    starts:"j"$$[`line in cols staticFns;staticFns`line;`long$()];
-    starts:starts where not null starts;
+    source:.tst.coverageSource[fileSym;0b];
+    srcLines:source`lines;
+    staticFns:.tst.static.coverageRows[source;key .tst.coverageSourceBodies];
     fData:.tst.coverageData fileSym;
     rawStatementSites:();rawBranches:();
     i:0;
     while[i<count staticFns;
         row:staticFns i;
-        nm:.tst.coverageQualifyName[nsAt;row`line;row`name];
-        span:.tst.covFunctionSpan[srcLines;row`line;starts];
-        if[(0=count row`expression) and span[1]>=span 0;
+        if[0=count row`expression;
+            lines:.tst.coverageDefinitionLines[srcLines;row];
             rawStatementSites,:.tst.covStatementSitesInFunction[
-                fileSym;nm;srcLines;span 0;span 1];
+                fileSym;row`name;lines;row`line;row`endLine];
             rawBranches,:.tst.covBranchSitesInFunction[
-                fileSym;nm;srcLines;span 0;span 1]];
+                fileSym;row`name;lines;row`line;row`endLine]];
         i+:1];
     statementSiteRows:();
     i:0;
@@ -1879,8 +1840,9 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
         branchRows,:enlist .tst.coverageBranchSiteModel[fileSym;i;rawBranches i];
         i+:1];
     fnRows:.tst.coverageFunctionModel[
-        fileSym;fData;srcLines;nsAt;starts;statementSiteRows;branchRows;] each staticFns;
-    lineRows:raze {x`statements} each fnRows;
+        fileSym;fData;statementSiteRows;branchRows;] each staticFns;
+    / More than one named function can contribute probes to one source line.
+    lineRows:distinct raze {x`statements} each fnRows;
     functionHit:sum 0,{x`covered} each fnRows;
     lineHit:sum 0,{x`covered} each lineRows;
     measuredFns:sum 0,{x`statementInstrumented} each fnRows;
@@ -1888,8 +1850,8 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
         statementSiteRows where statementSiteRows`eligible;()];
     eligibleBranches:$[count branchRows;
         branchRows where branchRows`eligible;()];
-    `path`loaded`functionFound`functionHit`statementFunctionsInstrumented`lineFound`lineHit`statementSitesEligible`statementSitesInstrumented`statementSitesHit`branchSitesEligible`branchSitesInstrumented`branchFound`branchHit`functions`lines`statementSites`branches`sourceLines!(
-        path;fileSym in .tst.coverageLoadedFiles;count fnRows;functionHit;
+    `path`reportPath`loaded`functionFound`functionHit`statementFunctionsInstrumented`lineFound`lineHit`statementSitesEligible`statementSitesInstrumented`statementSitesHit`branchSitesEligible`branchSitesInstrumented`branchFound`branchHit`functions`lines`statementSites`branches`sourceLines!(
+        path;.tst.repoRelativePath path;fileSym in .tst.coverageLoadedFiles;count fnRows;functionHit;
         measuredFns;count lineRows;lineHit;count eligibleStatementSites;
         sum 0,$[count eligibleStatementSites;
             eligibleStatementSites`instrumented;`boolean$()];
@@ -2151,348 +2113,35 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
         base,instrumentation,parseSummary;fileRows;.tst.coverageContextModel[])
  };
 
-.tst.coveragePublicFile:{[fileRow]
-    publicKeys:(key fileRow) except `sourceLines;
-    public:publicKeys!fileRow publicKeys;
-    public[`path]:.tst.repoRelativePath public`path;
-    public
+/ Capture report metadata together with measurements so all formats describe
+/ the same run, including when the caller writes them later.
+.tst.coverageReportMetadata:{[model]
+    runMeta:@[get;`.tst.app.runMetadata;{()!()}];
+    model[`runId]:$[99h=type runMeta;.tst.toString runMeta`id;""];
+    model[`frameworkVersion]:.tst.toString @[get;`.resq.VERSION;{"unknown"}];
+    if[not `contextMeasurement in key model;
+        model[`contextMeasurement]:.tst.coverageContextModel[]];
+    model
  };
 
-.tst.coveragePublicModel:{[model]
-    `summary`files`contextMeasurement!(
-        model`summary;.tst.coveragePublicFile each model`files;
-        $[`contextMeasurement in key model;model`contextMeasurement;
-            .tst.coverageContextModel[]])
- };
-
-.tst.coverageStateLines:{[model]
-    lines:("# resQ coverage state v5";
-        "# F path function hits functionInstrumented statementInstrumented fallback";
-        "# S path siteId function line column lambdaId lambdaDepth anonymous eligible instrumented hits fallback";
-        "# B path siteId function kind conditionIndex line column lambdaId lambdaDepth anonymous eligible instrumented fallback";
-        "# E siteId edgeId index label hits covered";
-        "# C contextId kind testId attempt file";
-        "# M contextId metricId kind file function siteId edgeIndex edgeLabel hits");
-    fileRows:model`files;
-    i:0;
-    do[count fileRows;
-        fileRow:fileRows i;
-        filePath:.tst.repoRelativePath fileRow`path;
-        funcs:fileRow`functions;
-        j:0;
-        do[count funcs;
-            fn:funcs j;
-            lines,:enlist " " sv (enlist "F";filePath;fn`name;string[fn`hits];
-                string[fn`functionInstrumented];
-                string[fn`statementInstrumented];fn`fallbackReason);
-            j+:1];
-        statementSites:fileRow`statementSites;
-        j:0;
-        do[count statementSites;
-            site:statementSites j;
-            lambdaText:$[count site`lambdaId;site`lambdaId;enlist "-"];
-            lines,:enlist " " sv (enlist "S";filePath;site`siteId;
-                site`function;string[site`line];string[site`column];lambdaText;
-                string[site`lambdaDepth];string[site`anonymous];
-                string[site`eligible];string[site`instrumented];
-                string[site`hits];site`fallbackReason);
-            j+:1];
-        branches:fileRow`branches;
-        j:0;
-        do[count branches;
-            site:branches j;
-            lambdaText:$[count site`lambdaId;site`lambdaId;enlist "-"];
-            lines,:enlist " " sv (enlist "B";filePath;site`siteId;site`function;
-                site`kind;string[site`conditionIndex];string[site`line];
-                string[site`column];lambdaText;string[site`lambdaDepth];
-                string[site`anonymous];string[site`eligible];
-                string[site`instrumented];site`fallbackReason);
-            edges:site`edges;
-            k:0;
-            do[count edges;
-                edge:edges k;
-                lines,:enlist " " sv (enlist "E";site`siteId;edge`edgeId;
-                    string[edge`index];edge`label;string[edge`hits];
-                    string[edge`covered]);
-                k+:1];
-            j+:1];
-        i+:1];
-    contextMeasurement:$[`contextMeasurement in key model;
-        model`contextMeasurement;.tst.coverageContextModel[]];
-    if[1b~contextMeasurement`enabled;
-        contexts:contextMeasurement`contexts;
-        i:0;
-        while[i<count contexts;
-            ctx:contexts i;
-            stateText:{[v]
-                s:.tst.toString v;
-                if[0=count s;:enlist "-"];
-                $[-10h=type s;enlist s;s]
-            };
-            lines,:enlist " " sv (enlist "C";stateText ctx`contextId;
-                stateText ctx`kind;stateText ctx`testId;
-                stateText ctx`attempt;stateText ctx`file);
-            metrics:ctx`metrics;
-            j:0;
-            while[j<count metrics;
-                metric:metrics j;
-                lines,:enlist " " sv (enlist "M";
-                    stateText ctx`contextId;stateText metric`metricId;
-                    stateText metric`kind;stateText metric`file;
-                    stateText metric`function;stateText metric`siteId;
-                    stateText metric`edgeIndex;stateText metric`edgeLabel;
-                    stateText metric`hits);
-                j+:1];
-            i+:1]];
-    lines
- };
-
-.tst.writeCoverageState:{[model;outPath]
-    idx:(count outPath)-(reverse outPath)?"/";
-    dir:$[idx=0;".";idx#outPath];
-    (hsym `$dir,"/coverage_state.txt") 0:.tst.coverageStateLines model;
-    ::
- };
-
-.tst.generateLCOV:{[outFile]
+.tst.captureCoverageModel:{[]
     if[not .tst.coverageEnabled;'"Coverage not enabled"];
-    outPath:.tst.resolvePath outFile;
-    model:.tst.coverageModel[];
+    model:.tst.coverageReportMetadata .tst.coverageModel[];
     .tst.lastCoverageModel:model;
-    txt:"TN:resq\n";
-    fileRows:model`files;
-    i:0;
-    do[count fileRows;
-        fileRow:fileRows i;
-        filePath:.tst.repoRelativePath fileRow`path;
-        txt,:"SF:",filePath,"\n";
-        funcs:fileRow`functions;
-        j:0;
-        do[count funcs;
-            fn:funcs j;
-            fnName:fn`name;
-            txt,:"FN:",string[fn`line],",",fnName,"\n";
-            txt,:"FNDA:",string[fn`hits],",",fnName,"\n";
-            j+:1];
-        lineRows:fileRow`lines;
-        j:0;
-        do[count lineRows;
-            ln:lineRows j;
-            txt,:"DA:",string[ln`line],",",string[ln`hits],"\n";
-            j+:1];
-        if[count lineRows;
-            txt,:"LF:",string[fileRow`lineFound],"\n";
-            txt,:"LH:",string[fileRow`lineHit],"\n"];
-        if[1b~model[`summary;`branchMode];
-            branches:fileRow`branches;
-            branches:branches where {1b~x`eligible} each branches;
-            j:0;
-            do[count branches;
-                site:branches j;
-                edges:site`edges;
-                siteHits:sum 0j,"j"${x`hits} each edges;
-                k:0;
-                do[count edges;
-                    edge:edges k;
-                    txt,:"BRDA:",string[site`line],",",string[site`block],",",
-                        string[edge`index],",",
-                        $[0j=siteHits;"-";string edge`hits],"\n";
-                    k+:1];
-                j+:1];
-            txt,:"BRF:",string[fileRow`branchFound],"\n";
-            txt,:"BRH:",string[fileRow`branchHit],"\n"];
-        txt,:"FNF:",string[fileRow`functionFound],"\n";
-        txt,:"FNH:",string[fileRow`functionHit],"\nend_of_record\n";
-        i+:1];
-    .tst.writeCoverageState[model;outPath];
     .tst.lastCoverageSummary:model`summary;
-    (hsym (`$":" , outPath)) 0:enlist txt;
-    -1 "LCOV report written to: ",outPath;
-    if[0=count fileRows;
-        -1 "WARNING: coverage instrumented 0 functions - this report is empty.";
-        -1 "         Declare the source inventory with --source src/.";
-    ];
-    outPath
+    model
  };
 
-.tst.generateCoverageJSON:{[outFile]
+/ Compatibility entry points used directly by q callers. LCOV starts a fresh
+/ snapshot; subsequent JSON/HTML writes share it.
+.tst.coverageReportModel:{[]
     if[not .tst.coverageEnabled;'"Coverage not enabled"];
-    outPath:.tst.resolvePath outFile;
-    model:$[99h=type .tst.lastCoverageModel;
-        $[`files in key .tst.lastCoverageModel;.tst.lastCoverageModel;.tst.coverageModel[]];
-        .tst.coverageModel[]];
-    public:.tst.coveragePublicModel model;
-    runMetadata:@[get;`.tst.app.runMetadata;{()!()}];
-    runId:$[99h=type runMetadata;
-        $[`id in key runMetadata;.tst.toString runMetadata`id;""];""];
-    if[not runId like "run_????????????????????????????????";
-        '"coverage JSON requires authoritative run identity"];
-    payload:`schemaVersion`kind`framework`frameworkVersion`runId`summary`files`contextMeasurement!(
-        2;"resq-coverage";"resQ";.tst.toString @[get;`.resq.VERSION;{"unknown"}];runId;
-        public`summary;public`files;public`contextMeasurement);
-    (hsym (`$":" , outPath)) 0:enlist .tst.output.strictJson payload;
-    -1 "Coverage JSON written to: ",outPath;
-    outPath
+    model:.tst.lastCoverageModel;
+    if[not ((99h=type model) and `files in key model);model:.tst.coverageModel[]];
+    $[all `runId`frameworkVersion`contextMeasurement in key model;model;
+        .tst.coverageReportMetadata model]
  };
 
-.tst.coverageHtmlEscape:{[text]
-    s:.tst.toString text;
-    s:ssr[s;"&";"&amp;"];
-    s:ssr[s;"<";"&lt;"];
-    s:ssr[s;">";"&gt;"];
-    s:ssr[s;"\"";"&quot;"];
-    s
- };
-
-.tst.coverageFunctionHtml:{[fn]
-    cls:$[fn`covered;"covered";"uncovered"];
-    "<tr class=\"",cls,"\"><td>",.tst.coverageHtmlEscape[fn`name],
-    "</td><td>",string[fn`line],"</td><td>",string[fn`hits],
-    "</td><td>",string[fn`functionInstrumented],"</td><td>",
-    string[fn`statementHit]," / ",string[fn`statementFound],
-    "</td><td>",string[fn`statementInstrumented],"</td><td>",
-    string[fn`statementSitesHit]," / ",string[fn`statementSitesFound],
-    "</td><td>",string[fn`statementSitesInstrumented],"</td><td>",
-    string[fn`branchHit]," / ",string[fn`branchFound],"</td><td>",
-    string[fn`branchSitesInstrumented]," / ",
-    string[fn`branchSitesEligible],"</td><td>",
-    .tst.coverageHtmlEscape[fn`fallbackReason],"</td></tr>"
- };
-
-.tst.coverageStatementSiteHtml:{[site]
-    cls:$[not site`eligible;"unmeasured";site`covered;"covered";"uncovered"];
-    lambdaText:$[site`anonymous;site`lambdaId;"named function"];
-    "<tr class=\"",cls,"\"><td>",.tst.coverageHtmlEscape[site`siteId],
-    "</td><td>",.tst.coverageHtmlEscape[site`function],"</td><td>",
-    string[site`line],":",string[site`column],"</td><td>",
-    .tst.coverageHtmlEscape[lambdaText],"</td><td>",
-    string[site`lambdaDepth],"</td><td>",string[site`hits],"</td><td>",
-    string[site`instrumented],"</td><td>",
-    .tst.coverageHtmlEscape[site`fallbackReason],"</td></tr>"
- };
-
-.tst.coverageBranchHtml:{[site]
-    eligible:1b~site`eligible;
-    fullyCovered:(site`edgesHit)=site`edgesFound;
-    cls:$[not eligible;"unmeasured";fullyCovered;"covered";"uncovered"];
-    edgeText:", " sv {[edge]
-        (edge`label),"=",string[edge`hits]
-    } each site`edges;
-    "<tr class=\"",cls,"\"><td>",.tst.coverageHtmlEscape[site`siteId],
-    "</td><td>",.tst.coverageHtmlEscape[site`function],"</td><td>",
-    .tst.coverageHtmlEscape[site`kind],"</td><td>",string[site`conditionIndex],
-    "</td><td>",string[site`line],":",string[site`column],"</td><td>",
-    .tst.coverageHtmlEscape[$[site`anonymous;site`lambdaId;"named function"]],
-    "</td><td>",string[site`lambdaDepth],"</td><td>",edgeText,
-    "</td><td>",string[site`instrumented],"</td><td>",
-    .tst.coverageHtmlEscape[site`fallbackReason],"</td></tr>"
- };
-
-.tst.coverageContextHtml:{[context]
-    html:"<details><summary>",.tst.coverageHtmlEscape[context`contextId],
-        " — ",.tst.coverageHtmlEscape[context`kind]," — ",
-        .tst.coverageHtmlEscape[context`description],"</summary>";
-    html,:"<p>testId=",.tst.coverageHtmlEscape[context`testId],
-        "; attempt=",string[context`attempt],"; file=",
-        .tst.coverageHtmlEscape[context`file],"</p>";
-    html,:"<table><thead><tr><th>Metric</th><th>Kind</th><th>File</th><th>Function</th><th>Site</th><th>Edge</th><th>Hits</th></tr></thead><tbody>";
-    metrics:context`metrics;
-    i:0;
-    while[i<count metrics;
-        metric:metrics i;
-        html,:"<tr><td>",.tst.coverageHtmlEscape[metric`metricId],
-            "</td><td>",.tst.coverageHtmlEscape[metric`kind],
-            "</td><td>",.tst.coverageHtmlEscape[metric`file],
-            "</td><td>",.tst.coverageHtmlEscape[metric`function],
-            "</td><td>",.tst.coverageHtmlEscape[metric`siteId],
-            "</td><td>",.tst.coverageHtmlEscape[metric`edgeLabel],
-            "</td><td>",string[metric`hits],"</td></tr>";
-        i+:1];
-    html,"</tbody></table></details>"
- };
-
-.tst.coverageSourceHtml:{[fileRow]
-    lineRows:fileRow`lines;
-    numbers:{x`line} each lineRows;
-    html:"<details><summary>Annotated source</summary><table><thead><tr><th>Line</th><th>Hits</th><th>Source</th></tr></thead><tbody>";
-    i:0;
-    do[count fileRow`sourceLines;
-        lineNo:i+1;
-        measured:lineNo in numbers;
-        hits:$[measured;lineRows[numbers?lineNo]`hits;0j];
-        cls:$[not measured;"unmeasured";hits>0;"covered";"uncovered"];
-        hitText:$[measured;string hits;"not measured"];
-        html,:"<tr class=\"",cls,"\"><td>",string[lineNo],"</td><td>",
-            hitText,"</td><td><pre>",
-            .tst.coverageHtmlEscape[(fileRow`sourceLines) i],"</pre></td></tr>";
-        i+:1];
-    html,"</tbody></table></details>"
- };
-
-.tst.generateHTML:{[outFile]
-    if[not .tst.coverageEnabled;'"Coverage not enabled"];
-    outPath:.tst.resolvePath outFile;
-    model:$[99h=type .tst.lastCoverageModel;
-        $[`files in key .tst.lastCoverageModel;.tst.lastCoverageModel;.tst.coverageModel[]];
-        .tst.coverageModel[]];
-    s:model`summary;
-    html:"<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>resQ Coverage</title>";
-    html,:"<style>body{font-family:sans-serif;margin:2rem}table{border-collapse:collapse;width:100%;margin-bottom:1rem}th,td{border:1px solid #ccc;padding:.35rem;text-align:left}.covered{background:#e7f7ea}.uncovered{background:#fde8e8}.unmeasured{background:#f3f3f3;color:#666}pre{margin:0;white-space:pre-wrap}</style></head><body>";
-    html,:"<h1>resQ Coverage</h1><p><strong>Functions:</strong> ",
-        string[s`functionsHit]," / ",string[s`functionsFound]," (",
-        string[s`functionPercent],"%)</p><p><strong>Measured statements:</strong> ",
-        string[s`linesHit]," / ",string[s`linesFound]," (",string[s`linePercent],
-        "%)</p><p><strong>Statement sites:</strong> ",
-        string[s`statementSitesHit]," / ",string[s`statementSitesFound]," (",
-        string[s`statementSitePercent],"%)</p><p><strong>Statement instrumentation completeness:</strong> ",
-        string[s`statementFunctionsInstrumented]," / ",
-        string[s`statementFunctionsEligible]," (",
-        string[s`statementInstrumentationPercent],"%)</p><p><strong>Branches:</strong> ",
-        string[s`branchesHit]," / ",string[s`branchesFound]," (",
-        string[s`branchPercent],"%)</p><p><strong>Branch instrumentation completeness:</strong> ",
-        string[s`branchSitesInstrumented]," / ",
-        string[s`branchSitesEligible]," (",
-        string[s`branchInstrumentationPercent],"%)</p>";
-    fileRows:model`files;
-    i:0;
-    do[count fileRows;
-        fileRow:fileRows i;
-        html,:"<section><h2>",.tst.coverageHtmlEscape[fileRow`path],"</h2>";
-        html,:"<p>",string[fileRow`functionHit]," / ",
-            string[fileRow`functionFound]," functions covered; ",
-            string[fileRow`lineHit]," / ",string[fileRow`lineFound],
-            " measured statements covered; ",string[fileRow`branchHit]," / ",
-            string[fileRow`branchFound]," branch edges covered; loaded=",
-            string[fileRow`loaded],"</p>";
-        html,:"<table><thead><tr><th>Function</th><th>Line</th><th>Hits</th><th>Function instrumented</th><th>Lines</th><th>Statement instrumented</th><th>Statement sites</th><th>Sites instrumented</th><th>Branches</th><th>Branch sites instrumented</th><th>Fallback</th></tr></thead><tbody>";
-        html,:raze .tst.coverageFunctionHtml each fileRow`functions;
-        html,:"</tbody></table>";
-        if[count fileRow`statementSites;
-            html,:"<details open><summary>Statement sites</summary><table><thead><tr><th>Site ID</th><th>Function</th><th>Location</th><th>Owner</th><th>Lambda depth</th><th>Hits</th><th>Instrumented</th><th>Fallback</th></tr></thead><tbody>";
-            html,:raze .tst.coverageStatementSiteHtml each fileRow`statementSites;
-            html,:"</tbody></table></details>"];
-        if[count fileRow`branches;
-            html,:"<details open><summary>Branch sites</summary><table><thead><tr><th>Site ID</th><th>Function</th><th>Kind</th><th>Condition</th><th>Location</th><th>Owner</th><th>Lambda depth</th><th>Edge hits</th><th>Instrumented</th><th>Fallback</th></tr></thead><tbody>";
-            html,:raze .tst.coverageBranchHtml each fileRow`branches;
-            html,:"</tbody></table></details>"];
-        html,:.tst.coverageSourceHtml[fileRow],"</section>";
-        i+:1];
-    contextMeasurement:$[`contextMeasurement in key model;
-        model`contextMeasurement;.tst.coverageContextModel[]];
-    if[1b~contextMeasurement`enabled;
-        cs:contextMeasurement`summary;
-        html,:"<section><h2>Coverage contexts</h2><p>Detail: ",
-            .tst.coverageHtmlEscape[contextMeasurement`detail],
-            "; contexts stored: ",string[cs`contextsStored],
-            "; metric entries: ",string[cs`metricEntriesStored],
-            "; unattributed hits: ",string[cs`unattributedHits],
-            "; overflow activations: ",string[cs`overflowActivations],
-            "; dropped metric hits: ",string[cs`droppedMetricHits],
-            "; truncated: ",string[cs`truncated],".</p>";
-        html,:raze .tst.coverageContextHtml each contextMeasurement`contexts;
-        html,:"</section>"];
-    html,:"<p>Machine-readable detail: coverage.json. Raw state: coverage_state.txt.</p></body></html>";
-    (hsym (`$":" , outPath)) 0:enlist html;
-    -1 "HTML report written to: ",outPath;
-    outPath
- };
+.tst.generateLCOV:{[outFile] .tst.writeCoverageLCOV[.tst.captureCoverageModel[];outFile]};
+.tst.generateCoverageJSON:{[outFile] .tst.writeCoverageJSON[.tst.coverageReportModel[];outFile]};
+.tst.generateHTML:{[outFile] .tst.writeCoverageHTML[.tst.coverageReportModel[];outFile]};

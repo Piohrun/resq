@@ -314,27 +314,10 @@ if[not `parent in key `.tst.mutate; .tst.mutate.parent: 0b];
 / Named functions defined at the top level of a file: `name:{...}` on its own,
 / optionally closed with ";". `line` and `col` locate the opening brace.
 .tst.mutate.functionsIn:{[path]
-    out: .tst.mutate.emptyFunctions[];
-    lines: @[read0; hsym `$path; {[e] ()}];
-    cx: .tst.loadGraph.context .tst.loadGraph.lex lines;
-    code: cx`code;
-    if[0=count code; :out];
-    opens: where (code="{") and 0=cx`dBefore;
-    closes: where (code="}") and 1=cx`dBefore;
-    ci: closes binr opens;
-    opens: opens where ci<count closes;
-    ends: closes ci where ci<count closes;
-    names: .tst.loadGraph.definedName[cx] each opens;
-    / Anything after the closing brace but ";" makes the value something other
-    / than this lambda: a projection, an application, a derived function.
-    plain: .tst.loadGraph.endsStatement[code] each ends;
-    keep: where plain and 0<count each names;
-    opens: opens keep;
-    ends: ends keep;
-    starts: cx`starts;
-    ln: starts bin opens;
-    ([] name:`$names keep; file:(count keep)#enlist path; line:1+ln; col:1+opens-starts ln;
-        text:{[txt;o;e] txt o+til 1+e-o}[cx`txt]'[opens;ends])
+    rows:(.tst.static.sourceFile path)`lambdas;
+    rows:select from rows where mutable;
+    if[not count rows;:.tst.mutate.emptyFunctions[]];
+    select name,file:(count i)#enlist path,line,col,text from rows
  };
 
 / (line; column) in the file of character offset `at` within a function's text.

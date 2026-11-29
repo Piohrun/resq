@@ -92,6 +92,7 @@ lib/
 ├── mock.q           # Mocking
 ├── diff.q           # Deep diff
 └── output/
+    ├── coverage.q   # LCOV, coverage state, HTML, and coverage JSON writers
     ├── sanitize.q   # Canonical result normalization
     ├── text.q       # Console reporter
     ├── json.q       # JSON reporter
@@ -104,6 +105,8 @@ lib/
 | Change | Implementation | Check |
 |---|---|---|
 | Add a CLI option or alias | [CLI option declarations](../lib/cli.q) and, for a setting also accepted in JSON, [configuration rules](../lib/config.q) | [Parser and launcher tests](../tests/test_cli.q) |
+| Recognize a q callable | [Static source discovery](../lib/static_analysis.q) records the name, source span, and mutation eligibility. [Coverage](../lib/coverage.q) also inventories projections and compositions. | [Discovery tests](../tests/test_static_analysis.q), [derived callable tests](../tests/test_coverage_derived.q), and [mutation tests](../tests/test_mutate.q) |
+| Change a coverage report field | Capture the measurement in [coverage.q](../lib/coverage.q) and render it from that snapshot in the [coverage writers](../lib/output/coverage.q). | [Coverage gate and report tests](../tests/test_coverage_gate.q) |
 | Change the final verdict | The shared finalizer in [runner.q](../lib/runner.q). The [isolated parent](../lib/isolate.q) supplies its discovery exit code. | [Runner tests](../tests/test_runner.q) and [isolated exit-code tests](../tests/test_isolate.q) |
 
 ## Testing the Framework

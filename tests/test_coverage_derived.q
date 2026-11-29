@@ -11,7 +11,7 @@
     dir:first system "mktemp -d ",.utl.shellQuote[.utl.tempRoot[],"/resq-derived-XXXXXXXX"];
     .tst.registerCleanup[{system "rm -rf -- ",.utl.shellQuote x};enlist dir];
     .utl.ensureDir dir,"/src";
-    (hsym `$dir,"/src/base.q") 0: enlist ".derived.base:{[a;b] a+b};";
+    (hsym `$dir,"/src/base.q") 0: (".derived.base:{[a;b] a-b};";".derived.base:{[a;b] a+b};");
     (hsym `$dir,"/src/application.q") 0: (
         "\\d .derived";
         "plusTwo:.derived.base[2;];";

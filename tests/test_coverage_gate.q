@@ -51,13 +51,14 @@
 / A declared source tree is an inventory, not a hint. This fixture loads one
 / function while leaving a second module completely untouched; all four static
 / functions must still be present in LCOV and in the gate denominator.
-.tst.testState.covgate.runManifestWith:{[extra]
+.tst.testState.covgate.manifestRun:{[extra;blockLCOV]
     wd: .utl.tempRoot[], "/resq_covmanifest_", string[.z.i], "_", string `long$.z.p;
     sourceDir: wd, "/src";
     loadedPath: sourceDir, "/loaded.q";
     missedPath: sourceDir, "/never_loaded.q";
     fixturePath: wd, "/test_manifest.q";
     .utl.ensureDir sourceDir;
+    if[blockLCOV;.utl.ensureDir wd,"/coverage.lcov"];
     (hsym `$loadedPath) 0: enlist ".manifest.hit:{[x] x+1};";
     (hsym `$missedPath) 0: (
         ".manifest.missA:{[x] x-1};";
@@ -88,6 +89,7 @@
     `code`output`payload`lcov`state`coverageJson`coverageHtml!(
         exitCode;output;payload;lcov;state;coverageJson;coverageHtml)
  };
+.tst.testState.covgate.runManifestWith:{[extra] .tst.testState.covgate.manifestRun[extra;0b]};
 .tst.testState.covgate.runManifest:{[]
     .tst.testState.covgate.runManifestWith "-cov-min 26 -cov-statements"};
 
@@ -311,6 +313,16 @@
         stateFunctions:r[`state] where r[`state] like "F *";
         stateFunctionCount:"f"$count stateFunctions;
         stateFunctionCount musteq detailSummary`functionsFound;
+    };
+
+    skipIf[not .tst.testState.covgate.canRun;
+           "write the other coverage artifacts when the LCOV destination fails"]{
+        r:.tst.testState.covgate.manifestRun["-cov-statements";1b];
+        r[`code] musteq 1;
+        must[any r[`output] like "*LCOV generation failed*";"the failed format must be named"];
+        summary:r[`coverageJson;`summary];
+        summary[`functionsFound] musteq 4f;
+        must[0<count ss[r`coverageHtml;"1 / 1 functions covered"];"HTML must still contain measured functions"];
     };
 
     skipIf[not .tst.testState.covgate.canRun;
