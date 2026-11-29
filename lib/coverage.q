@@ -1271,6 +1271,7 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
         lineNo: bodyLines[i;0];
         / A one-character source line (a lone `}`) is a char ATOM, not a string.
         txt: (), bodyLines[i;1];
+        word: "";
         j: 0;
         while[j < count txt;
             c: txt j;
@@ -1298,7 +1299,7 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
               c in " \t";
                 word: "";
                 [ if[atStart and depth in stmtDepths; starts,: enlist (lineNo; j); atStart: 0b];
-                  word: $[c in .Q.a, .Q.A; word, c; ""] ]];
+                  word: $[c in .Q.a, .Q.A, .Q.n, "_.`"; word, c; ""] ]];
             j+: 1];
         i+: 1];
     distinct starts

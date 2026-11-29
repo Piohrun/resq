@@ -1275,6 +1275,36 @@
         bad: ("f:{[x]"; "  x + 1");
         (.tst.covFunctionSpan[bad; 1; enlist 1]) musteq (1; 2);
     };
+
+    should["not treat identifiers ending in if/do/while as control statement lists"]{
+        src: (
+            "caller:{[x;y]";
+            "  r1: my_if[x; y];";
+            "  r2: .app.run_do[x; y];";
+            "  r3: calc2while[x; y];";
+            "  if[r1 > 0; r2+: 1; r3+: 1];";
+            "  r1 + r2 + r3";
+            " }");
+        body: (
+            (2; "  r1: my_if[x; y];");
+            (3; "  r2: .app.run_do[x; y];");
+            (4; "  r3: calc2while[x; y];");
+            (5; "  if[r1 > 0; r2+: 1; r3+: 1];");
+            (6; "  r1 + r2 + r3"));
+        pos: .tst.covStatementPositions body;
+        / Lines 2, 3, 4 must have only 1 statement start each (not inside arguments).
+        (sum pos[;0] = 2) musteq 1i;
+        (sum pos[;0] = 3) musteq 1i;
+        (sum pos[;0] = 4) musteq 1i;
+        / Real `if[...]` on line 5 still instruments its body statements.
+        must[2 < sum pos[;0] = 5; "real if[...] statements must still be probed"];
+        rw: .tst.covRewriteFunction[src; 1; 7; `$"/tmp/if_ident.q"];
+        must[2 = count rw; "rewriter must accept valid function"];
+        flat: @[rw 0; where (rw 0) = "["; :; "<"];
+        must[0 < count ss[flat; "my_if<x; y]"]; "my_if call must remain untouched"];
+        must[0 < count ss[flat; ".app.run_do<x; y]"]; "run_do call must remain untouched"];
+        must[0 < count ss[flat; "calc2while<x; y]"]; "calc2while call must remain untouched"];
+    };
  };
 
 .tst.desc["coverage repeated lifecycle"]{
