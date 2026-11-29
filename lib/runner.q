@@ -1336,6 +1336,8 @@
     .resq.util.ensureDir outDirStr;
 
     captured:@[{[unused] (1b;.tst.captureCoverageModel[])};::;{[e](0b;e)}];
+    / Read while the session's state is still here: teardown clears it.
+    unmeasured:@[{[unused] .tst.coverageUnmeasuredRows[]};::;{[e] ()}];
     / Test-file loads can discover an install failure after initCoverage returned.
     errors:@[get;`.tst.coverageInstallErrors;{()}];
     summary:()!();
@@ -1402,6 +1404,13 @@
            (0 < evaluation`effectiveFunctionMinimum);
             -1 "  (-cov-min gates on complete function coverage; measured lines are diagnostic.)"];
     ];
+    if[count unmeasured;
+        -1 each .tst.coverageUnmeasuredText unmeasured;
+        .tst.recordDiagnostic[`coverage;`warning;`coverage;
+            "Functions of loaded source files were not measured.";
+            `count`functions!(count unmeasured;
+                {[row] (.tst.repoRelativePath string row`file),":",string[row`line]," ",string row`name
+                  } each unmeasured)]];
     if[count errors; '"Coverage failed: ","; " sv errors];
  };
 

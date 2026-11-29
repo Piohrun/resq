@@ -91,6 +91,22 @@ file, including when two files define the same function name.
 `initCoverage` performs the same idempotent stop first,
 so embedded callers may safely repeat init/run/stop cycles.
 
+A function that carries no probe counts as not covered whatever the tests
+call, and its 0 hits look like those of a function no test reached. A run
+therefore names the functions of the files it loaded that it could not
+measure, with the reason for each:
+
+```text
+WARNING: coverage could not measure 2 functions of the source files this run loaded.
+  src/app.q:3 .app.registry has no entry probe and counts as not covered: the name holds a value that is not a function
+  src/app.q:5 .app.multi has no statement probes; its lines are not counted: its statements could not be located in the source
+```
+
+The same list is a `coverage` warning in the report's `diagnostics`. It is a
+warning: the gates decide whether the run fails. A file that is declared with
+`--source` and never loaded is not listed; `coverage.json` reports its
+functions as `source_not_loaded`.
+
 A source file that loads another one itself (`\l src/util.q` at the top of a
 module) rebinds the functions of a file that may already carry wrappers. resQ
 instruments such a file again, so calls made after the reload are counted.

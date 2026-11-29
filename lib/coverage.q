@@ -32,6 +32,9 @@ if[not `coverageOwners in key `.tst;
 if[not `coverageData in key `.tst;.tst.coverageData:()!()]; / file -> func -> count
 if[not `coverageInstalledFunctions in key `.tst;.tst.coverageInstalledFunctions:()!()];
 if[not `coverageEntryOnly in key `.tst;.tst.coverageEntryOnly:()!()]; / file -> names
+if[not `coverageUnmeasured in key `.tst;
+    .tst.coverageUnmeasured:([] file:`symbol$();name:`symbol$();reason:())];
+if[not `covLastRefusal in key `.tst;.tst.covLastRefusal:""];
 if[not `coverageSources in key `.tst;.tst.coverageSources:()!()];
 if[not `coverageSourceBodies in key `.tst;.tst.coverageSourceBodies:()!()];
 if[not `coverageEnabled in key `.tst;.tst.coverageEnabled:0b];
@@ -83,7 +86,8 @@ if[not `coverageParseFailed in key `.tst;.tst.coverageParseFailed:0b];
     ".tst.covCFast";".tst.covCSafe";".tst.covIgnoreNoUpdate";".tst.selectCoverageProbes";
     ".tst.covFuncArity";".tst.covFunctionContext";".tst.covSameSource";
     ".tst.covEpochGuard";".tst.covNeedsOriginalFrame";".tst.covCompileIn";".tst.covLambdaWrapper";".tst.covDerivedWrapper";".tst.covDispatch";".tst.wrapCoverageBody";".tst.coverageBeginAttempt";".tst.coverageEndAttempt";
-    ".tst.coverageMarkEntryOnly";".tst.coverageIsEntryOnly";".tst.coverageRewrapDisplaced";".tst.coverageFunctionsForFile");
+    ".tst.coverageMarkEntryOnly";".tst.coverageIsEntryOnly";".tst.coverageRewrapDisplaced";".tst.coverageFunctionsForFile";
+    ".tst.coverageNoteUnmeasured";".tst.coverageClearUnmeasured";".tst.coverageNoteMissing";".tst.covRefuse";".tst.coverageUnmeasuredRows");
 
 / Re-entrancy latch. When resQ's own lib is an explicit coverage source, the
 / bookkeeping helpers above the probes can themselves be wrapped; a hit taken
@@ -127,6 +131,7 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
     .tst.coverageData::()!();
     .tst.coverageInstalledFunctions::()!();
     .tst.coverageEntryOnly::()!();
+    .tst.coverageUnmeasured::([] file:`symbol$();name:`symbol$();reason:());
     .tst.coverageSources::()!();
     .tst.coverageSourceBodies::()!();
     .tst.coverageLoadedFiles::`symbol$();
@@ -555,17 +560,88 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
  };
 
 .tst.wrapCoverageBody:{[name;file;original;body]
-    if[not type[original] in 100 101 102 104 105h;:0b];
+    if[not type[original] in 100 101 102 104 105h;
+        .tst.coverageNoteUnmeasured[file;name;"the name holds a value that is not a function"];
+        :0b];
     arity:@[.tst.covFuncArity;original;{0Nj}];
-    if[(null arity) or not arity within 1 8;:0b];
+    if[(null arity) or not arity within 1 8;
+        .tst.coverageNoteUnmeasured[file;name;"its number of arguments could not be read"];
+        :0b];
     byReference:$[100h=type original;.tst.covNeedsOriginalFrame original;1b];
     wrapper:$[byReference;.tst.covDerivedWrapper[name;file;original;arity];
         .tst.covLambdaWrapper[name;file;original;body]];
-    if[(::)~wrapper;:0b];
+    if[(::)~wrapper;
+        .tst.coverageNoteUnmeasured[file;name;"its wrapper did not compile"];
+        :0b];
     if[1b~@[get;`.tst.coverageContexts;0b];.tst.ensureCoverageFunctionMetric[file;name]];
-    if[not .tst.installCoverageWrapper[name;original;wrapper];:0b];
+    if[not .tst.installCoverageWrapper[name;original;wrapper];
+        .tst.coverageNoteUnmeasured[file;name;"the name could not be assigned"];
+        :0b];
     .tst.coverageInstalledFunctions[file]:distinct (.tst.coverageFunctionsForFile file),name;
+    .tst.coverageClearUnmeasured[file;name];
     1b
+ };
+
+/ Why a function of a loaded file carries no probe, kept for the warning a
+/ run prints. A function without one counts as not covered, and nothing else
+/ tells the reader it was never measured. One row per file and name: a
+/ dictionary of dictionaries turns into a table when its values conform.
+.tst.coverageNoUnmeasured:{[] ([] file:`symbol$();name:`symbol$();reason:())};
+
+.tst.coverageNoteUnmeasured:{[sourceFile;fnName;why]
+    .tst.coverageClearUnmeasured[sourceFile;fnName];
+    .tst.coverageUnmeasured,:enlist `file`name`reason!(sourceFile;fnName;.tst.toString why);
+ };
+
+.tst.coverageClearUnmeasured:{[sourceFile;fnName]
+    known:.tst.coverageUnmeasured;
+    .tst.coverageUnmeasured:known where not (sourceFile=known`file) and fnName=known`name;
+ };
+
+/ coverageInstallOriginal gives nothing for a name that is already wrapped,
+/ which is the measured case, and for names it cannot or must not wrap.
+.tst.coverageNoteMissing:{[file;name]
+    binding:.tst.coverageBinding name;
+    if[not first binding;
+        .tst.coverageNoteUnmeasured[file;name;"the name is not defined after the file loaded"];
+        :()];
+    if[name in key .tst.coverageOwners;
+        if[(last binding)~.tst.coverageOwners[name;`wrapper];
+            / Wrapped already. It is this file's unless another one owns the name.
+            if[not name in .tst.coverageFunctionsForFile file;
+                .tst.coverageNoteUnmeasured[file;name;
+                    "another source file defines this name and holds its probe"]];
+            :()]];
+    .tst.coverageNoteUnmeasured[file;name;$[name in .tst.coverageSkipNames;
+        "resQ does not measure its own coverage helpers";
+        "another definition took this name while it was being measured"]];
+ };
+
+/ The reason a statement rewrite was refused, read by the caller right after.
+.tst.covRefuse:{[reason] .tst.covLastRefusal:reason; ::};
+
+/ The functions of loaded files a run could not measure, one row each with
+/ what is missing (`entry: no probe at all; `statements: an entry probe and
+/ no statement probes) and why.
+.tst.coverageUnmeasuredRows:{[]
+    stmtMode:1b~@[get;`.tst.coverageStatements;0b];
+    raze {[stmtMode;file]
+        source:.tst.coverageSource[file;0b];
+        rows:.tst.static.coverageRows[source;key .tst.coverageSourceBodies];
+        installed:.tst.coverageFunctionsForFile file;
+        measured:$[file in key .tst.stmtInstrumented;.tst.stmtInstrumented file;`symbol$()];
+        noted:.tst.coverageUnmeasured where file=.tst.coverageUnmeasured`file;
+        reasons:(noted`name)!noted`reason;
+        raze {[stmtMode;file;installed;measured;reasons;row]
+            name:row`name;
+            missing:$[not name in installed;`entry;
+                stmtMode and (not .tst.coverageIsEntryOnly[file;name]) and not name in measured;`statements;
+                `];
+            if[null missing;:()];
+            enlist `file`line`name`missing`reason!(
+                file;"j"$row`line;name;missing;$[name in key reasons;reasons name;""])
+          }[stmtMode;file;installed;measured;reasons] each rows
+      }[stmtMode] each .tst.coverageLoadedFiles
  };
 
 / Instrument a loaded file (analyze and wrap functions)
@@ -681,15 +757,24 @@ if[not `coverageRewrapping in key `.tst;.tst.coverageRewrapping:0b];
     / including functions that were installed but never called.
     if[not name in key .tst.coverageData file; .tst.coverageData[file;name]:0j];
     original:.tst.coverageInstallOriginal name;
-    if[original~.tst._covMissing;:()];
+    if[original~.tst._covMissing;
+        .tst.coverageNoteMissing[file;name];
+        :()];
     if[count row`expression;
         .tst.coverageMarkEntryOnly[file;name];
-        if[.tst.covDerivedMatches[source[`namespaces] row[`line]-1;row`expression;original];
-            .tst.wrapCoverageBody[name;file;original;original]];
+        $[.tst.covDerivedMatches[source[`namespaces] row[`line]-1;row`expression;original];
+            .tst.wrapCoverageBody[name;file;original;original];
+            .tst.coverageNoteUnmeasured[file;name;
+                "the value in memory is not the projection or composition the file defines"]];
         :()];
-    if[not 100h=type original;:()];
+    if[not 100h=type original;
+        .tst.coverageNoteUnmeasured[file;name;"the name holds a value that is not a function"];
+        :()];
     / A caller can replace one live definition with a stub from another file.
-    if[not .tst.static.loadedText[row`text]~.tst.static.loadedText last value original;:()];
+    if[not .tst.static.loadedText[row`text]~.tst.static.loadedText last value original;
+        .tst.coverageNoteUnmeasured[file;name;
+            "the function in memory is not the one the file defines (redefined after the load, or a stub)"];
+        :()];
     / A function that hands out its own frame keeps its body. Its entries are
     / counted through a wrapper that calls the original object.
     if[.tst.covNeedsOriginalFrame original;
@@ -697,12 +782,16 @@ if[not `coverageRewrapping in key `.tst;.tst.coverageRewrapping:0b];
         .tst.wrapCoverageBody[name;file;original;original];
         :()];
     plan:(::);
-    if[(1b~@[get;`.tst.coverageStatements;0b]) or
-       1b~@[get;`.tst.coverageBranches;0b];
+    probing:(1b~@[get;`.tst.coverageStatements;0b]) or 1b~@[get;`.tst.coverageBranches;0b];
+    if[probing;
         lines:.tst.coverageDefinitionLines[source`lines;row];
-        plan:@[.tst.covPrepareStatements[name;file;lines;row`line;];row`endLine;{::}]];
+        .tst.covLastRefusal:"";
+        plan:@[.tst.covPrepareStatements[name;file;lines;row`line;];row`endLine;
+            {[e] .tst.covRefuse "rewriting it signalled ",.tst.toString e}]];
     body:$[plan~(::);original;plan`body];
     installed:.tst.wrapCoverageBody[name;file;original;body];
+    if[installed and probing and plan~(::);
+        .tst.coverageNoteUnmeasured[file;name;.tst.covLastRefusal]];
     if[(not installed) or plan~(::);:()];
     .tst.covPublishProbes[file;plan];
     if[1b~@[get;`.tst.coverageStatements;0b];
@@ -1481,8 +1570,8 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
 
 .tst.covPrepareStatements:{[name;fileSym;srcLines;startLine;endLine]
     orig:.tst.safeValue name;
-    if[not 100h=type orig; :(::)];
-    if[.tst.covNeedsOriginalFrame orig; :(::)];
+    if[not 100h=type orig; :.tst.covRefuse "the name holds a value that is not a function"];
+    if[.tst.covNeedsOriginalFrame orig; :.tst.covRefuse "it hands out its own frame through .z.s"];
     / q exposes a lambda's structure: [1] parameters, [2] locals, [3] the globals
     / it references. Comparing those before and after is a far stronger check
     / than "it still parses" -- a probe inserted somewhere that changes how a
@@ -1491,21 +1580,23 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
 
     rw: @[.tst.covRewriteFunctionForName[
         srcLines;startLine;endLine;fileSym;];name;{[e](::)}];
-    if[(::) ~ rw; :(::)];
-    if[not 4 = count rw; :(::)];
+    if[(::) ~ rw; :.tst.covRefuse "its statements could not be located in the source"];
+    if[not 4 = count rw; :.tst.covRefuse "its statements could not be located in the source"];
     newSrc: rw 0;
-    if[not 10h = type newSrc; :(::)];
+    if[not 10h = type newSrc; :.tst.covRefuse "its statements could not be located in the source"];
 
     / Compile only the lambda expression, in the original binding context.
     / The source assignment and any following top-level expressions never run.
     evalNs:.tst.covFunctionContext orig;
     bounds:.tst.covLambdaBounds "\n" vs newSrc;
-    if[0=count bounds; :(::)];
+    if[0=count bounds; :.tst.covRefuse "the body with probes is not one lambda"];
     now:.tst.covCompileIn[evalNs;bounds sublist newSrc];
-    if[not 100h=type now; :(::)];
-    if[not origShape~.tst.covBindingShape now; :(::)];
-    if[not evalNs~.tst.covFunctionContext now; :(::)];
-    if[(last value now)~last value orig; :(::)];
+    if[not 100h=type now; :.tst.covRefuse "the body with probes does not compile"];
+    if[not origShape~.tst.covBindingShape now;
+        :.tst.covRefuse "the body with probes binds its names differently"];
+    if[not evalNs~.tst.covFunctionContext now;
+        :.tst.covRefuse "the body with probes compiled in another namespace"];
+    if[(last value now)~last value orig; :.tst.covRefuse "it has no statement that can carry a probe"];
 
     `body`lines`branches`statements!(now;rw 1;rw 2;rw 3)
  };

@@ -31,6 +31,13 @@ All notable changes to the **resQ** project will be documented in this file.
   compare a run with it, so a change that stops measuring a function fails a
   check; before, the figures were compared at release time only.
   `tools/quickstart_contract.py --record` rewrites the contract.
+- A coverage run names the functions of the files it loaded that it could
+  not measure, on the console and as a `coverage` warning in the report's
+  `diagnostics`, with the reason for each: the name holds a value that is not
+  a function, the function in memory is not the one the file defines, the
+  name is not defined after the load, or the statements could not be
+  rewritten. Such a function counted as not covered and nothing said it had
+  never been measured.
 - The coverage differential builds its functions in five source layouts
   (spaces, tabs, blanks ending a line, blank lines, CRLF) and requires every
   corpus case and every seed to be instrumented. It used to accept a third of

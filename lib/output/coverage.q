@@ -333,3 +333,24 @@
     -1 "HTML report written to: ",outPath;
     outPath
  };
+
+/ The console warning for functions of loaded files that carry no probe. A
+/ function without an entry probe counts as not covered whatever the tests
+/ call, and its 0 hits look the same as a function no test reached.
+.tst.coverageUnmeasuredText:{[rows]
+    if[0=count rows;:()];
+    shown:20 sublist rows;
+    header:"WARNING: coverage could not measure ",string[count rows],
+        $[1=count rows;" function";" functions"]," of the source files this run loaded.";
+    lines:{[row]
+        what:$[`entry~row`missing;
+            "has no entry probe and counts as not covered";
+            "has no statement probes; its lines are not counted"];
+        "  ",(.tst.repoRelativePath string row`file),":",string[row`line]," ",string[row`name]," ",what,
+            $[count row`reason;": ",row`reason;""]
+      } each shown;
+    more:$[(count rows)>count shown;
+        enlist "  ... and ",string[(count rows)-count shown]," more; coverage.json gives each function's fallbackReason.";
+        ()];
+    (enlist header),lines,more
+ };
