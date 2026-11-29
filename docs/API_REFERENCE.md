@@ -1895,7 +1895,7 @@ status because q's `.z.exit` callback cannot change an existing `exit 0`.
 | `-perf` | Include performance tests |
 | `-pass` | qspec compatibility: run and preserve exit status, but suppress resQ result reporters/artifacts and loading/audit chatter. Application/test writes and q runtime diagnostics are not intercepted |
 | `-cov` / `-coverage` | Enable coverage |
-| `-strict` | Fail when no tests are found or executed, when a test runs no assertions, or when the condition given to `must` is an empty list |
+| `-strict` | Fail when discovery cannot inspect a test directory, when no tests are found or executed, when a test runs no assertions, or when the condition given to `must` is an empty list |
 | `-qspec-compat` | Restore qspec's `musteq` (`=`) and `mustne` (`<>`) semantics for an unported qspec suite |
 | `-root-load` | Load test files into the root namespace instead of a per-file sandbox, for applications that define root globals after `\d .`. `bin/qspec` always loads this way |
 | `-args ...` | End of resQ's options. Everything after it is left for the application under test: readable as `.resq.appArgs`, still present in `.z.x`, and forwarded to `-isolate` children. Must come last |
@@ -2190,7 +2190,7 @@ directory, while command-line paths stay relative to the start directory.
 | `runSpecs` | empty | Suite-title glob(s) to include |
 | `passOnly` | `false` | qspec-compatible silent result reporting |
 | `exit` | `true` | Exit the q process with the run status |
-| `strict` | `false` | Fail empty, all-skipped, and assertion-free runs/tests, and a `must` whose condition is an empty list |
+| `strict` | `false` | Fail incomplete discovery, empty, all-skipped, and assertion-free runs/tests, and a `must` whose condition is an empty list |
 | `fuzzLimit` | `100` | Maximum displayed fuzz failures |
 | `failFast` | `false` | Enable fail-fast behavior |
 | `failHard` | `false` | Halt remaining expectations and suites after failure; mandatory cleanup still runs |

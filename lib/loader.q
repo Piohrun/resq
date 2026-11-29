@@ -1139,27 +1139,27 @@
     if[(1b~@[get;`.tst.app.qspecDiscovery;0b]) and not patternsExplicit;
         patterns:enlist "*.q"];
 
-    directFiles: ps where {(.resq.util.isFile x) and x like "*.q"} each ps;
-    dirs: ps where .resq.util.isDir each ps;
+    if[not `loadErrors in key `.tst.app;
+        .tst.app.loadErrors: flip `file`error`type!(`symbol$(); (); `symbol$())];
+    entries: .tst.discoveryKey[1b;1b;] each ps;
+    kinds: type each entries;
+    directFiles: ps where (-11h = kinds) and ps like "*.q";
+    dirs: where 11h = kinds;
 
     / Any explicit arg that is neither an existing file nor an existing
     / directory is a user mistake (typo, deleted path, ...). Historically these
     / were silently dropped, so a run could "succeed" while quietly skipping the
     / file the user asked for. Record each as a load error so the run fails with
-    / EXIT.LOAD_ERROR (4) and the missing path is reported. Guard the table init
-    / in case findTests is reached before lib/init.q seeded it.
-    missing: ps where not (.resq.util.isFile each ps) or .resq.util.isDir each ps;
+    / EXIT.LOAD_ERROR (4) and the missing path is reported.
+    missing: ps where () ~/: entries;
     if[0 < count missing;
-        if[not `loadErrors in key `.tst.app;
-            .tst.app.loadErrors: flip `file`error`type!(`symbol$(); (); `symbol$());
-        ];
         {[m]
             -1 "ERROR: Explicit test path not found: ", m;
             `.tst.app.loadErrors upsert `file`error`type!(`$m; "Explicit test path not found"; `missing);
         } each missing;
     ];
 
-    discovered: distinct raze .tst.suffixMatch[".q"] each dirs;
+    discovered: distinct raze .tst.scanSuffix[".q";0;1b;;]'[ps dirs;entries dirs];
     isNamedTest: .tst.matchesTestPatterns[patterns;];
     files: distinct directFiles, discovered where isNamedTest each discovered;
     / Remembered so "No test files found" can say why, which is the first
@@ -1171,12 +1171,24 @@
     files
  };
 
-/ Trapped predicates: .resq.util.isFile/.resq.util.isDir call `key`, which SIGNALS an OS
-/ error on a broken symlink or a permission-denied entry. Untrapped, that kills
-/ the whole run mid-discovery. These wrappers treat an unreadable entry as
-/ "neither file nor dir" so it is simply skipped.
-.tst.safeIsFile:{[p] @[.resq.util.isFile; p; {[e] 0b}]};
-.tst.safeIsDir:{[p] @[.resq.util.isDir; p; {[e] 0b}]};
+/ Native key returns a file handle, a directory listing, or () for a missing path.
+/ Use generic null for an OS error so the caller cannot mistake it for a missing
+/ explicit path. An inaccessible directory symlink is intentionally not followed.
+.tst.discoveryKey:{[report;explicit;p]
+    @[key;.resq.util.pathToHsym p;{[report;explicit;p;e]
+        if[report; if[explicit or not .tst.isSymlink p; .tst.discoveryError[p;e;explicit]]];
+        (::)
+      }[report;explicit;p]]
+ };
+
+.tst.discoveryError:{[p;e;explicit]
+    msg:"Incomplete test discovery: ",p," (",e,")";
+    failure:explicit or 1b~@[get;`.tst.app.strict;0b];
+    -1 $[failure;"ERROR: ";"WARNING: "],msg;
+    $[failure; `.tst.app.loadErrors upsert `file`error`type!(`$p;msg;`discovery);
+        .tst.recordDiagnostic[`loading;`warning;`discovery;msg;enlist[`file]!enlist .tst.repoRelativePath p]];
+    ::
+ };
 
 / True when `p` is a symbolic link. q has no native lstat, so we shell out to
 / `test -L <p>; echo $?` - the same exit-code-absorbing idiom the golden harness
@@ -1194,55 +1206,30 @@
     $[0 = count out; 0b; 0 = "J" $ last out]
  };
 
-/ Public entry point - depth starts at 0.
-.tst.suffixMatch:{[suffix;path] .tst.suffixMatchDepth[suffix;path;0]};
+/ A general suffix scan (also used by snapshot inventory) is best effort.
+/ Only discovery of the requested test paths contributes to the run verdict.
+.tst.suffixMatch:{[suffix;path]
+    p:.resq.util.pathToString path;
+    .tst.scanSuffix[suffix;0;0b;p;.tst.discoveryKey[0b;1b;p]]
+ };
 
-/ Recursively collect files under `path` whose name ends in `suffix`.
-/ `depth` guards against symlink loops: a directory tree that cycles back on
-/ itself would otherwise recurse until q dies with an OS error. Above the cap we
-/ warn once and stop descending that branch.
-.tst.suffixMatchDepth:{[suffix;path;depth]
-    / Bail out of pathological recursion (symlink loops, absurdly deep trees).
-    if[depth > 32;
-        -1 "WARNING: max directory depth exceeded, skipping: ", .resq.util.pathToString path;
-        :0#enlist""
-    ];
+.tst.scanSuffix:{[suffix;depth;report;p;entry]
+    if[-11h=type entry; :$[p like ("*",suffix);enlist p;0#enlist ""]];
+    if[11h<>type entry; :0#enlist ""];
+    if[depth>32;
+        if[report; .tst.discoveryError[p;"maximum directory depth exceeded";0b]];
+        :0#enlist ""];
 
-    / Normalize path to string
-    p: .resq.util.pathToString path;
-
-    / If path is a file with matching suffix, return it
-    if[p like ("*", suffix); if[.tst.safeIsFile p; :(enlist p)]];
-
-    / If path is not a directory, nothing more to find
-    if[not .tst.safeIsDir p; :0#enlist""];
-
-    / Get directory contents. `key` can signal on a bad entry; trap to a clean
-    / empty so one broken dir does not abort the entire run.
-    h: .resq.util.pathToHsym p;
-    contents: @[key; h; {[e] ()}];
-    if[() ~ contents; :0#enlist""];
-
-    / Filter out hidden files (starting with .)
-    contents: contents where not (string contents) like ".*";
-    if[0 = count contents; :0#enlist""];
-
-    / Build full paths - ensure we get a list of strings
-    fullPaths: {[base;name] b: .resq.util.pathToString base; b: $["/" = last b; b; b, "/"]; b, string name}[p] each contents;
-
-    / Separate files and directories (trapped predicates skip unreadable entries)
-    files: fullPaths where .tst.safeIsFile each fullPaths;
-    dirs: fullPaths where .tst.safeIsDir each fullPaths;
-
-    / Do NOT follow symlinked directories: a symlink cycle would rediscover the
-    / same test file under N loop paths (one file ran 17x before this). Standard
-    / tools (find, rg) skip symlinked dirs by default; we match that. Symlinked
-    / FILES are fine - only directory symlinks are dropped here.
-    dirs: dirs where not .tst.isSymlink each dirs;
-
-    / Find matching files
-    matchingFiles: files where files like ("*", suffix);
-
-    / Recurse into directories - use (,/) to join lists without flattening strings
-    (,/) (enlist matchingFiles), .tst.suffixMatchDepth[suffix;;depth+1]'[dirs]
+    names:string entry;
+    names:names where not names like ".*";
+    if[0=count names; :0#enlist ""];
+    base:$["/"=last p;p;p,"/"];
+    paths:base ,/: names;
+    entries:.tst.discoveryKey[report;0b;] each paths;
+    kinds:type each entries;
+    files:paths where (-11h=kinds) and paths like ("*",suffix);
+    / Follow symlinked files, but never descend into a directory cycle.
+    dirs:where 11h=kinds;
+    dirs:dirs where not .tst.isSymlink each paths dirs;
+    files,raze .tst.scanSuffix[suffix;depth+1;report;;]'[paths dirs;entries dirs]
  };

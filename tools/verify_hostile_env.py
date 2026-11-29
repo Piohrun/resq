@@ -122,6 +122,47 @@ def run_checked(command: list[str], environment: dict[str, str], cwd: Path) -> s
     return completed
 
 
+def verify_incomplete_discovery(project: Path, environment: dict[str, str]) -> None:
+    suite = project / "suite"
+    blocked = suite / "restricted tests"
+    hidden = suite / ".hidden"
+    blocked.mkdir(parents=True)
+    hidden.mkdir()
+    write_pass(suite / "test_visible.q", "visible")
+    write_pass(blocked / "test_hidden.q", "unavailable")
+    (suite / "cycle").symlink_to(suite, target_is_directory=True)
+    (suite / "hidden link").symlink_to(hidden, target_is_directory=True)
+    (suite / "dangling").symlink_to(project / "missing")
+
+    blocked.chmod(0)
+    hidden.chmod(0)
+    try:
+        if os.access(blocked, os.R_OK):
+            return  # A privileged account can still read mode-000 directories.
+        for flags in ([], ["-strict"], ["-strict", "-isolate"]):
+            completed = subprocess.run(
+                [str(ROOT / "bin/resq"), "test", str(suite), *flags, "-json", "-outDir", "out"],
+                cwd=project, env=environment, capture_output=True, text=True, timeout=30,
+                stdin=subprocess.DEVNULL, check=False,
+            )
+            expected_exit = 4 if "-strict" in flags else 0
+            if completed.returncode != expected_exit or str(blocked) not in completed.stdout:
+                raise RuntimeError(f"incomplete discovery {flags}: {completed.stdout}{completed.stderr}")
+            report = json.loads((project / "out/test-results.json").read_text(encoding="utf-8"))
+            validate(report)
+            if report["summary"]["passCount"] != 1:
+                raise RuntimeError(f"discovery lost or duplicated the readable test: {report['summary']}")
+            errors = [row for row in report["tests"] if row["status"] == "error"]
+            expected_paths = [str(blocked)] if expected_exit else []
+            if [row["description"] for row in errors] != expected_paths:
+                raise RuntimeError(f"wrong discovery errors for {flags}: {errors}")
+            if errors and errors[0]["suite"] != "FILE_LOAD_ERROR":
+                raise RuntimeError(f"incorrect error kind for {flags}: {errors}")
+    finally:
+        blocked.chmod(0o700)
+        hidden.chmod(0o700)
+
+
 def verify(q_executable: str) -> None:
     hostile_parent = Path(tempfile.mkdtemp(prefix="resq hostile ' ; dollar $ ["))
     try:
@@ -148,6 +189,8 @@ def verify(q_executable: str) -> None:
         environment.update(
             QBIN=str(q_wrapper), RESQ_Q_LOG=str(q_log), TMPDIR=str(hostile_parent)
         )
+
+        verify_incomplete_discovery(hostile_parent / "discovery", environment)
 
         # Symlinked install, explicit q binary, concurrent isolation, and every
         # machine reporter must all survive shell metacharacters in paths.

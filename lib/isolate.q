@@ -956,8 +956,13 @@
     records: {[table; i] table i}[errors] each til count errors;
     {[record]
         file: .tst.toString record`file;
-        msg: "Explicit test path failed discovery: ", file, " (", .tst.toString[record`error], ")";
-        .tst.isolate.errorRow[`FILE_LOAD_ERROR; file; msg]
+        msg: .tst.toString record`error;
+        if[record[`type]~`missing; msg: "Explicit test path failed discovery: ", file, " (", msg, ")"];
+        row: .tst.isolate.errorRow[`FILE_LOAD_ERROR;file;msg];
+        .tst.recordDiagnostic[`loading;`error;`loading;msg;
+            `file`errorType!(.tst.repoRelativePath file;record`type)];
+        row[`kind]:enlist `load;
+        row
     } each records
  };
 

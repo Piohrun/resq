@@ -1021,9 +1021,10 @@
     {[err]
         .tst.recordDiagnostic[`loading;`error;`loading;err`error;
             `file`errorType!(.tst.repoRelativePath err`file;err`type)];
+        / A discovery error identifies a directory, outside the test-file manifest.
         baseRow:`suite`description`status`message`time`failures`assertsRun`file`line`namespace`tags`output`kind!(
             `FILE_LOAD_ERROR;err`file;`error;err`error;0Nn;enlist err`error;0i;
-            .resq.util.pathToString err`file;0Ni;"";`symbol$();"";`load);
+            $[err[`type]~`discovery;"";.resq.util.pathToString err`file];0Ni;"";`symbol$();"";`load);
         toInsert:.tst.oneResultTable baseRow;
         `.resq.state.results upsert toInsert;
 
