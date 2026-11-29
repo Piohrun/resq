@@ -12,9 +12,8 @@
 / process.
 / .
 / What keeps the verdicts honest:
-/   - A function is mutated only when the definition in memory is, character
-/     for character, the definition in the file. Anything else is reported as
-/     unmatched rather than guessed at.
+/   - A live function must have the native source path and exact text of the
+/     target. An untraceable definition is reported as unmatched.
 /   - "Killed" needs proof that the mutant was in place: the child records the
 /     swap before a test can run. A process that failed for another reason
 /     (licence, startup) is retried and then reported as an error, never as a
@@ -387,6 +386,23 @@ if[not `parent in key `.tst.mutate; .tst.mutate.parent: 0b];
     "{[",args,"] .[",at,"; (`hits;",string[i],"); :; 1b]; (get[",at,"][`orig] ",string[i],")[",args,"]}"
  };
 
+/ q keeps the source path, line, and original text at the tail of a lambda's
+/ value. Dynamically evaluated text can have no source path. A native load
+/ resolves symlinks, so compare file identity when the spellings differ.
+.tst.mutate.sameSourceFile:{[origin;target]
+    if[(not 10h=type origin) or 0=count origin; :0b];
+    if[origin~target; :1b];
+    if[(not count target) or not "/"=first origin; :0b];
+    cmd: "(test ",.resq.util.shellQuote[origin]," -ef ",.resq.util.shellQuote[target]," && echo yes; true)";
+    (enlist "yes")~@[system; cmd; {[e] ()}]
+ };
+
+.tst.mutate.matches:{[live;plan;i]
+    parts:value live;
+    if[not (last parts)~plan[`texts] i; :0b];
+    .tst.mutate.sameSourceFile[first -3#parts; plan[`files] i]
+ };
+
 / Wrap target i so a call through its name is recorded, when the definition in
 / memory is the one the file holds.
 .tst.mutate.probe:{[st;i]
@@ -395,7 +411,7 @@ if[not `parent in key `.tst.mutate; .tst.mutate.parent: 0b];
     live: .tst.mutate.live name;
     if[live~s[`wrap] i; :()];
     if[not 100h=type live; :()];
-    if[not (last value live)~s[`plan;`texts] i;
+    if[not .tst.mutate.matches[live;s`plan;i];
         .[st; (`differs;i); :; 1b];
         :()];
     wrapper: @[value; .tst.mutate.wrapperText[st; i; ";" sv string (value live) 1]; {[e] ::}];
@@ -416,7 +432,7 @@ if[not `parent in key `.tst.mutate; .tst.mutate.parent: 0b];
     / Once the mutant is in place its text is no longer the file's, so this
     / also returns when there is nothing left to do.
     if[not 100h=type live; :()];
-    if[not (last value live)~s[`plan;`texts] 0; :()];
+    if[not .tst.mutate.matches[live;s`plan;0]; :()];
     if[(::)~s`mutantFn;
         r: .tst.mutate.compile[first (value live) 3; s[`plan]`mutated];
         if[not first r;
@@ -738,7 +754,7 @@ if[not `parent in key `.tst.mutate; .tst.mutate.parent: 0b];
 / One row per test file: whether it can be used, how long it took, and which
 / target functions it matched, found different, and called.
 .tst.mutate.baseline:{[testFiles;fns;workers;cap]
-    plan: `mode`names`texts`mutated`status!(`probe; fns`name; fns`text; ""; "");
+    plan: `mode`names`texts`files`mutated`status!(`probe; fns`name; fns`text; .tst.canonicalPath each fns`file; ""; "");
     n: count testFiles;
     .tst.mutate.probes: `files`plan`cap`next`results`secs!(
         testFiles; plan; cap; 0; n#enlist .tst.mutate.noChild[]; n#0f);
@@ -889,7 +905,7 @@ if[not `parent in key `.tst.mutate; .tst.mutate.parent: 0b];
     f: st[`mutants;`fnIdx] m;
     fileIdx: (st[`calledBy] f) st[`step] m;
     fn: st[`fns] f;
-    plan: `mode`names`texts`mutated`status!(`mutant; enlist fn`name; enlist fn`text; st[`mutants;`text] m; "");
+    plan: `mode`names`texts`files`mutated`status!(`mutant; enlist fn`name; enlist fn`text; enlist .tst.canonicalPath fn`file; st[`mutants;`text] m; "");
     / Generous next to the unmutated run, so only a real hang times out.
     secs: st[`cap]&"j"$ceiling 5+3*st[`base;`secs] fileIdx;
     .tst.mutate.runs[`running],: m;

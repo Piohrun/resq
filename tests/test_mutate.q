@@ -42,6 +42,10 @@
 .tst.testState.mut.withPlan:{[plan;body]
   path: .tst.testState.mut.scratch["plan"; enlist ""];
   status: path, ".status";
+  / These unit cases create functions with value, without a native source file.
+  / Real child and command tests below exercise native file identity.
+  .tst.mock[`.tst.mutate.sameSourceFile; {[origin;target] 1b}];
+  plan[`files]: (count plan`names)#enlist path;
   plan[`status]: status;
   (hsym `$path) set plan;
   loaded: .tst.mutate.loadPlan[`.tst.testState.mut.state; path];
@@ -1016,6 +1020,7 @@
     allocated: count .tst.isolate.allocated;
     probe: `mode`names`texts`mutated`status!(`probe; enlist `.rb.add; enlist "{[x;y] x+y}"; ""; "");
     mutant: `mode`names`texts`mutated`status!(`mutant; enlist `.rb.add; enlist "{[x;y] x+y}"; "{[x;y] x-y}"; "");
+    probe[`files]: mutant[`files]: enlist root,"/calc.q";
     `.tst.mutate.parent mock 1b;
     res: .tst.mutate.runBatch[root ,/: ("/test_pass.q"; "/test_fail.q"; "/test_pass.q"); (probe; probe; mutant); 60 60 60];
     left: count .tst.isolate.allocated;
@@ -2165,6 +2170,21 @@
     r: .tst.testState.mut.run[files; "src/calc.q:2 -tests tests/test_calc.q -mutation-min 100"];
     must[1 = r`code; "a survivor fails the gate: ", "\n" sv r`output];
     must[any (r`output) like "*is below the required 100%*"; "and says so: ", "\n" sv r`output];
+  };
+
+  skipIf[not .tst.testState.mut.canRun;
+         "identical function text in a different source file cannot pass a mutation gate"]{
+    fn: ".shop.quote:{[x] x+.shop.fee};";
+    files: ("src/real.q"; "src/copy.q"; "tests/test_quote.q")!(
+      (".shop.fee:1;";fn); (".shop.fee:40;";fn);
+      ("\\l src/real.q";".tst.desc[\"quote\"]{should[\"uses the loaded fee\"]{.shop.quote[3] musteq 4}};"));
+    r: .tst.testState.mut.run[files; "src/copy.q -mutation-min 100"];
+    r[`code] musteq 1;
+    r[`report;`summary;`notAssessed] musteq 2f;
+    r[`report;`summary;`killed] musteq 0f;
+    r: .tst.testState.mut.run[files; "src/real.q -mutation-min 100"];
+    r[`code] musteq 0;
+    r[`report;`summary;`killed] musteq 2f;
   };
 
   skipIf[not .tst.testState.mut.canRun;
