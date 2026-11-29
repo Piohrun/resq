@@ -75,4 +75,14 @@
     said["deleted members in leakapp"] musteq 1b;
     said["2 total (2 passed"] musteq 1b;
   };
+
+  should["exclude foreign sandbox_S_* namespaces from pollution snapshots while watching own sandbox"]{
+    `.sandbox_S_foreign_probe_1234.big set 1 2 3;
+    `.sandbox_S_own_probe_5678.val set 42;
+    watched: .tst.pollutionWatchedNamespaces `.sandbox_S_own_probe_5678;
+    .[set; (`.sandbox_S_foreign_probe_1234; (enlist `)!enlist (::)); {}];
+    .[set; (`.sandbox_S_own_probe_5678; (enlist `)!enlist (::)); {}];
+    (`sandbox_S_own_probe_5678 in watched) musteq 1b;
+    (`sandbox_S_foreign_probe_1234 in watched) musteq 0b;
+  };
  };

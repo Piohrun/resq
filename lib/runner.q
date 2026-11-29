@@ -287,12 +287,26 @@
     }'[onlyFlags; exList; nTotal # enlist skipReason]
  };
 
+/ Filter top-level namespaces watched by the pollution guard: skip framework
+/ namespaces and other test files' `.sandbox_S_*` namespaces (O(files * suites)
+/ overhead and memory retention), while keeping application namespaces and this
+/ spec's own sandbox.
+.tst.pollutionWatchedNamespaces:{[specNs]
+    ownStr: .tst.toString specNs;
+    own: $[0 = count ownStr; `; "." = first ownStr; `$1 _ ownStr; `$ownStr];
+    ns: (key `) except `q`Q`j`h`o`s`v`z`tst`resq`utl;
+    ns where {[own;n] (n = own) or not (string n) like "sandbox_S_*"}[own] each ns
+ };
+
 / Restore application namespaces after a spec. Kept separate from resource and
 / runtime cleanup so each stage can be trapped independently by the finalizer.
 .tst.finalizeSpecPollution:{[specTitle;pollutionGuard;namespaces;fullSnapshot]
     if[not pollutionGuard; :()];
     currentNamespaces: (key `) except `q`Q`j`h`o`s`v`z`tst`resq`utl;
-    newNamespaces: currentNamespaces except namespaces;
+    / Foreign test sandboxes that already existed before the spec are skipped
+    / in `namespaces`; do not report them as newly introduced by this spec.
+    newNamespaces: (currentNamespaces except namespaces) where
+        {not (string x) like "sandbox_S_*"} each currentNamespaces except namespaces;
     / q retains a top-level identifier after deletion, so clear non-trivial
     / values to :: and avoid warning forever about already-empty names.
     if[count newNamespaces;
@@ -609,10 +623,9 @@
     / just read stays valid for it.
     .tst.cwdAfterRestore: .tst.toString runCtx`cwd;
     specTitle: $[`title in key spec; spec`title; `];
+    specNs: $[`namespace in key spec; spec`namespace; `];
     pollutionGuard: $[`pollutionGuard in key `.tst.app; .tst.app.pollutionGuard; 1b];
-    namespaces: $[pollutionGuard; key `; `symbol$()];
-    if[pollutionGuard;
-        namespaces: namespaces except `q`Q`j`h`o`s`v`z`tst`resq`utl];
+    namespaces: $[pollutionGuard; .tst.pollutionWatchedNamespaces specNs; `symbol$()];
     fullSnapshot: $[pollutionGuard;
         namespaces!.tst.snapshotNamespaceValues each namespaces;
         ()!()];
