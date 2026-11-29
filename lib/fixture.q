@@ -150,18 +150,12 @@ loadFixtureDir:{[f;name]
     p: .resq.util.pathToString f;
     fixtureName: `$last "/" vs p;
 
-    dirLoaded: not ` ~ .tst.currentDirFixture;
-    if[not dirLoaded; .tst.saveDir[]];
-    / Note: q doesn't support multiline if blocks, so consolidate
     if[not fixtureName ~ .tst.currentDirFixture;
-        if[dirLoaded; .tst.removeDirVars `];
-        / Clear any previously loaded tables before switching fixtures
         origCtx: system "d";
         ctx: $[`context in key `.tst; .tst.context; origCtx];
-        / Switching namespace, clearing tables, and reading/parsing the database
-        / are one protected operation. Restore the caller's namespace before
-        / propagating any error -- q has no implicit finally block.
         outcome: .[{[ctx;p]
+              / The first load owns one snapshot until the host is restored.
+              $[count .tst.savedDir; .tst.removeDirVars `; .tst.saveDir[]];
               system "d ", string ctx;
               tbls: tables[];
               if[count tbls; ![ctx; (); 0b; tbls]];
@@ -170,7 +164,9 @@ loadFixtureDir:{[f;name]
             (ctx;p);
             {[e](1b;e)}];
         system "d ", string origCtx;
-        if[first outcome; '"Fixture load failed for '", p, "': ", last outcome];
+        if[first outcome;
+            .tst.restoreDir[];
+            '"Fixture load failed for '", p, "': ", last outcome];
         .tst.currentDirFixture: fixtureName
     ];
     / Return the fixture name (like other load functions)
@@ -241,9 +237,11 @@ removeDirVars:{
 
 restoreDir:{
   origCtx: system "d";
-  if[not ` ~ .tst.currentDirFixture; .tst.removeDirVars `; .tst.currentDirFixture: `];
   saved:.tst.savedDir;
   if[0=count saved; :()];
+  / A failed load can already have installed partition variables.
+  .tst.removeDirVars `;
+  .tst.currentDirFixture: `;
   ctx:saved`context;
   system "d ", string ctx;
   tbls:tables[];

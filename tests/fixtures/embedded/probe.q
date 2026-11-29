@@ -396,6 +396,19 @@ setenv[`TMPDIR;.host.beforeCwd];
     .host.check[0=result`exitCode;"host partition fixture run failed"];
     .host.check[(enlist 2016.01.02)~.Q.pv;"host partition filter changed"];
     .host.check[before~select from sometable;"host partition query changed"];
+    / A suite can catch a bad directory load and continue with a valid fixture.
+    broken:.host.beforeCwd,"/fixtures/broken";
+    .utl.ensureDir broken;
+    .host.write[broken,"/corrupt";enlist "invalid serialized object"];
+    .host.write[testPath;(
+        ".tst.desc[\"fallback\"]{should[\"recover\"]{";
+        "  err:@[.tst.fixture;`broken;{x}];";
+        "  (err like \"Fixture load failed*\") musteq 1b;";
+        "  must[`sometable in tables `.;\"host table missing after corrupt fixture\"];";
+        "  fixture `db; .Q.pv musteq enlist 2009.01.01}};")];
+    result:.resq.run[testPath;()!()];
+    .host.check[0=result`exitCode;"recovery from a corrupt fixture failed"];
+    .host.check[before~select from sometable;"host partition query changed after fixture retry"];
     / Data-only database loading also imports extensionless objects. A host
     / can change cwd after loading a database; restoring its table handles
     / must never treat that unrelated directory as the database root.
