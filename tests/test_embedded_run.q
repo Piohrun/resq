@@ -73,4 +73,38 @@
         must[0=code;output];
         must["NOROOT_OK" in "\n" vs output;output];
     };
+
+    should["support rootLoad and restore session settings even if finish fails"]{
+        wd:first system "mktemp -d ",.utl.shellQuote[.utl.tempRoot[],"/resq-emb-rootload-XXXXXXXX"];
+        .tst.registerCleanup[{system "rm -rf -- ",.utl.shellQuote x};enlist wd];
+        (hsym `$wd,"/test_root.q") 0: (
+            "rootNsSeen: system \"d\";";
+            ".tst.desc[\"rootLoad\"]{";
+            "  should[\"loads directly into root namespace\"]{";
+            "    rootNsSeen musteq `.;";
+            "    (legacyHelper 21) musteq 42;";
+            "    system \"P 4\";";
+            "    system \"c 15 60\";";
+            "  };";
+            " };");
+        (hsym `$wd,"/host.q") 0: (
+            "legacyHelper:{[x] x * 2};";
+            "system \"P 7\"; system \"c 25 80\";";
+            "system \"l \", ",(.tst.renderValueFull .resq.HOME,"/lib/init.q"),";";
+            "res: .resq.run[enlist \"test_root.q\"; enlist[`rootLoad]!enlist 1b];";
+            "if[not 0 = res`exitCode; '\"rootLoad run failed: \", res`frameworkError];";
+            "if[not (7i ~ system \"P\") and (25 80i ~ system \"c\"); '\"session settings not restored\"];";
+            "/ Simulate finish throwing before finalizeSpecResources: fallback restore must still recover P and c.";
+            ".resq.api.finish:{[a;b;c] '\"forced finish failure\"};";
+            "res2: .resq.run[enlist \"test_root.q\"; enlist[`rootLoad]!enlist 1b];";
+            "if[0 = res2`exitCode; '\"expected failure from finish\"];";
+            "if[not (7i ~ system \"P\") and (25 80i ~ system \"c\"); '\"fallback restore missed session settings\"];";
+            "-1 \"ROOTLOAD_OK\";";
+            "exit 0");
+        cmd:"cd ",.utl.shellQuote[wd]," && timeout -k 2 30 q host.q -q -e 1 > out.txt 2>&1; echo $?";
+        code:"J"$last system "sh -c ",.utl.shellQuote cmd;
+        output:"\n" sv read0 hsym `$wd,"/out.txt";
+        must[0=code;output];
+        must["ROOTLOAD_OK" in "\n" vs output;output];
+    };
 };

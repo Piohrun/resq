@@ -95,7 +95,7 @@
     (`labels;                   `.tst.app.labels;                   1b;0b;`run; "";                        `;                         `);
     (`finalDiffs;               `.tst.app.finalDiffs;               1b;0b;`test;"";                        `;                         `);
     (`finalDiffLimit;           `.tst.app.finalDiffLimit;           1b;0b;`test;"";                        `;                         `long);
-    (`rootLoad;                 `.tst.app.rootLoad;                 1b;0b;`test;"-root-load";              `;                         `);
+    (`rootLoad;                 `.tst.app.rootLoad;                 1b;1b;`test;"-root-load";              `;                         `);
     (`watchLoaders;             `.resq.config.watchLoaders;         1b;0b;`test;"";                        `;                         `);
     / Set on the command line only.
     / A child must load its file into the namespace the parent would have used:

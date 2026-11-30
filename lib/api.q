@@ -127,6 +127,12 @@
       }'[saved`callbackNames;saved`callbacks];
     errors,:@[{system x;()};"cd ",saved`cwd;{[e]enlist e}];
     errors,:@[{system x;()};"t ",string saved`timer;{[e]enlist e}];
+    errors,:raze {[command;was]
+        cur:@[system;enlist command;{[e](::)}];
+        if[was~cur;:()];
+        arg:" " sv {$[null x;"0N";string x]} each (),was;
+        @[{system x;()};command," ",arg;{[e]enlist e}]
+      }'[key saved`settings;value saved`settings];
     errors,:@[{system x;()};"d ",string saved`namespace;{[e]enlist e}];
     errors
  };
@@ -147,10 +153,12 @@
     if[not all (type each paths) in 10 -11h;'"resQ run: paths must be strings or symbols"];
     paths:.resq.util.pathToString each paths;
     if[any 0=count each paths;'"resQ run: paths must not be empty"];
-    saved:`namespaces`callbackNames`callbacks`cwd`timer`namespace!(
+    saved:`namespaces`callbackNames`callbacks`cwd`timer`settings`namespace!(
         get each `.tst`.utl`.resq;.resq.api.callbackNames;
         {@[{(1b;get x)};x;{[e](0b;::)}]} each .resq.api.callbackNames;
-        system "cd";system "t";system "d");
+        system "cd";system "t";
+        .tst.suiteSettings[`command]!.tst.settingState each .tst.suiteSettings`command;
+        system "d");
     restore:.resq.api.restore;
     finish:.resq.api.finish;
     resultFn:.resq.api.result;

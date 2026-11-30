@@ -46,7 +46,7 @@
 
   should["give the embedded API the settings marked for it"]{
     (asc .resq.api.allowed) mustmatch asc .tst.apiSettingNames;
-    `strict`runCoverage`covStatements`outDir mustin .resq.api.allowed;
+    `strict`runCoverage`covStatements`outDir`rootLoad mustin .resq.api.allowed;
     must[not `passOnly in .resq.api.allowed;"a setting not marked for the API is refused there"];
   };
 
