@@ -157,3 +157,55 @@
     .resqMockOrder.limits mustmatch `lo`hi!1 2;
   };
  };
+
+.tst.desc["spy, partialMock, and mockSequence target resolution and log safety"]{
+  should["return 0 calls for un-spied names even after recording 1-arg uniform calls"]{
+    .tst.testState.spyProto.fn: {[x] x * 2};
+    .tst.registerCleanup[{@[{![`.tst.testState.spyProto;();0b;enlist `fn]}; (); {}]}; enlist (::)];
+    .tst.spy[`.tst.testState.spyProto.fn; (::)];
+    (.tst.testState.spyProto.fn 5) musteq 10;
+    (.tst.callCount `.tst.testState.spyProto.fn) musteq 1;
+    / Missing key lookup in a non-empty calls dict used to return q's prototype
+    / (,`long$(), count 1) instead of 0.
+    (.tst.callCount `.tst.testState.spyProto.neverSpied) musteq 0;
+    (.tst.calledWith[`.tst.testState.spyProto.neverSpied; enlist 5]) musteq 0b;
+    (.tst.lastCall `.tst.testState.spyProto.neverSpied) mustmatch ();
+    / Clearing logs and calling again must start cleanly at 1 call.
+    .tst.clearSpyLogs[];
+    (.tst.callCount `.tst.testState.spyProto.fn) musteq 0;
+    (.tst.testState.spyProto.fn 7) musteq 14;
+    (.tst.callCount `.tst.testState.spyProto.fn) musteq 1;
+    (.tst.lastCall `.tst.testState.spyProto.fn) mustmatch enlist 7;
+  };
+
+  should["resolve unqualified names against .tst.context and root aliases in spy, partialMock, and mockSequence"]{
+    .tst.testState.mockCtx.cfg: `a`b!1 2;
+    .tst.testState.mockCtx.fn: {[x] x + 1};
+    .tst.registerCleanup[{@[{![`.tst.testState.mockCtx;();0b;`cfg`fn]}; (); {}]}; enlist (::)];
+    `.tst.context mock `.tst.testState.mockCtx;
+    .tst.partialMock[`cfg; enlist[`a]!enlist 99];
+    .tst.testState.mockCtx.cfg mustmatch `a`b!99 2;
+    .tst.spy[`fn; (::)];
+    (.tst.testState.mockCtx.fn 4) musteq 5;
+    (.tst.callCount `fn) musteq 1;
+    (.tst.callCount `.tst.testState.mockCtx.fn) musteq 1;
+    `fn mustHaveBeenCalledWith enlist 4;
+    `.tst.testState.mockCtx.fn mustHaveBeenCalledWith enlist 4;
+    .tst.mockSequence[`fn; 10 20];
+    (.tst.testState.mockCtx.fn 1) musteq 10;
+    (.tst.testState.mockCtx.fn 1) musteq 20;
+    .tst.restore[];
+    .tst.testState.mockCtx.cfg mustmatch `a`b!1 2;
+    (.tst.testState.mockCtx.fn 4) musteq 5;
+
+    / Root bindings addressed with or without leading .. share the same spy log.
+    `.tst.context mock `.;
+    `..resqRootSpyFn set {[x] x * 3};
+    .tst.registerCleanup[{@[{![`.;();0b;enlist `resqRootSpyFn]}; (); {}]}; enlist (::)];
+    .tst.spy[`resqRootSpyFn; (::)];
+    ((get `..resqRootSpyFn) 4) musteq 12;
+    (.tst.callCount `resqRootSpyFn) musteq 1;
+    (.tst.callCount `..resqRootSpyFn) musteq 1;
+    `..resqRootSpyFn mustHaveBeenCalledWith enlist 4;
+  };
+ };

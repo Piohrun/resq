@@ -80,15 +80,25 @@
     fqn in views `.
  };
 
-.tst.mock:{[name;newVal]
+/ Resolve a mock/spy target symbol with respect to .tst.context, normalizing
+/ root bindings to their absolute `..name spelling so `foo and `..foo share
+/ one backup, spy log, sequence, and restore record.
+.tst.resolveMockTarget:{[name]
     if[not -11h=type name; '"Mock name must be symbol"];
     if[null name; '"Mock name null"];
     fctx: @[get;`.tst.context;{` }];
     fqn: $[(string[name] like ".*") or fctx in ``.; name; ` sv fctx,name];
-    fqnStr: string fqn;
-    / q accepts both rootPrice and ..rootPrice for a root binding. Record
-    / its absolute name so every spelling shares the original and cleanup.
-    if[not "." in fqnStr; fqn: ` sv `.,fqn];
+    if[not "." in string fqn; fqn: ` sv `.,fqn];
+    fqn
+ };
+
+.tst.mock:{[name;newVal]
+    if[not -11h=type name; '"Mock name must be symbol"];
+    if[null name; '"Mock name null"];
+    fctx: @[get;`.tst.context;{` }];
+    rawFqn: $[(string[name] like ".*") or fctx in ``.; name; ` sv fctx,name];
+    fqnStr: string rawFqn;
+    fqn: .tst.resolveMockTarget name;
 
     / Validate - cannot mock system namespaces
     systemNs: `.q`.Q`.z`.h`.j`.tst`.resq`.utl;
@@ -128,10 +138,11 @@
  }
 
 .tst.partialMock:{[name;partialVal]
-    orig: @[get; name; {[n;e] '"partialMock target not defined: ", string n}[name]];
+    fqn: .tst.resolveMockTarget name;
+    orig: @[get; fqn; {[n;e] '"partialMock target not defined: ", string n}[name]];
     if[not 99h=type orig; '"partialMock only supports dictionaries"];
     if[not 99h=type partialVal; '"Partial value must be a dictionary"];
-    .tst.mock[name; orig, partialVal];
+    .tst.mock[fqn; orig, partialVal];
  }
 
 / Arity-indexed spy wrappers. Each template takes `name` as its first
@@ -171,26 +182,37 @@
  };
 
 .tst.spy:{[name;impl]
-    orig: @[get; name; {[n;e] '"Spy on undefined function: ", string n}[name]];
+    fqn: .tst.resolveMockTarget name;
+    orig: @[get; fqn; {[n;e] '"Spy on undefined function: ", string n}[name]];
     if[not (type orig) in 100 101 102 104 105h; '"Not a func"];
     if[impl~(::); impl:orig];
     arity: .tst.mockFuncArity orig;
     if[null arity; '"Not a func"];
     compiled: $[arity in key .tst.spyTemplates;
-                .tst.spyTemplates[arity] name;
+                .tst.spyTemplates[arity] fqn;
                 arity = 8;
-                .tst.spy8Wrapper name;
+                .tst.spy8Wrapper fqn;
                 '"Cannot spy on arity-", string[arity], " functions"
               ];
-    .tst.spyLog.impls[name]: impl;
-    .tst.spyLog.calls[name]: ();
-    .tst.mock[name; compiled];
+    .tst.spyLog.impls[fqn]: impl;
+    .tst.spyLog.calls[fqn]: ();
+    .tst.mock[fqn; compiled];
  }
 
-.tst.spyLogCallback:{[name;args] .tst.spyLog.calls[name],: enlist args }
-.tst.calledWith:{[name;args] args in .tst.spyLog.calls[name]}
-.tst.callCount:{[name] count .tst.spyLog.calls[name]}
-.tst.lastCall:{[name] last .tst.spyLog.calls[name]}
+.tst.spyLogCallback:{[name;args]
+    if[not name in key .tst.spyLog.calls; .tst.spyLog.calls[name]: ()];
+    .tst.spyLog.calls[name],: enlist args
+ }
+/ Return the recorded call list for a spied target, or () when absent.
+/ Direct indexing into a non-empty spyLog.calls dict returns q's missing-key
+/ prototype (e.g. ,`long$(), count 1) instead of an empty list.
+.tst.spyCallsFor:{[name]
+    fqn: .tst.resolveMockTarget name;
+    $[fqn in key .tst.spyLog.calls; .tst.spyLog.calls fqn; ()]
+ }
+.tst.calledWith:{[name;args] any {x ~ y}[args] each .tst.spyCallsFor name}
+.tst.callCount:{[name] count .tst.spyCallsFor name}
+.tst.lastCall:{[name] calls: .tst.spyCallsFor name; $[count calls; last calls; ()]}
 .tst.clearSpyLogs:{[] .tst.spyLog.calls: ()!()}
 
 .tst.restore:{[]
@@ -253,14 +275,15 @@
  }
 
 .tst.mockSequence:{[name;vals]
-    .tst.seqs[name]: vals;
-    orig: @[get; name; {[n;e] '"mockSequence target not defined: ", string n}[name]];
+    fqn: .tst.resolveMockTarget name;
+    orig: @[get; fqn; {[n;e] '"mockSequence target not defined: ", string n}[name]];
     r: .tst.mockFuncArity orig;
     if[(null r) or (r < 1j) or (r > 8j); '"mockSequence target is not a supported callable"];
+    .tst.seqs[fqn]: vals;
     argNames: `$"a",/:string til r;
     args: ";" sv string argNames;
-    wrapper: "{[",args,"] .tst.nextSeq[",(.tst.renderValueFull name),"]}";
-    .tst.mock[name; value wrapper];
+    wrapper: "{[",args,"] .tst.nextSeq[",(.tst.renderValueFull fqn),"]}";
+    .tst.mock[fqn; value wrapper];
  }
 
 .tst.nextSeq:{[name]

@@ -439,11 +439,12 @@ asserts[`mustAllocLessThan]:{[code;limitBytes]
  };
 
 asserts[`mustHaveBeenCalledWith]:{[name;args]
-  if[not name in key .tst.spyLog.calls;
+  fqn: .tst.resolveMockTarget name;
+  if[not fqn in key .tst.spyLog.calls;
     .tst.assertCondition[0b; "Function ", (.tst.toString name), " is not spied on."];
     :();
   ];
-  calls: .tst.spyLog.calls[name];
+  calls: .tst.spyLog.calls[fqn];
   / Use ~ match for complex args comparison
   found: any { x ~ y }[args] each calls;
   msg: "Expected ", (.tst.toString name), " to have been called with ",.tst.assertValueText args;
