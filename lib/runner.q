@@ -233,27 +233,13 @@
     .tst.pinRunSettings[];
  };
 
-/ The globals a configuration document can set, read from the function that
-/ sets them, so a setting added there is covered here.
-.tst.runSettingNames:{[]
-    src:last value .tst.applyCheckedConfig;
-    starts:where (src=".") and (prev src) in " \t\n;[(";
-    names:{[src;i]
-        tail:i _ src;
-        name:(sum mins tail in .Q.an,".")#tail;
-        $[":"=src i+count name;name;""]
-      }[src] each starts;
-    names:distinct names where 0<count each names;
-    `$names where any names like/: (".tst.app.*";".resq.config.*";".tst.output.*";".tst.coverage*")
- };
-
 / A test may call .tst.applyConfig or assign a run setting, and what it sets
 / must not outlive the test. -strict switched off this way let every later
 / test pass without an assertion and the run exit 0. The settings the run
 / started with are kept here and put back after each test.
 .tst.pinRunSettings:{[]
     if[`runSettings in key `.tst.app; :()];
-    names:.tst.runSettingNames[];
+    names:.tst.settingGlobals;
     held:{[name] @[{[n] (1b;get n)};name;{[e] (0b;::)}]} each names;
     defined:where first each held;
     .tst.app.runSettings:(names defined)!last each held defined;

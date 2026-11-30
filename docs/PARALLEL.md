@@ -78,6 +78,18 @@ Process isolation is not a security sandbox. Every worker inherits the invoking
 user's filesystem, environment, network, and credentials. Use workers only for
 trusted tests and size the count to the runner's memory and licence capacity.
 
+### `resq.json` and isolated children
+
+Each isolated child is a `resq test` of one file, started in the project
+directory, so it reads `resq.json` too. It takes from the file only what
+decides how tests are found and run (`strict`, `pollutionGuard`,
+`testFilePatterns`, `maxTestTime`, `rootLoad` and the like). Everything
+decided once for the whole run stays with the parent, which hands a child
+what it needs as options: gates (`snapshotGate`, `benchmarkGate`, coverage
+thresholds), reporters and `passOnly`, selection (`lastFailed`, shards) and
+the history files. A gate in `resq.json` is therefore evaluated once, on the
+whole run.
+
 ## Distributing further: CI-level sharding
 
 For scale beyond one machine — or to parallelize *across* the slowest file —

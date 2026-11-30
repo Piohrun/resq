@@ -700,7 +700,39 @@ applyConfig:{[cfg]
     .tst.applyCheckedConfig .tst.configAssessment cfg
  }
 
-/ Apply exactly the values checked by configAssessment.
+/ What a document's value becomes before it is stored (the `cast` column of
+/ lib/settings.q).
+settingValue:{[cast;v] $[cast~`long;"j"$v;cast~`text;.tst.toString v;v]}
+
+/ The settings a document does not simply assign: the value is put in the
+/ form the runner uses, or it switches another setting on. In the order they
+/ are applied.
+configHandlers:()!()
+configHandlers[`passOnly]:{[v] .tst.app.passOnly:v; if[v;.tst.app.quiet:1b];}
+configHandlers[`pluginFiles]:{[v]
+    .tst.app.pluginFiles:$[10h=type v;"," vs v;-11h=type v;enlist .tst.toString v;.tst.toString each (),v];}
+configHandlers[`labels]:{[v] .tst.app.labels:.tst.mergeLabels[.tst.app.labels;v];}
+configHandlers[`snapshotGate]:{[v] .tst.app.snapshotGate:v; if[v;.tst.app.snapshotAudit:1b];}
+configHandlers[`benchmarkBaseline]:{[v]
+    .tst.app.benchmarkBaseline:.tst.toString v;
+    if[count .tst.app.benchmarkBaseline;.tst.app.runPerformance:1b];}
+configHandlers[`benchmarkGate]:{[v] .tst.app.benchmarkGate:v; if[v;.tst.app.runPerformance:1b];}
+/ A positive line or completeness threshold needs statement coverage, as
+/ the -cov-lines-min and -cov-completeness-min flags do.
+configHandlers[`coverageLineMin]:{[v] .tst.app.coverageLineMin:v; if[0<v;.tst.coverageStatements:1b];}
+configHandlers[`coverageCompletenessMin]:{[v]
+    .tst.app.coverageCompletenessMin:v; if[0<v;.tst.coverageStatements:1b];}
+configHandlers[`covAttemptContexts]:{[v] .tst.coverageAttemptContexts:v; if[v;.tst.coverageContexts:1b];}
+configHandlers[`coverageBranchMin]:{[v] .tst.app.coverageBranchMin:v; if[0<v;.tst.coverageBranches:1b];}
+configHandlers[`coverageBranchCompletenessMin]:{[v]
+    .tst.app.coverageBranchCompletenessMin:v; if[0<v;.tst.coverageBranches:1b];}
+configHandlers[`coverageSources]:{[v] .tst.app.coverageSources:.tst.normalizeCoverageSources v;}
+configHandlers[`qNamespaceExports]:{[v] if[`setQNamespaceExports in key `.tst;.tst.setQNamespaceExports v];}
+configHandlers[`testFilePatterns]:{[v] .resq.config.testFilePatterns:.tst.normalizeTestFilePatterns v;}
+configHandlers[`watchLoaders]:{[v] .resq.config.watchLoaders:.tst.normalizeWatchLoaders v;}
+
+/ Apply exactly the values checked by configAssessment. Where each one goes
+/ is the `global` column of lib/settings.q.
 applyCheckedConfig:{[assessment]
     cfg:assessment`config;
     invalid:assessment`invalidKeys;
@@ -708,119 +740,14 @@ applyCheckedConfig:{[assessment]
     if[0 < count invalid;
         -1 "CONFIG WARNING: ignoring invalid value(s) for: ", ", " sv string invalid;
     ];
-    / ok[k] is true when key k is present AND passed validation.
-    ok:{[cfg;invalid;k] (k in key cfg) and not k in invalid}[cfg;invalid];
-
-    if[ok`describeOnly; .tst.app.describeOnly: cfg`describeOnly];
-    if[ok`xmlOutput; .tst.app.xmlOutput: cfg`xmlOutput];
-    if[ok`runPerformance; .tst.app.runPerformance: cfg`runPerformance];
-    if[ok`excludeSpecs; .tst.app.excludeSpecs: cfg`excludeSpecs];
-    if[ok`runSpecs; .tst.app.runSpecs: cfg`runSpecs];
-    if[ok`passOnly;
-        .tst.app.passOnly: cfg`passOnly;
-        if[cfg`passOnly; .tst.app.quiet: 1b]];
-    if[ok`exit; .tst.app.exit: cfg`exit];
-    if[ok`strict; .tst.app.strict: cfg`strict];
-    / qspec source-compatibility switch (musteq `=`, mustne `<>`).
-    if[ok`qspecCompat; .tst.app.qspecCompat: cfg`qspecCompat];
-    if[ok`covStatements; .tst.coverageStatements: cfg`covStatements];
-    if[ok`allowPartialLineCoverage;
-        .tst.app.allowPartialLineCoverage: cfg`allowPartialLineCoverage];
-    if[ok`failFast; .tst.app.failFast: cfg`failFast];
-    if[ok`failHard; .tst.app.failHard: cfg`failHard];
-    if[ok`pollutionGuard; .tst.app.pollutionGuard: cfg`pollutionGuard];
-    if[ok`expectationLineAnnotations;
-        .tst.app.expectationLineAnnotations: cfg`expectationLineAnnotations];
-    if[ok`randomOrder; .tst.app.randomOrder: cfg`randomOrder];
-    if[ok`seed; .tst.app.executionSeed: "j"$cfg`seed];
-    if[ok`lastFailed; .tst.app.lastFailed: cfg`lastFailed];
-    if[ok`failedFirst; .tst.app.failedFirst: cfg`failedFirst];
-    if[ok`strictPlugins;.tst.app.strictPlugins:cfg`strictPlugins];
-    if[ok`pluginFiles;
-        .tst.app.pluginFiles:$[10h=type cfg`pluginFiles;"," vs cfg`pluginFiles;
-            -11h=type cfg`pluginFiles;enlist .tst.toString cfg`pluginFiles;
-            .tst.toString each (),cfg`pluginFiles]];
-    if[ok`stateFile; .tst.app.stateFile: .tst.toString cfg`stateFile];
-    if[ok`shardIndex; .tst.app.shardIndex:"j"$cfg`shardIndex];
-    if[ok`shardCount; .tst.app.shardCount:"j"$cfg`shardCount];
-    if[ok`shardUnit;.tst.app.shardUnit:cfg`shardUnit];
-    if[ok`reportProfile;.tst.app.reportProfile:cfg`reportProfile];
-    if[ok`labels;.tst.app.labels:.tst.mergeLabels[.tst.app.labels;cfg`labels]];
-    if[ok`vcsProbe;.tst.app.vcsProbe:cfg`vcsProbe];
-    if[ok`finalDiffs;.tst.app.finalDiffs:cfg`finalDiffs];
-    if[ok`rootLoad;.tst.app.rootLoad:cfg`rootLoad];
-    if[ok`finalDiffLimit;.tst.app.finalDiffLimit:"j"$cfg`finalDiffLimit];
-    if[ok`quarantineNonBlocking;.tst.app.quarantineNonBlocking:cfg`quarantineNonBlocking];
-    if[ok`flakeProposals;.tst.app.flakeProposalsEnabled:cfg`flakeProposals];
-    if[ok`snapshotAudit;.tst.app.snapshotAudit:cfg`snapshotAudit];
-    if[ok`snapshotGate;
-        .tst.app.snapshotGate:cfg`snapshotGate;
-        if[cfg`snapshotGate;.tst.app.snapshotAudit:1b]];
-    if[ok`benchmarkBaseline;
-        .tst.app.benchmarkBaseline:.tst.toString cfg`benchmarkBaseline;
-        if[count .tst.app.benchmarkBaseline;.tst.app.runPerformance:1b]];
-    if[ok`benchmarkGate;
-        .tst.app.benchmarkGate:cfg`benchmarkGate;
-        if[cfg`benchmarkGate;.tst.app.runPerformance:1b]];
-    if[ok`benchmarkAcceptEnvironment;
-        .tst.app.benchmarkAcceptEnvironment:cfg`benchmarkAcceptEnvironment];
-    if[ok`benchmarkAlphaPercent;.tst.app.benchmarkAlphaPercent:"j"$cfg`benchmarkAlphaPercent];
-    if[ok`benchmarkEffectMin;.tst.app.benchmarkEffectMin:"j"$cfg`benchmarkEffectMin];
-    if[ok`benchmarkMinSamples;.tst.app.benchmarkMinSamples:"j"$cfg`benchmarkMinSamples];
-    if[ok`flakeHistoryFile;.tst.app.flakeHistoryFile:.tst.toString cfg`flakeHistoryFile];
-    if[ok`quarantineFile;.tst.app.quarantineFile:.tst.toString cfg`quarantineFile];
-    if[ok`flakeProposalFile;.tst.app.flakeProposalFile:.tst.toString cfg`flakeProposalFile];
-    if[ok`flakeEvidenceMin;.tst.app.flakeEvidenceMin:"j"$cfg`flakeEvidenceMin];
-    if[ok`flakeFailureMin;.tst.app.flakeFailureMin:"j"$cfg`flakeFailureMin];
-    if[ok`flakeWindow;.tst.app.flakeWindow:"j"$cfg`flakeWindow];
-
-    if[ok`fuzzLimit; .tst.output.fuzzLimit: cfg`fuzzLimit];
-    if[ok`maxTestTime; .tst.app.maxTestTime: cfg`maxTestTime];
-    if[ok`reportLimit; .tst.output.reportLimit: cfg`reportLimit];
-    if[ok`reportListLimit; .tst.output.reportListLimit: cfg`reportListLimit];
-    if[ok`coverageMin; .tst.app.coverageMin: cfg`coverageMin];
-    if[ok`coverageFunctionMin; .tst.app.coverageFunctionMin: cfg`coverageFunctionMin];
-    / A positive line or completeness threshold needs statement coverage, as
-    / the -cov-lines-min and -cov-completeness-min flags do.
-    if[ok`coverageLineMin;
-        .tst.app.coverageLineMin: cfg`coverageLineMin;
-        if[0 < cfg`coverageLineMin; .tst.coverageStatements: 1b]];
-    if[ok`coverageCompletenessMin;
-        .tst.app.coverageCompletenessMin: cfg`coverageCompletenessMin;
-        if[0 < cfg`coverageCompletenessMin; .tst.coverageStatements: 1b]];
-    if[ok`covBranches;.tst.coverageBranches:cfg`covBranches];
-    if[ok`covContexts;.tst.coverageContexts:cfg`covContexts];
-    if[ok`covAttemptContexts;
-        .tst.coverageAttemptContexts:cfg`covAttemptContexts;
-        if[cfg`covAttemptContexts;.tst.coverageContexts:1b]];
-    if[ok`coverageContextMax;
-        .tst.coverageContextMax:"j"$cfg`coverageContextMax];
-    if[ok`coverageContextEntryMax;
-        .tst.coverageContextEntryMax:"j"$cfg`coverageContextEntryMax];
-    if[ok`coverageBranchMin;
-        .tst.app.coverageBranchMin:cfg`coverageBranchMin;
-        if[0<cfg`coverageBranchMin;.tst.coverageBranches:1b]];
-    if[ok`coverageBranchCompletenessMin;
-        .tst.app.coverageBranchCompletenessMin:cfg`coverageBranchCompletenessMin;
-        if[0<cfg`coverageBranchCompletenessMin;.tst.coverageBranches:1b]];
-    if[ok`coverageSources;
-        .tst.app.coverageSources: .tst.normalizeCoverageSources cfg`coverageSources];
-
-    if[ok`qNamespaceExports;
-        if[`setQNamespaceExports in key `.tst;
-            .tst.setQNamespaceExports cfg`qNamespaceExports
-        ];
-    ];
-
-    if[ok`fmt; .resq.config.fmt: cfg`fmt];
-    if[ok`outDir; .resq.config.outDir: cfg`outDir];
-
-    if[ok`diffLargeTableThreshold; .resq.config.diffLargeTableThreshold: cfg`diffLargeTableThreshold];
-    if[ok`diffHugeTableThreshold; .resq.config.diffHugeTableThreshold: cfg`diffHugeTableThreshold];
-    if[ok`testFilePatterns;
-        .resq.config.testFilePatterns:.tst.normalizeTestFilePatterns cfg`testFilePatterns];
-    if[ok`watchLoaders;
-        .resq.config.watchLoaders:.tst.normalizeWatchLoaders cfg`watchLoaders];
+    names:(key cfg) except invalid;
+    special:(key .tst.configHandlers) inter names;
+    / Plain assignments first: a setting that switches another one on is then
+    / not undone by that one's own key (`covStatements: false` beside a
+    / positive coverageLineMin still measures statements).
+    rows:select from .tst.settings where config,name in names,not name in special,not null global;
+    {[row;v] row[`global] set .tst.settingValue[row`cast;v]}'[rows;cfg rows`name];
+    {[cfg;name] .tst.configHandlers[name] cfg name}[cfg] each special;
  }
 
 

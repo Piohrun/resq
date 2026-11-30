@@ -42,6 +42,19 @@ Codes 2 (CONFIG_ERROR) and 5 (PARTIAL) were removed — no code path emits them.
 - `skip` - skipped expectation
 - `pending` - pending placeholder expectation
 
+### Settings
+
+`lib/settings.q` holds one row for each setting of a run. Add a setting there
+first: the row says which global holds it, whether `resq.json` and
+`.resq.run` may set it, whether an isolated child reads it from `resq.json`
+(`test` scope) or is handed it by its parent (`run` scope), which option
+forwards it to a child, and under which name the report shows it. The config
+applier (`lib/config.q`), `.resq.api.allowed`, `.tst.isolate.childArgv`,
+`.tst.selectedConfig` and the settings put back after each test read the
+table. `lib/cli.q` declares the command-line syntax and help, and each option
+writes a global of the table; `tests/test_settings.q` fails when the two, or
+the config rules, disagree.
+
 ### `.resq.util` - Utilities
 Low-level utilities and loader. resQ reads nothing from `.utl`, which belongs
 to qutil and to many teams' own code. For test code written against the old

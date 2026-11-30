@@ -44,6 +44,18 @@ All notable changes to the **resQ** project will be documented in this file.
   the seeds being left unmeasured, and a function that is not measured behaves
   the same before and after.
 
+### Changed
+
+- `lib/settings.q` declares each setting of a run once: the global that
+  holds it, whether `resq.json` and `.resq.run` may set it, whether an
+  isolated child takes it from the file or from its parent, the option that
+  forwards it, and its name in the report. The config applier, the embedded
+  API's option list, the arguments of an isolated child, the report's
+  `run.config` and the settings restored after each test are read from that
+  table. They were six lists kept in step by hand. Across 10,216 generated
+  command lines and 3,462 `resq.json` documents the settings applied are the
+  same as before, apart from the fixes listed below.
+
 ### Fixed
 
 - Coverage measured no function that had a tab-indented line or blanks at the
@@ -94,6 +106,22 @@ All notable changes to the **resQ** project will be documented in this file.
   file. Each is now a `CLI ERROR` naming the commands the option applies to.
 - `resq mutate` exited 0 when a plugin ended q before any mutant ran. The
   launcher's premature-exit guard covers mutation.
+- A gate or a report switch set in `resq.json` was applied a second time
+  inside every isolated child: `passOnly` made each child report nothing, and
+  `snapshotGate` and `benchmarkGate` judged one file's share, so
+  `resq test -isolate` exited 1 on passing tests and `resq mutate` ended with
+  "no test file passes on its own". A child now takes the settings of the
+  whole run from its parent and reads from `resq.json` only how tests are
+  found and run.
+- `resq.json` and the command line were each checked alone. `lastFailed` in
+  the file with `-failed-first` ran as `-last-failed`; `shardCount` in the
+  file with `-shard-index 2` was refused as if the count were 1, and with
+  `-report-profile results` it was accepted. The settings in force are
+  checked together.
+- The report's `run.config` left out `coverageStatements`,
+  `coverageBranches` and `annotationEnabled`.
+- An integer option given as 9223372036854775807, q's infinity, was accepted
+  and then refused by each isolated child. It is refused on the command line.
 - `resq cover` measures code a test file loads through a loader of its own
   (a function that calls `system "l ..."`, as team codebases do). Only
   `\l`, `system "l ..."` in the test file and `.utl.require` were watched,

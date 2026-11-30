@@ -501,35 +501,20 @@
 / Parent reporter/lifecycle/isolation options are deliberately absent.
 .tst.isolate.childArgv:{[file; wd]
     argv: (.tst.isolate.qExe; .resq.HOME, "/resq.q"; "-q"), .tst.isolate.qRuntimeFlags[], ("test"; file);
-    argv: .tst.isolate.appendValue[argv; "-only";
-        .tst.isolate.serializeValues @[get; `.tst.app.runSpecs; ()]];
-    argv: .tst.isolate.appendValue[argv; "-exclude";
-        .tst.isolate.serializeValues @[get; `.tst.app.excludeSpecs; ()]];
-    argv: .tst.isolate.appendValue[argv; "-tag";
-        .tst.isolate.serializeValues @[get; `.tst.app.tagFilter; ()]];
-    argv: .tst.isolate.appendValue[argv; "-exclude-tag";
-        .tst.isolate.serializeValues @[get; `.tst.app.excludeTagFilter; ()]];
-    argv: .tst.isolate.appendFlag[argv; "-strict"; @[get; `.tst.app.strict; 0b]];
-    argv: .tst.isolate.appendFlag[argv; "-perf"; @[get; `.tst.app.runPerformance; 0b]];
-    argv: .tst.isolate.appendFlag[argv; "-fail-fast"; @[get; `.tst.app.failFast; 0b]];
-    argv: .tst.isolate.appendFlag[argv; "-fail-hard"; @[get; `.tst.app.failHard; 0b]];
-    argv: .tst.isolate.appendFlag[argv; "-qspec-compat"; @[get; `.tst.app.qspecCompat; 0b]];
-    / A child must load its file into the namespace the parent would have used:
-    / without this, bin/qspec -isolate sandboxed files that qspec loads in root.
-    argv: .tst.isolate.appendFlag[argv; "-qspec-discovery"; @[get; `.tst.app.qspecDiscovery; 0b]];
-    argv: .tst.isolate.appendFlag[argv; "-root-load"; @[get; `.tst.app.rootLoad; 0b]];
+    / A setting the child takes as it stands is forwarded from the `child`
+    / column of lib/settings.q: a flag when it is on, a value when it has one.
+    argv:{[argv;pair]
+        held:pair 1;
+        $[-1h=type held;.tst.isolate.appendFlag[argv;pair 0;held];
+            .tst.isolate.appendValue[argv;pair 0;.tst.isolate.serializeValues held]]
+      }/[argv;.tst.childSettingOptions[]];
     argv: .tst.isolate.appendFlag[argv; "-no-line-annotations";
         not @[get; `.tst.app.expectationLineAnnotations; 1b]];
-    argv: .tst.isolate.appendValue[argv; "-maxTestTime"; @[get; `.tst.app.maxTestTime; 0]];
-    argv: .tst.isolate.appendValue[argv; "-fuzzLimit"; @[get; `.tst.output.fuzzLimit; 0]];
-    argv: .tst.isolate.appendFlag[argv; "-quiet"; @[get; `.tst.app.quiet; 0b]];
-    argv: .tst.isolate.appendFlag[argv; "-random-order"; @[get; `.tst.app.randomOrder; 0b]];
     if[1b~@[get;`.tst.app.randomOrder;0b];
         argv:.tst.isolate.appendValue[argv;"-seed";@[get;`.tst.app.executionSeed;0j]]];
     / A file that failed as a whole last time (a timeout, a kill, a load error)
     / has no failed test on record to select: its child runs all of it.
     argv:.tst.isolate.appendFlag[argv;"-last-failed";.tst.lastFailedSelects[] and not .tst.rerunWholeFile file];
-    argv:.tst.isolate.appendFlag[argv;"-failed-first";@[get;`.tst.app.failedFirst;0b]];
     argv:.tst.isolate.appendValue[argv;"-state-file";.tst.isolate.privateRerunPath wd];
     / The parent is the sole durable flake-history writer. Give every child
     / private scratch paths so concurrent workers cannot race, while propagating
@@ -538,8 +523,6 @@
     argv:.tst.isolate.appendValue[argv;"-flake-history";wd,"/flake-history.json"];
     argv:.tst.isolate.appendValue[argv;"-flake-proposal-file";wd,"/quarantine-proposals.json"];
     argv:.tst.isolate.appendValue[argv;"-quarantine-file";.tst.quarantineManifestPath[]];
-    argv:.tst.isolate.appendFlag[argv;"-quarantine-non-blocking";
-        @[get;`.tst.app.quarantineNonBlocking;0b]];
     / Children publish reference/declaration fragments, but never gate their
     / necessarily partial per-file inventories. The aggregate parent gates.
     argv:.tst.isolate.appendFlag[argv;"-snapshot-audit";

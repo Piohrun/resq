@@ -804,26 +804,11 @@
     $[10h=type got;enlist got;0h=type got;got;()]
  };
 
-.tst.selectedConfig:{[]
-    names:`strict`quiet`failFast`failHard`passOnly`describeOnly`pollutionGuard,
-        `runCoverage`coverageStatements`coverageMin`coverageFunctionMin,
-        `coverageLineMin`coverageCompletenessMin`allowPartialLineCoverage,
-        `runPerformance`maxTestTime`isolate`isolateWorkers`isolateTimeout,
-        `qspecCompat`annotationEnabled`reportFormats`reportProfile`vcsProbe`runSpecs`excludeSpecs,
-        `randomOrder`executionSeed`lastFailed`failedFirst`stateFile`shardIndex`shardCount`shardUnit,
-        `quarantineNonBlocking`flakeProposalsEnabled`flakeHistoryFile`quarantineFile,
-        `flakeProposalFile`flakeEvidenceMin`flakeFailureMin`flakeWindow,
-        `tagFilter`excludeTagFilter`coverageSources`strictPlugins`pluginFiles,
-        `benchmarkBaseline`benchmarkGate`benchmarkAcceptEnvironment,
-        `benchmarkAlphaPercent`benchmarkEffectMin`benchmarkMinSamples;
-    names,:`coverageBranches`coverageBranchMin`coverageBranchCompletenessMin;
-    appKeys:key `.tst.app;
-    present:names where names in appKeys;
-    cfg:present!(get each {` sv (`.tst.app;x)} each present);
-    rcfg:key `.resq.config;
-    extra:`fmt`outDir inter rcfg;
-    cfg,(extra!(get each {` sv (`.resq.config;x)} each extra))
- };
+/ The settings in force, as the report's run.config: the `report` column of
+/ lib/settings.q. A hand-written list here named the coverage modes and the
+/ line-annotation switch under globals nothing writes, so the report left
+/ them out.
+.tst.selectedConfig:{[] .tst.reportedSettings[]};
 
 .tst.runOutputDir:{[]
     @[get;`.tst.app.runOutputDir;{.resq.config.outDir}]

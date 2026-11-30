@@ -360,7 +360,9 @@ if[(count .tst.cli.optionTokens)<>count distinct .tst.cli.optionTokens;'"duplica
             preTokens[numericValuePositions badIndex], ": ", numericTexts badIndex];
 
     numericValues: {"J"$x} each numericTexts;
-    nullIntegers: where null numericValues;
+    / 9223372036854775807 is q's infinity, not a number an isolated child can
+    / be handed: it reads -seed 0W and refuses it.
+    nullIntegers: where (null numericValues) or numericValues in 0W -0W;
     if[count nullIntegers;
         badIndex: first nullIntegers;
         numericValuePositions: valuePositions where numericMask;
@@ -400,8 +402,10 @@ if[(count .tst.cli.optionTokens)<>count distinct .tst.cli.optionTokens;'"duplica
         "j"$@[get;`.tst.app.flakeWindow;20j];"j"$options`flakeWindow];
     if[effectiveWindow<effectiveEvidence;
         :.tst.cli.error "flake-window must be greater than or equal to flake-evidence-min"];
-    shardIndex:$[10h=type options`shardIndex;0j;"j"$options`shardIndex];
-    shardCount:$[10h=type options`shardCount;1j;"j"$options`shardCount];
+    / The half that is not on the command line is the one in force, as for
+    / the flake window above: resq.json may hold it.
+    shardIndex:$[10h=type options`shardIndex;"j"$@[get;`.tst.app.shardIndex;0j];"j"$options`shardIndex];
+    shardCount:$[10h=type options`shardCount;"j"$@[get;`.tst.app.shardCount;1j];"j"$options`shardCount];
     if[shardIndex>=shardCount;
         :.tst.cli.error "shard-index must be less than shard-count"];
     enumProblem:.tst.cli.enumError[options;shardCount];
@@ -553,20 +557,17 @@ initCLI:{[parsed]
     .tst.cli.applyOption'[writes;options writes`name];
     reportNames:`junit`xunit`json;
     .tst.app.reportFormats:reportNames where options reportNames;
-    if[options`passOnly;.tst.app.passOnly:1b;.tst.app.quiet:1b];
+    / An option that switches another setting on does it as its key in
+    / resq.json does: one handler for both.
+    {[options;name] if[1b~options name;.tst.configHandlers[name] 1b]}[options] each `passOnly`snapshotGate`benchmarkGate;
     if[options`junit;.resq.config.fmt:`junit;.tst.app.xmlOutput:1b];
     if[options`xunit;.resq.config.fmt:`xunit;.tst.app.xmlOutput:1b];
     if[options`json;.resq.config.fmt:`json;.tst.app.xmlOutput:0b];
     .tst.app.exitImmediately:1b~options`exit;
     if[options`noquit;.tst.app.exit:0b];
     if[options`exit;.tst.app.exit:1b];
-    if[options`snapshotGate;.tst.app.snapshotGate:1b;.tst.app.snapshotAudit:1b];
-    if[options`benchmarkGate;.tst.app.benchmarkGate:1b;.tst.app.runPerformance:1b];
-    if[count options`benchmarkBaseline;
-        .tst.app.benchmarkBaseline:options`benchmarkBaseline;
-        .tst.app.runPerformance:1b];
-    if[99h=type options`labels;
-        .tst.app.labels:.tst.mergeLabels[.tst.app.labels;options`labels]];
+    if[count options`benchmarkBaseline;.tst.configHandlers[`benchmarkBaseline] options`benchmarkBaseline];
+    if[99h=type options`labels;.tst.configHandlers[`labels] options`labels];
     if[count options`mutationPlan;
         if[not .tst.mutate.startChild[`.tst.mutate.child;options`mutationPlan];
             -2 "resQ ERROR: unreadable mutation plan: ",options`mutationPlan;

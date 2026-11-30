@@ -7,7 +7,8 @@
 .resq.require .resq.HOME,"/lib/runner.q";
 .resq.api.active:0b;
 .resq.api.appDefaults:get `.tst.app;
-.resq.api.allowed:`strict`qspecCompat`failFast`runPerformance`runSpecs`excludeSpecs`testFilePatterns`maxTestTime`fuzzLimit`randomOrder`seed`runCoverage`coverageSources`covStatements`covBranches`outDir;
+/ The settings an embedding application may pass: the `api` column of lib/settings.q.
+.resq.api.allowed:.tst.apiSettingNames;
 / The same handlers the runner watches between suites. The shorter list used
 / here before left a test's .z.pw (the authentication hook), .z.pi, .z.vs and
 / .z.zd installed in the host.

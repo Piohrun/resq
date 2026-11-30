@@ -146,9 +146,19 @@ if[count .tst.configLoadProblems; .resq.configFailure .tst.configLoadProblems];
         {[e] .resq.configFailure enlist "resq.json could not be checked: ",e}];
     .resq.config.validationWarnings:checked`warnings;
     if[count checked`warnings;.resq.configFailure checked`warnings];
+    / An isolated child takes the settings of the whole run from the options
+    / its parent starts it with. Read from resq.json a second time, a gate or
+    / a report switch applied inside each child: passOnly made every child
+    / report nothing, snapshotGate and benchmarkGate judged one file's share.
+    / The child keeps the default of each such setting: what the file says
+    / about them is the parent's to apply.
+    if[.resq.isolatedChild;
+        parentOnly:.tst.runScopeSettingNames inter key checked`config;
+        checked[`config;parentOnly]:.tst.defaultConfig parentOnly];
     @[.tst.applyCheckedConfig;checked;
         {[e] .resq.configFailure enlist "resq.json could not be applied: ",e}];
  };
+.resq.isolatedChild:any .z.x in raze {("-",x;"--",x)} each first exec aliases from .tst.cli.spec where name=`isolateChild;
 .resq.applyBootConfig .resq.bootConfig;
 .resq.labelEnvironmentError:.tst.applyEnvironmentLabels[];
 if[count .resq.labelEnvironmentError;
@@ -196,6 +206,10 @@ if[.resq.underProject;
     .resq.cli[`options]: (.resq.cli`options), .resq.cliPathNames!.resq.fromStart each (.resq.cli`options) .resq.cliPathNames];
 
 .tst.initCLI .resq.cli;
+/ resq.json and the command line have each been checked alone. Together they
+/ are the settings of this run.
+.resq.settingConflicts:.tst.settingConflicts[];
+if[count .resq.settingConflicts; .resq.rejectCLI first .resq.settingConflicts];
 / Plugin and compatibility initialization can execute application code.
 / Mutation loads plugins too, and a q that ends there has assessed nothing.
 if[.resq.cli[`mode] in `test`cover`mutate; .resq.armExitGuard[]];
