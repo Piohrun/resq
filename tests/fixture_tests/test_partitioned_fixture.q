@@ -146,4 +146,35 @@
         "  };";" };");
     .tst.testState.partFix.passesInBothModes[dir;"test_switch.q";2];
   };
+
+  should["distinguish directory fixtures with the same basename and restore root domains on switch"]{
+    if[not .tst.testState.partFix.canRun; :must[1b; "q or timeout unavailable"]];
+    dir:.tst.testState.partFix.project[];
+    (hsym `$dir,"/build_extra.q") 0: (
+        "`:case1/hdb/t1/ set ([] a: 1 2 3);";
+        "`:case2/hdb/t1/ set ([] a: 99 100);";
+        "`:fixtures/plain/p/ set ([] n: 7 8);";
+        "exit 0");
+    built:"J"$last system "sh -c ",.utl.shellQuote
+        "cd ",.utl.shellQuote[dir]," && timeout -k 2 30 q build_extra.q -q < /dev/null > build_extra.log 2>&1; echo $?";
+    must[0=built;"extra fixtures built"];
+    (hsym `$dir,"/test_basename_and_switch.q") 0: (
+        "`..sym set `appA`appB;";
+        ".ff.dir: system \"cd\";";
+        ".tst.desc[\"same basename and root domain restoration on switch\"]{";
+        "  should[\"loads case2/hdb instead of reusing case1/hdb\"]{";
+        "    .tst.loadFixtureDir[.ff.dir,\"/case1/hdb\";`];";
+        "    (t1`a) mustmatch 1 2 3;";
+        "    .tst.loadFixtureDir[.ff.dir,\"/case2/hdb\";`];";
+        "    (t1`a) mustmatch 99 100;";
+        "  };";
+        "  should[\"restores root sym when switching to a fixture with no sym domain\"]{";
+        "    fixture `pdb;";
+        "    (get `..sym) mustmatch `x`y`z;";
+        "    fixture `plain;";
+        "    (p`n) mustmatch 7 8;";
+        "    (get `..sym) mustmatch `appA`appB;";
+        "  };";" };");
+    .tst.testState.partFix.passesInBothModes[dir;"test_basename_and_switch.q";2];
+  };
  };

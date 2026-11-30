@@ -25,6 +25,8 @@ ensureFixtureRegistry:{[]
 testFilePath:{[parts] ` sv (` vs .resq.util.pathToHsym .tst.tstPath)[0],parts};
 
 currentDirFixture: `
+/ Normalized source directory of the loaded directory fixture.
+currentDirFixtureSource: ""
 / Where the loaded directory fixture left q's working directory.
 currentDirFixturePath: ""
 savedDir: ()!()
@@ -210,8 +212,9 @@ loadFixtureDir:{[f;name]
     fixtureName: `$last "/" vs p;
     origCtx: system "d";
     ctx: .tst.dirNamespace[];
+    sourcePath: .resq.util.normalizePath $[(0 < count p) and "/" = first p; p; (system "cd"), "/", p];
 
-    if[(fixtureName ~ .tst.currentDirFixture) and count .tst.savedDir;
+    if[(sourcePath ~ .tst.currentDirFixtureSource) and (count .tst.savedDir) and ctx ~ .tst.savedDir`context;
         / Loaded by an earlier test of this suite. The runner puts the
         / working directory back after every test, and q reads a partition
         / relative to it; a test's leak check may have taken root's copy of
@@ -241,6 +244,7 @@ loadFixtureDir:{[f;name]
         '"Fixture load failed for '", p, "': ", last outcome];
     .tst.dirMirrorDomains ctx;
     .tst.currentDirFixture: fixtureName;
+    .tst.currentDirFixtureSource: sourcePath;
     .tst.currentDirFixturePath: system "cd";
     / Return the fixture name (like other load functions)
     fixtureName ^ name
@@ -306,16 +310,26 @@ saveDir:{
  }
 
 / Take the loaded fixture out of its namespace before the next one loads:
-/ the names its load created and every table. Names it replaced keep the
-/ fixture's value until the next load or the restore writes them.
+/ drop names and tables it created, and put back any names or root domains
+/ it temporarily replaced so the next fixture sees a clean host state.
 dirUnload:{[]
   saved: .tst.savedDir;
   ctx: saved`context;
   .tst.removeDirVars `;
   .tst.dirDrop[ctx; saved`introduced];
   .tst.dirDrop[ctx; .tst.dirTables ctx];
-  / Root's copies of the enumeration domains this fixture brought in.
+  replaced: saved`replaced;
+  if[count replaced; (.tst.dirQualify[ctx; key replaced]) set' value replaced];
+  / Root's copies of the enumeration domains this fixture brought in, and
+  / any pre-existing root domains it shadowed.
   .tst.dirDrop[`.; saved`rootIntroduced];
+  rootReplaced: saved`rootReplaced;
+  if[count rootReplaced; (.tst.dirQualify[`.; key rootReplaced]) set' value rootReplaced];
+  saved[`introduced]: `symbol$();
+  saved[`replaced]: ()!();
+  saved[`rootIntroduced]: `symbol$();
+  saved[`rootReplaced]: ()!();
+  .tst.savedDir: saved;
  }
 
 / Explicit vars win; ` or (::) means "whatever is loaded now" (as in qspec).
@@ -335,6 +349,7 @@ restoreDir:{
   / A failed load can already have installed partition variables.
   .tst.dirUnload[];
   .tst.currentDirFixture: `;
+  .tst.currentDirFixtureSource: "";
   .tst.currentDirFixturePath: "";
   ctx:saved`context;
   / Restore the live table handles and metadata. Opening this directory as
