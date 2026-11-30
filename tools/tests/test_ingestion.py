@@ -12,7 +12,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 from resq_to_tables import table_contract  # noqa: E402
 from review_corpus import coverage_artifact, scale_report  # noqa: E402
-from verify_ingestion_contract import verify  # noqa: E402
+from verify_ingestion_contract import mutation_artifact, verify  # noqa: E402
 
 
 class IngestionTests(unittest.TestCase):
@@ -80,3 +80,29 @@ class IngestionTests(unittest.TestCase):
             set(payload["tables"]),
             set(schema["properties"]["tables"]["required"]),
         )
+
+    def test_mutation_ingestion_paired_and_standalone(self) -> None:
+        report = scale_report(1)
+        mutation = mutation_artifact(report)
+        paired = table_contract(report, mutation=mutation)
+        self.assertTrue(paired["source"]["mutationIncluded"])
+        self.assertEqual(1, len(paired["tables"]["mutationRuns"]))
+        self.assertEqual(report["run"]["id"], paired["tables"]["mutationRuns"][0]["runId"])
+        self.assertEqual(mutation["runId"], paired["tables"]["mutationRuns"][0]["mutationRunId"])
+        self.assertEqual(2, len(paired["tables"]["mutants"]))
+        self.assertEqual(">=", paired["tables"]["mutants"][1]["original"])
+        self.assertEqual(">", paired["tables"]["mutants"][1]["mutated"])
+
+        standalone = table_contract(None, mutation=mutation)
+        self.assertTrue(standalone["source"]["mutationIncluded"])
+        self.assertFalse(standalone["source"]["coverageIncluded"])
+        self.assertEqual(mutation["runId"], standalone["source"]["runId"])
+        self.assertEqual(1, len(standalone["tables"]["runs"]))
+        self.assertEqual(1, len(standalone["tables"]["mutationRuns"]))
+        self.assertEqual(2, len(standalone["tables"]["mutants"]))
+
+        with self.assertRaisesRegex(ValueError, "at least one of report or mutation"):
+            table_contract(None)
+        bad = dict(mutation, kind="other")
+        with self.assertRaisesRegex(ValueError, "resq-mutation-report"):
+            table_contract(report, mutation=bad)

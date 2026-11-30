@@ -373,6 +373,18 @@ def render_dashboard() -> str:
         description="Opt-in per-test coverage attribution (-cov-contexts): which "
                     "test contexts produced how many hits, by metric kind."))
 
+    section("Mutation testing")
+    place(12, 8, lambda i, g: timeseries_panel(
+        i, "mutation_trend", g, unit="percent", maximum=100,
+        colors={"mutation_score": CATEGORY["blue"],
+                "covered_mutation_score": CATEGORY["aqua"]},
+        description="Overall and covered-function mutation scores across runs "
+                    "loaded with --mutation."))
+    place(12, 8, lambda i, g: table_panel(
+        i, "surviving_mutants", g,
+        description="Mutants that survived the test suite in the latest mutation "
+                    "run, with original and mutated source snippets."))
+
     def variable(name: str, label: str, key: str) -> dict:
         # The query must be the SQL target object: the Scenes frontend feeds a
         # plain string to the datasource as an empty query, which returns a

@@ -129,6 +129,61 @@ def populated_report() -> dict[str, Any]:
     return report
 
 
+def mutation_artifact(report: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "schemaVersion": 1,
+        "kind": "resq-mutation-report",
+        "framework": "resQ",
+        "frameworkVersion": report["frameworkVersion"],
+        "runId": "run_" + "9" * 32,
+        "generatedAt": report["run"]["finishedAt"],
+        "labels": dict(report["run"].get("labels", {})),
+        "ci": dict(report["run"].get("ci", {})),
+        "vcs": dict(report["run"].get("vcs", {})),
+        "sources": {"src/pricing.q": "a" * 64},
+        "summary": {
+            "mutants": 2,
+            "killed": 1,
+            "timedOut": 0,
+            "survived": 1,
+            "notCovered": 0,
+            "notAssessed": 0,
+            "score": 50.0,
+            "coveredScore": 50.0,
+        },
+        "testFiles": [{"file": "tests/test_pricing.q", "usable": True, "reason": ""}],
+        "filesChanged": [],
+        "mutants": [
+            {
+                "id": 0,
+                "file": "src/pricing.q",
+                "line": 4,
+                "column": 12,
+                "function": ".pricing.total",
+                "mutator": "arithmetic",
+                "description": "`+` replaced with `-`",
+                "status": "killed",
+                "killedBy": "tests/test_pricing.q",
+                "original": "+",
+                "mutated": "-",
+            },
+            {
+                "id": 1,
+                "file": "src/pricing.q",
+                "line": 7,
+                "column": 10,
+                "function": ".pricing.total",
+                "mutator": "comparison",
+                "description": "`>=` replaced with `>`",
+                "status": "survived",
+                "killedBy": "",
+                "original": ">=",
+                "mutated": ">",
+            },
+        ],
+    }
+
+
 def replace_run(value: Any, old: str, new: str) -> Any:
     if isinstance(value, str):
         return value.replace(old, new)
@@ -165,7 +220,8 @@ def assert_loaded(connection: Any, dialect: str, payloads: list[dict[str, Any]])
         "benchmark_history", "benchmark_verdicts", "coverage_trend",
         "coverage_completeness", "coverage_files_latest", "quarantine_debt",
         "quarantined_tests", "diagnostics_trend", "deployment_host",
-        "deploy_annotations", "coverage_context",
+        "deploy_annotations", "coverage_context", "mutation_trend",
+        "surviving_mutants",
     ):
         if not results[key]:
             raise AssertionError(f"{dialect}: dashboard query {key} returned no fixture rows")
@@ -275,18 +331,20 @@ def verify_postgres(dsn: str, empty: dict[str, Any], populated: dict[str, Any]) 
         connection.close()
 
 
-def verify_cli(report: dict[str, Any], coverage: dict[str, Any]) -> None:
+def verify_cli(report: dict[str, Any], coverage: dict[str, Any], mutation: dict[str, Any]) -> None:
     with tempfile.TemporaryDirectory(prefix="resq-ingestion-cli-") as raw:
         root = Path(raw)
         report_path, coverage_path = root / "report.json", root / "coverage.json"
+        mutation_path = root / "mutation.json"
         database, tables_path = root / "warehouse.sqlite", root / "tables.json"
         report_path.write_text(json.dumps(report, allow_nan=False), encoding="utf-8")
         coverage_path.write_text(json.dumps(coverage, allow_nan=False), encoding="utf-8")
+        mutation_path.write_text(json.dumps(mutation, allow_nan=False), encoding="utf-8")
         completed = subprocess.run(
             [
                 sys.executable, str(ROOT / "tools/resq_ingest.py"), str(report_path),
-                "--coverage", str(coverage_path), "--sqlite", str(database),
-                "--tables-out", str(tables_path),
+                "--coverage", str(coverage_path), "--mutation", str(mutation_path),
+                "--sqlite", str(database), "--tables-out", str(tables_path),
             ],
             check=False, capture_output=True, text=True, timeout=30,
         )
@@ -295,9 +353,13 @@ def verify_cli(report: dict[str, Any], coverage: dict[str, Any]) -> None:
         normalized = json.loads(tables_path.read_text(encoding="utf-8"))
         if normalized["source"]["runId"] != report["run"]["id"]:
             raise AssertionError("reference ingestion command changed run identity")
+        if not normalized["source"]["mutationIncluded"]:
+            raise AssertionError("reference ingestion command did not mark mutationIncluded")
         with contextlib.closing(sqlite3.connect(database)) as connection:
             if connection.execute("SELECT COUNT(*) FROM resq_runs").fetchone()[0] != 1:
                 raise AssertionError("reference ingestion command did not commit one run")
+            if connection.execute("SELECT COUNT(*) FROM resq_mutants").fetchone()[0] != len(mutation["mutants"]):
+                raise AssertionError("reference ingestion command did not commit mutants")
 
 
 def verify_assets() -> None:
@@ -353,10 +415,11 @@ def verify(postgres_dsn: str | None = None) -> None:
     empty = table_contract(empty_report)
     report = populated_report()
     coverage = coverage_artifact(report)
-    populated = table_contract(report, coverage)
+    mutation = mutation_artifact(report)
+    populated = table_contract(report, coverage, mutation)
     verify_assets()
     verify_sqlite(empty, populated)
-    verify_cli(report, coverage)
+    verify_cli(report, coverage, mutation)
     if postgres_dsn:
         verify_postgres(postgres_dsn, empty, populated)
 

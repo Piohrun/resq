@@ -10,12 +10,13 @@
     "kind": {"const": "resq-ingestion-tables"},
     "source": {
       "type": "object",
-      "required": ["reportSchemaVersion", "frameworkVersion", "runId", "coverageIncluded"],
+      "required": ["reportSchemaVersion", "frameworkVersion", "runId", "coverageIncluded", "mutationIncluded"],
       "properties": {
         "reportSchemaVersion": {"const": 2},
         "frameworkVersion": {"type": "string"},
         "runId": {"type": "string", "pattern": "^run_[0-9a-f]{32}$"},
-        "coverageIncluded": {"type": "boolean"}
+        "coverageIncluded": {"type": "boolean"},
+        "mutationIncluded": {"type": "boolean"}
       },
       "additionalProperties": false
     },
@@ -25,7 +26,8 @@
       "required": [
         "runs", "tests", "attempts", "benchmarks", "diagnostics",
         "coverageRuns", "coverageFiles", "coverageFunctions", "coverageSites",
-        "coverageEdges", "coverageContexts", "coverageContextMetrics"
+        "coverageEdges", "coverageContexts", "coverageContextMetrics",
+        "mutationRuns", "mutants"
       ],
       "properties": {
         "runs": {"type": "array", "minItems": 1, "maxItems": 1, "items": {"$ref": "#/$defs/run"}},
@@ -39,7 +41,9 @@
         "coverageSites": {"type": "array", "items": {"$ref": "#/$defs/coverageSite"}},
         "coverageEdges": {"type": "array", "items": {"$ref": "#/$defs/coverageEdge"}},
         "coverageContexts": {"type": "array", "items": {"$ref": "#/$defs/coverageContext"}},
-        "coverageContextMetrics": {"type": "array", "items": {"$ref": "#/$defs/coverageContextMetric"}}
+        "coverageContextMetrics": {"type": "array", "items": {"$ref": "#/$defs/coverageContextMetric"}},
+        "mutationRuns": {"type": "array", "maxItems": 1, "items": {"$ref": "#/$defs/mutationRun"}},
+        "mutants": {"type": "array", "items": {"$ref": "#/$defs/mutant"}}
       }
     }
   },
@@ -122,6 +126,45 @@
     "coverageContextMetric": {
       "type": "object", "required": ["runId", "coverageContextKey", "metricId", "kind", "hits"],
       "properties": {"runId": {"type": "string"}, "coverageContextKey": {"type": "string"}, "metricId": {"type": "string"}, "kind": {"type": "string"}, "hits": {"type": "integer", "minimum": 0}},
+      "additionalProperties": true
+    },
+    "mutationRun": {
+      "type": "object",
+      "required": ["runId", "mutationRunId", "generatedAt", "mutants", "killed", "timedOut", "survived", "notCovered", "notAssessed", "filesChangedCount"],
+      "properties": {
+        "runId": {"type": "string", "pattern": "^run_[0-9a-f]{32}$"},
+        "mutationRunId": {"type": "string", "pattern": "^run_[0-9a-f]{32}$"},
+        "generatedAt": {"type": "string"},
+        "mutants": {"type": "integer", "minimum": 0},
+        "killed": {"type": "integer", "minimum": 0},
+        "timedOut": {"type": "integer", "minimum": 0},
+        "survived": {"type": "integer", "minimum": 0},
+        "notCovered": {"type": "integer", "minimum": 0},
+        "notAssessed": {"type": "integer", "minimum": 0},
+        "score": {"type": ["number", "null"], "minimum": 0, "maximum": 100},
+        "coveredScore": {"type": ["number", "null"], "minimum": 0, "maximum": 100},
+        "filesChangedCount": {"type": "integer", "minimum": 0}
+      },
+      "additionalProperties": true
+    },
+    "mutant": {
+      "type": "object",
+      "required": ["runId", "mutantKey", "mutantId", "file", "line", "column", "function", "mutator", "description", "status", "killedBy", "original", "mutated"],
+      "properties": {
+        "runId": {"type": "string", "pattern": "^run_[0-9a-f]{32}$"},
+        "mutantKey": {"type": "string"},
+        "mutantId": {"type": "integer", "minimum": 0},
+        "file": {"type": "string"},
+        "line": {"type": "integer", "minimum": 0},
+        "column": {"type": "integer", "minimum": 0},
+        "function": {"type": "string"},
+        "mutator": {"type": "string"},
+        "description": {"type": "string"},
+        "status": {"type": "string"},
+        "killedBy": {"type": "string"},
+        "original": {"type": "string"},
+        "mutated": {"type": "string"}
+      },
       "additionalProperties": true
     }
   }

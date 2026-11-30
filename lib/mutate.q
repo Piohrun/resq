@@ -1077,19 +1077,53 @@ if[not `parent in key `.tst.mutate; .tst.mutate.parent: 0b];
     `vcs`sources!(.tst.vcsState[root;"no"]; (`$.tst.mutate.display each files keep)!digests keep)
  };
 
+/ Exact source slice before and after the mutation within one function's text.
+/ Falls back to the full mutated text when a synthetic fixture does not preserve
+/ surrounding affixes.
+.tst.mutate.snippet:{[origText;mutText;at;upto]
+    if[(not 10h=type origText) or not 10h=type mutText; :(""; "")];
+    nOrig: count origText;
+    nMut: count mutText;
+    lo: 0 | (nOrig & "j"$at);
+    hi: lo | (nOrig & "j"$upto);
+    origSlice: (hi - lo) # lo _ origText;
+    suffixLen: nOrig - hi;
+    mutHi: nMut - suffixLen;
+    sameAffix: (lo <= nMut) and (mutHi >= lo) and
+        ((lo # origText) ~ lo # mutText) and
+        $[suffixLen = 0; 1b; (hi _ origText) ~ mutHi _ mutText];
+    mutSlice: $[sameAffix; (mutHi - lo) # lo _ mutText; mutText];
+    (origSlice; mutSlice)
+ };
+
+.tst.mutate.newRunId:{[]
+    root: .resq.util.normalizePath system "cd";
+    host: getenv `HOSTNAME;
+    if[0 = count host; host: $[`firstCommandLine in key `.tst; .tst.firstCommandLine "hostname 2>/dev/null"; ""]];
+    "run_", .tst.stableHashText[string[.z.p], "\n", root, "\n", host, "\nmutate"]
+ };
+
 .tst.mutate.writeJson:{[mutants;fns;base;summary;changes]
     / q creates the directory when it writes the file.
     out: .resq.util.normalizePath @[get; `.resq.config.outDir; "."];
     prov: @[get; `.tst.mutate.provenanceRecord; {[e] .tst.mutate.noProvenance[]}];
-    doc: `schemaVersion`kind`framework`frameworkVersion`generatedAt`vcs`sources`summary`testFiles`filesChanged`mutants!(
+    runId: .tst.mutate.newRunId[];
+    labels: $[`normalizeLabels in key `.tst;
+        .tst.normalizeLabels @[get; `.tst.app.labels; {()!()}]; ()!()];
+    ci: $[`ciContext in key `.tst; .tst.ciContext[];
+        `provider`pipelineId`jobName`actor`url!("none";"";"";"";"")];
+    doc: `schemaVersion`kind`framework`frameworkVersion`runId`generatedAt`labels`ci`vcs`sources`summary`testFiles`filesChanged`mutants!(
         1j; "resq-mutation-report"; "resQ"; .tst.toString @[get; `.resq.VERSION; {"unknown"}];
-        .tst.isoTimestamp .z.p; prov`vcs; prov`sources; summary;
+        runId; .tst.isoTimestamp .z.p; labels; ci; prov`vcs; prov`sources; summary;
         {[r] `file`usable`reason!(.tst.mutate.display r`file; r`usable; r`why)} each base;
         {[c] `path`change`mutants!(c`path; string c`change; c`mutants)} each changes;
         {[fns;i;m]
-            `id`file`line`column`function`mutator`description`status`killedBy!(
+            origText: fns[`text] m`fnIdx;
+            snips: .tst.mutate.snippet[origText; m`text; m`at; m`upto];
+            `id`file`line`column`function`mutator`description`status`killedBy`original`mutated!(
                 i; .tst.mutate.display fns[`file] m`fnIdx; m`line; m`col; string fns[`name] m`fnIdx;
-                string m`family; m`note; string m`status; .tst.mutate.display m`killedBy)
+                string m`family; m`note; string m`status; .tst.mutate.display m`killedBy;
+                snips 0; snips 1)
         }[fns]'[til count mutants; mutants]);
     path: out,"/mutation-report.json";
     (hsym `$path) 0: enlist .tst.output.strictJson doc;

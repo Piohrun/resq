@@ -1595,6 +1595,10 @@
     must[1 = doc`schemaVersion; "schema version one"];
     doc[`framework] mustmatch "resQ";
     doc[`frameworkVersion] mustmatch .tst.toString .resq.VERSION;
+    must[(doc`runId) like "run_*"; "mutation report must emit runId"];
+    must[36 = count doc`runId; "runId must follow run_<32hex> format"];
+    must[99h = type doc`labels; "mutation report must emit labels object"];
+    must[(99h = type doc`ci) and `provider in key doc`ci; "mutation report must emit ci context"];
     must[(doc[`summary]`mutants) = 12; "the summary is included"];
     must[(doc[`summary]`score) = 22.2; "with the score"];
     (doc[`testFiles]`file) mustmatch ("tests/t.q"; "tests/u.q");
@@ -1609,6 +1613,8 @@
     one[`description] mustmatch "`*` replaced with `%`";
     one[`status] mustmatch "killed";
     one[`killedBy] mustmatch "tests/t.q";
+    must[`original in key one; "mutant entry must include original snippet"];
+    must[`mutated in key one; "mutant entry must include mutated snippet"];
     (doc[`mutants]`status) mustmatch string .tst.testState.mut.reportMutants[]`status;
     changed: doc`filesChanged;
     (changed`path) mustmatch ("applied"; "src/a.q"; "data/x.csv"; "notes.txt"; "out/log.txt");
@@ -1634,6 +1640,26 @@
     must[1 = doc`schemaVersion; "still schema version one"];
     doc[`vcs] mustmatch `sha`branch`dirty`status!(40#"a"; "main"; 0b; "ok");
     doc[`sources] mustmatch (enlist `$"src/a.q")!enlist 64#"b";
+  };
+
+  should["emit exact original and mutated slices plus labels in mutation-report.json"]{
+    .tst.testState.mut.capture[];
+    marker: .tst.testState.mut.scratch["marker"; enlist ""];
+    dir: .utl.normalizePath .tst.static.getDir[marker], "/reports";
+    `.resq.config.outDir mock dir;
+    `.tst.app.labels mock `environment`service!("ci"; "pricing");
+    fnText: "{[x] $[x >= 0; x + 1; 0]}";
+    fns: ([] name:enlist `.p.calc; file:enlist "src/calc.q"; line:enlist 1; col:enlist 9; text:enlist fnText);
+    gen: .tst.mutate.generate[fnText; `comparison`arithmetic];
+    m: update fnIdx:0, line:1, col:10, status:`survived, killedBy:enlist "" from gen;
+    .tst.mutate.writeJson[m; fns; .tst.testState.mut.reportBase; .tst.mutate.summary m; .tst.mutate.noChanges[]];
+    doc: .j.k raze read0 hsym `$dir, "/mutation-report.json";
+    .tst.testState.mut.drop marker;
+    doc[`labels] mustmatch `environment`service!("ci"; "pricing");
+    geRow: first (doc`mutants) where (doc[`mutants]`original) ~\: ">=";
+    must[(geRow`mutated) in (enlist ">"; "<="; enlist "<"); "unexpected mutated operator: ", geRow`mutated];
+    plusRow: first (doc`mutants) where (doc[`mutants]`original) ~\: enlist "+";
+    plusRow[`mutated] mustmatch enlist "-";
   };
 
   should["take the commit before the mutants run, and each mutated file's SHA-256"]{

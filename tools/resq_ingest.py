@@ -35,8 +35,12 @@ def ingest_postgres(dsn: str, payload: dict[str, Any]) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("report", type=Path, help="full/results/telemetry resQ report-v2 JSON")
+    parser.add_argument(
+        "report", nargs="?", type=Path,
+        help="full/results/telemetry resQ report-v2 JSON (optional when --mutation is given)",
+    )
     parser.add_argument("--coverage", type=Path, help="optional detailed coverage.json")
+    parser.add_argument("--mutation", type=Path, help="optional mutation-report.json")
     destination = parser.add_mutually_exclusive_group(required=True)
     destination.add_argument("--sqlite", type=Path, help="SQLite database path")
     destination.add_argument("--postgres-dsn", help="psycopg connection string")
@@ -44,9 +48,10 @@ def main() -> int:
     args = parser.parse_args()
     connection: Any | None = None
     try:
-        report = read_json(args.report)
+        report = read_json(args.report) if args.report else None
         coverage = read_json(args.coverage) if args.coverage else None
-        payload = table_contract(report, coverage)
+        mutation = read_json(args.mutation) if args.mutation else None
+        payload = table_contract(report, coverage, mutation)
         if args.tables_out:
             args.tables_out.parent.mkdir(parents=True, exist_ok=True)
             args.tables_out.write_text(

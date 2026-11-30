@@ -215,6 +215,41 @@ CREATE TABLE IF NOT EXISTS resq_coverage_context_metrics (
   PRIMARY KEY (run_id, coverage_context_key, metric_id),
   FOREIGN KEY (coverage_context_key) REFERENCES resq_coverage_contexts (coverage_context_key)
 );
+CREATE TABLE IF NOT EXISTS resq_mutation_runs (
+  run_id TEXT NOT NULL,
+  mutation_run_id TEXT NOT NULL,
+  generated_at TIMESTAMPTZ NOT NULL,
+  mutants BIGINT NOT NULL,
+  killed BIGINT NOT NULL,
+  timed_out BIGINT NOT NULL,
+  survived BIGINT NOT NULL,
+  not_covered BIGINT NOT NULL,
+  not_assessed BIGINT NOT NULL,
+  score DOUBLE PRECISION,
+  covered_score DOUBLE PRECISION,
+  files_changed_count BIGINT NOT NULL,
+  raw_payload JSONB NOT NULL,
+  PRIMARY KEY (run_id),
+  FOREIGN KEY (run_id) REFERENCES resq_runs (run_id)
+);
+CREATE TABLE IF NOT EXISTS resq_mutants (
+  run_id TEXT NOT NULL,
+  mutant_key TEXT NOT NULL,
+  mutant_id BIGINT NOT NULL,
+  file_path TEXT NOT NULL,
+  line BIGINT NOT NULL,
+  column_number BIGINT NOT NULL,
+  function_name TEXT NOT NULL,
+  mutator TEXT NOT NULL,
+  description TEXT NOT NULL,
+  status TEXT NOT NULL,
+  killed_by TEXT NOT NULL,
+  original TEXT NOT NULL,
+  mutated TEXT NOT NULL,
+  raw_payload JSONB NOT NULL,
+  PRIMARY KEY (mutant_key),
+  FOREIGN KEY (run_id) REFERENCES resq_mutation_runs (run_id)
+);
 
 -- query:services — Services
 SELECT DISTINCT service AS __text, service AS __value FROM resq_runs WHERE service <> '' ORDER BY service;
@@ -472,3 +507,19 @@ JOIN resq_coverage_context_metrics AS m
 WHERE (:'service' = '' OR r.service = :'service') AND (:'environment' = '' OR r.environment = :'environment') AND (:'branch' = '' OR r.vcs_branch = :'branch')
 GROUP BY r.finished_at, c.context_id, c.test_id, t.status, m.kind
 ORDER BY r.finished_at, c.context_id, m.kind;
+
+-- query:mutation_trend — Mutation score over time
+SELECT r.finished_at AS time, m.score AS mutation_score,
+       m.covered_score AS covered_mutation_score
+FROM resq_mutation_runs AS m JOIN resq_runs AS r ON r.run_id = m.run_id
+WHERE (:'service' = '' OR r.service = :'service') AND (:'environment' = '' OR r.environment = :'environment') AND (:'branch' = '' OR r.vcs_branch = :'branch')
+ORDER BY r.finished_at;
+
+-- query:surviving_mutants — Surviving mutants (latest run)
+SELECT m.file_path, m.line, m.function_name, m.mutator, m.description,
+       m.original, m.mutated
+FROM resq_mutants AS m JOIN resq_runs AS r ON r.run_id = m.run_id
+WHERE (:'service' = '' OR r.service = :'service') AND (:'environment' = '' OR r.environment = :'environment') AND (:'branch' = '' OR r.vcs_branch = :'branch') AND m.status = 'survived' AND r.finished_at = (
+    SELECT MAX(r2.finished_at) FROM resq_runs AS r2
+    JOIN resq_mutation_runs AS m2 ON m2.run_id = r2.run_id WHERE (:'service' = '' OR r2.service = :'service') AND (:'environment' = '' OR r2.environment = :'environment') AND (:'branch' = '' OR r2.vcs_branch = :'branch'))
+ORDER BY m.file_path, m.line, m.mutant_id LIMIT 50;

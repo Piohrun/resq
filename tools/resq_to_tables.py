@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Normalize a resQ report and optional coverage artifact into joinable tables."""
+"""Normalize a resQ report and optional coverage/mutation artifacts into joinable tables."""
 
 from __future__ import annotations
 
 import argparse
 import copy
+import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -15,57 +17,136 @@ from coverage_contract import validate_coverage_artifact
 
 
 SCHEMA_VERSION = 2
+RUN_ID_PATTERN = re.compile(r"^run_[0-9a-f]{32}$")
 
 
 def execution_id(row: dict[str, Any]) -> str:
     return str(row.get("caseId") or row["testId"])
 
 
+def validate_mutation_report(mutation: Any) -> dict[str, Any]:
+    if not isinstance(mutation, dict):
+        raise ValueError("mutation report: expected JSON object")
+    if mutation.get("schemaVersion") != 1 or mutation.get("kind") != "resq-mutation-report":
+        raise ValueError("mutation report: expected schemaVersion 1 resq-mutation-report")
+    summary = mutation.get("summary")
+    if not isinstance(summary, dict):
+        raise ValueError("mutation report: missing summary object")
+    for key in ("mutants", "killed", "timedOut", "survived", "notCovered", "notAssessed"):
+        value = summary.get(key)
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            raise ValueError(f"mutation report: summary.{key} must be a non-negative integer")
+    mutants = mutation.get("mutants")
+    if not isinstance(mutants, list):
+        raise ValueError("mutation report: mutants must be an array")
+    if "runId" in mutation and mutation["runId"]:
+        if not isinstance(mutation["runId"], str) or not RUN_ID_PATTERN.fullmatch(mutation["runId"]):
+            raise ValueError("mutation report: invalid runId")
+    return mutation
+
+
+def mutation_run_id(mutation: dict[str, Any]) -> str:
+    declared = mutation.get("runId")
+    if isinstance(declared, str) and RUN_ID_PATTERN.fullmatch(declared):
+        return declared
+    seed = f"{mutation.get('generatedAt', '')}\n{mutation.get('vcs', {}).get('sha', '')}\n{len(mutation.get('mutants', []))}"
+    return "run_" + hashlib.md5(seed.encode("utf-8")).hexdigest()
+
+
 def table_contract(
-    report: dict[str, Any], coverage: dict[str, Any] | None = None,
-    *, contract_version: int = SCHEMA_VERSION,
+    report: dict[str, Any] | None,
+    coverage: dict[str, Any] | None = None,
+    mutation: dict[str, Any] | None = None,
+    *,
+    contract_version: int = SCHEMA_VERSION,
 ) -> dict[str, Any]:
     if contract_version not in {1, SCHEMA_VERSION}:
         raise ValueError(f"unsupported table contract version: {contract_version}")
-    validate(report)
+    if report is None and mutation is None:
+        raise ValueError("at least one of report or mutation must be provided")
+    if coverage is not None and report is None:
+        raise ValueError("coverage ingestion requires a report-v2 JSON document")
+    if report is not None:
+        validate(report)
     if coverage is not None:
         validate_coverage_artifact(coverage, report)
-    run = report["run"]
-    run_id = str(run["id"])
-    summary = report["summary"]
-    labels = run.get("labels", {})
+    if mutation is not None:
+        validate_mutation_report(mutation)
 
-    runs = [
-        {
-            "runId": run_id,
-            "startedAt": run["startedAt"],
-            "finishedAt": run["finishedAt"],
-            "durationSeconds": run["durationSeconds"],
-            "frameworkVersion": report["frameworkVersion"],
-            "hostname": run["hostname"],
-            "qVersion": run["qVersion"],
-            "os": run["os"],
-            "testCount": summary["testCount"],
-            "passCount": summary["passCount"],
-            "failCount": summary["failCount"],
-            "errorCount": summary["errorCount"],
-            "skipCount": summary["skipCount"],
-            "assertionCount": summary["assertionCount"],
-            "labels": labels,
-            "environment": labels.get("environment", ""),
-            "service": labels.get("service", ""),
-            "deploymentId": labels.get("deploymentId", ""),
-            "artifactDigest": labels.get("artifactDigest", ""),
-            "vcsSha": run.get("vcs", {}).get("sha", ""),
-            "vcsBranch": run.get("vcs", {}).get("branch", ""),
-            "ciProvider": run.get("ci", {}).get("provider", "none"),
-            "ciPipelineId": run.get("ci", {}).get("pipelineId", ""),
-        }
-    ]
+    if report is not None:
+        run = report["run"]
+        run_id = str(run["id"])
+        summary = report["summary"]
+        labels = run.get("labels", {})
+        report_schema_version = report["schemaVersion"]
+        framework_version = report["frameworkVersion"]
+        runs = [
+            {
+                "runId": run_id,
+                "startedAt": run["startedAt"],
+                "finishedAt": run["finishedAt"],
+                "durationSeconds": run["durationSeconds"],
+                "frameworkVersion": framework_version,
+                "hostname": run["hostname"],
+                "qVersion": run["qVersion"],
+                "os": run["os"],
+                "testCount": summary["testCount"],
+                "passCount": summary["passCount"],
+                "failCount": summary["failCount"],
+                "errorCount": summary["errorCount"],
+                "skipCount": summary["skipCount"],
+                "assertionCount": summary["assertionCount"],
+                "labels": labels,
+                "environment": labels.get("environment", ""),
+                "service": labels.get("service", ""),
+                "deploymentId": labels.get("deploymentId", ""),
+                "artifactDigest": labels.get("artifactDigest", ""),
+                "vcsSha": run.get("vcs", {}).get("sha", ""),
+                "vcsBranch": run.get("vcs", {}).get("branch", ""),
+                "ciProvider": run.get("ci", {}).get("provider", "none"),
+                "ciPipelineId": run.get("ci", {}).get("pipelineId", ""),
+            }
+        ]
+    else:
+        assert mutation is not None
+        run_id = mutation_run_id(mutation)
+        generated_at = str(mutation.get("generatedAt", ""))
+        labels = mutation.get("labels") if isinstance(mutation.get("labels"), dict) else {}
+        vcs = mutation.get("vcs") if isinstance(mutation.get("vcs"), dict) else {}
+        ci = mutation.get("ci") if isinstance(mutation.get("ci"), dict) else {}
+        report_schema_version = 2
+        framework_version = str(mutation.get("frameworkVersion", "unknown"))
+        runs = [
+            {
+                "runId": run_id,
+                "startedAt": generated_at,
+                "finishedAt": generated_at,
+                "durationSeconds": 0.0,
+                "frameworkVersion": framework_version,
+                "hostname": "",
+                "qVersion": "",
+                "os": "",
+                "testCount": 0,
+                "passCount": 0,
+                "failCount": 0,
+                "errorCount": 0,
+                "skipCount": 0,
+                "assertionCount": 0,
+                "labels": labels,
+                "environment": labels.get("environment", ""),
+                "service": labels.get("service", ""),
+                "deploymentId": labels.get("deploymentId", ""),
+                "artifactDigest": labels.get("artifactDigest", ""),
+                "vcsSha": vcs.get("sha", ""),
+                "vcsBranch": vcs.get("branch", ""),
+                "ciProvider": ci.get("provider", "none"),
+                "ciPipelineId": ci.get("pipelineId", ""),
+            }
+        ]
 
     tests: list[dict[str, Any]] = []
     attempts: list[dict[str, Any]] = []
-    for row in report["tests"]:
+    for row in (report["tests"] if report is not None else []):
         identity = execution_id(row)
         quarantine = row.get("quarantine") or {}
         tests.append(
@@ -116,7 +197,7 @@ def table_contract(
             )
 
     benchmarks: list[dict[str, Any]] = []
-    raw_performance = report.get("performance", [])
+    raw_performance = (report or {}).get("performance", [])
     if isinstance(raw_performance, dict):
         raw_performance = [raw_performance]
     for row in raw_performance:
@@ -150,7 +231,7 @@ def table_contract(
             "message": row.get("message", ""),
             "data": row.get("data", {}),
         }
-        for index, row in enumerate(report.get("diagnostics", []))
+        for index, row in enumerate((report or {}).get("diagnostics", []))
     ]
 
     detail = coverage or {}
@@ -278,14 +359,56 @@ def table_contract(
                 }
             )
 
+    mutation_runs: list[dict[str, Any]] = []
+    mutants: list[dict[str, Any]] = []
+    if mutation is not None:
+        m_summary = mutation["summary"]
+        m_run_id = mutation_run_id(mutation)
+        mutation_runs.append(
+            {
+                "runId": run_id,
+                "mutationRunId": m_run_id,
+                "generatedAt": str(mutation.get("generatedAt", "")),
+                "mutants": int(m_summary["mutants"]),
+                "killed": int(m_summary["killed"]),
+                "timedOut": int(m_summary["timedOut"]),
+                "survived": int(m_summary["survived"]),
+                "notCovered": int(m_summary["notCovered"]),
+                "notAssessed": int(m_summary["notAssessed"]),
+                "score": m_summary.get("score"),
+                "coveredScore": m_summary.get("coveredScore"),
+                "filesChangedCount": len(mutation.get("filesChanged") or []),
+            }
+        )
+        for index, entry in enumerate(mutation.get("mutants", [])):
+            mutant_id = int(entry.get("id", index))
+            mutants.append(
+                {
+                    "runId": run_id,
+                    "mutantKey": f"{run_id}/{mutant_id}",
+                    "mutantId": mutant_id,
+                    "file": str(entry.get("file", "")),
+                    "line": int(entry.get("line", 0)),
+                    "column": int(entry.get("column", 0)),
+                    "function": str(entry.get("function", "")),
+                    "mutator": str(entry.get("mutator", "")),
+                    "description": str(entry.get("description", "")),
+                    "status": str(entry.get("status", "")),
+                    "killedBy": str(entry.get("killedBy", "")),
+                    "original": str(entry.get("original", "")),
+                    "mutated": str(entry.get("mutated", "")),
+                }
+            )
+
     payload = {
         "schemaVersion": SCHEMA_VERSION,
         "kind": "resq-ingestion-tables",
         "source": {
-            "reportSchemaVersion": report["schemaVersion"],
-            "frameworkVersion": report["frameworkVersion"],
+            "reportSchemaVersion": report_schema_version,
+            "frameworkVersion": framework_version,
             "runId": run_id,
             "coverageIncluded": coverage is not None,
+            "mutationIncluded": mutation is not None,
         },
         "tables": {
             "runs": runs,
@@ -300,6 +423,8 @@ def table_contract(
             "coverageEdges": coverage_edges,
             "coverageContexts": coverage_contexts,
             "coverageContextMetrics": coverage_context_metrics,
+            "mutationRuns": mutation_runs,
+            "mutants": mutants,
         },
     }
     return table_contract_v1(payload) if contract_version == 1 else payload
@@ -324,8 +449,12 @@ def read_json(path: Path) -> dict[str, Any]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("report", type=Path, help="resQ report-v2 JSON")
+    parser.add_argument(
+        "report", nargs="?", type=Path,
+        help="resQ report-v2 JSON (optional when --mutation is given)",
+    )
     parser.add_argument("--coverage", type=Path, help="optional detailed coverage.json")
+    parser.add_argument("--mutation", type=Path, help="optional mutation-report.json")
     parser.add_argument("--out", type=Path, help="destination (stdout when omitted)")
     parser.add_argument(
         "--contract-version", type=int, choices=(1, 2), default=SCHEMA_VERSION,
@@ -333,9 +462,12 @@ def main() -> int:
     )
     args = parser.parse_args()
     try:
-        report = read_json(args.report)
+        report = read_json(args.report) if args.report else None
         coverage = read_json(args.coverage) if args.coverage else None
-        payload = table_contract(report, coverage, contract_version=args.contract_version)
+        mutation = read_json(args.mutation) if args.mutation else None
+        payload = table_contract(
+            report, coverage, mutation, contract_version=args.contract_version
+        )
     except (OSError, json.JSONDecodeError, ValueError, KeyError) as error:
         print(f"ingestion conversion failed: {error}", file=sys.stderr)
         return 1

@@ -161,6 +161,26 @@ TABLES: tuple[Table, ...] = (
     ), ("run_id", "coverage_context_key", "metric_id"), (
         ForeignKey(("coverage_context_key",), "coverageContexts", ("coverage_context_key",)),
     )),
+    Table("mutationRuns", (
+        c("runId"), c("mutationRunId"), c("generatedAt", "timestamp"),
+        c("mutants", "integer"), c("killed", "integer"),
+        c("timedOut", "integer"), c("survived", "integer"),
+        c("notCovered", "integer"), c("notAssessed", "integer"),
+        c("score", "real", True), c("coveredScore", "real", True),
+        c("filesChangedCount", "integer"),
+    ), ("run_id",), (
+        ForeignKey(("run_id",), "runs", ("run_id",)),
+    )),
+    Table("mutants", (
+        c("runId"), c("mutantKey"), c("mutantId", "integer"),
+        c("file", sql_name="file_path"), c("line", "integer"),
+        c("column", "integer", False, "column_number"),
+        c("function", sql_name="function_name"), c("mutator"),
+        c("description"), c("status"), c("killedBy"),
+        c("original"), c("mutated"),
+    ), ("mutant_key",), (
+        ForeignKey(("run_id",), "mutationRuns", ("run_id",)),
+    )),
 )
 
 TABLE_BY_SOURCE = {table.source: table for table in TABLES}
@@ -435,6 +455,22 @@ JOIN resq_coverage_context_metrics AS m
 WHERE {FILTER}
 GROUP BY r.finished_at, c.context_id, c.test_id, t.status, m.kind
 ORDER BY r.finished_at, c.context_id, m.kind
+"""),
+    Query("mutation_trend", "Mutation score over time", f"""
+SELECT r.finished_at AS time, m.score AS mutation_score,
+       m.covered_score AS covered_mutation_score
+FROM resq_mutation_runs AS m JOIN resq_runs AS r ON r.run_id = m.run_id
+WHERE {FILTER} /*+timefilter:r.finished_at*/
+ORDER BY r.finished_at
+""", "timeseries"),
+    Query("surviving_mutants", "Surviving mutants (latest run)", f"""
+SELECT m.file_path, m.line, m.function_name, m.mutator, m.description,
+       m.original, m.mutated
+FROM resq_mutants AS m JOIN resq_runs AS r ON r.run_id = m.run_id
+WHERE {FILTER} AND m.status = 'survived' AND r.finished_at = (
+    SELECT MAX(r2.finished_at) FROM resq_runs AS r2
+    JOIN resq_mutation_runs AS m2 ON m2.run_id = r2.run_id WHERE {FILTER2})
+ORDER BY m.file_path, m.line, m.mutant_id LIMIT 50
 """),
 )
 

@@ -2407,6 +2407,144 @@
           "show": false
         }
       }
+    },
+    {
+      "id": 38,
+      "title": "Mutation testing",
+      "type": "row",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 111
+      },
+      "panels": []
+    },
+    {
+      "id": 39,
+      "title": "Mutation score over time",
+      "type": "timeseries",
+      "description": "Overall and covered-function mutation scores across runs loaded with --mutation.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_RESQ_SQL}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT r.finished_at AS time, m.score AS mutation_score,\n       m.covered_score AS covered_mutation_score\nFROM resq_mutation_runs AS m JOIN resq_runs AS r ON r.run_id = m.run_id\nWHERE (${service:sqlstring} = '' OR r.service = ${service:sqlstring}) AND (${environment:sqlstring} = '' OR r.environment = ${environment:sqlstring}) AND (${branch:sqlstring} = '' OR r.vcs_branch = ${branch:sqlstring}) AND $__timeFilter(r.finished_at)\nORDER BY r.finished_at"
+        }
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 112
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "pointSize": 5,
+            "showPoints": "auto",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none"
+            }
+          },
+          "min": 0,
+          "max": 100
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "mutation_score"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#2a78d6"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "covered_mutation_score"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#1baf7a"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 40,
+      "title": "Surviving mutants (latest run)",
+      "type": "table",
+      "description": "Mutants that survived the test suite in the latest mutation run, with original and mutated source snippets.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_RESQ_SQL}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT m.file_path, m.line, m.function_name, m.mutator, m.description,\n       m.original, m.mutated\nFROM resq_mutants AS m JOIN resq_runs AS r ON r.run_id = m.run_id\nWHERE (${service:sqlstring} = '' OR r.service = ${service:sqlstring}) AND (${environment:sqlstring} = '' OR r.environment = ${environment:sqlstring}) AND (${branch:sqlstring} = '' OR r.vcs_branch = ${branch:sqlstring}) AND m.status = 'survived' AND r.finished_at = (\n    SELECT MAX(r2.finished_at) FROM resq_runs AS r2\n    JOIN resq_mutation_runs AS m2 ON m2.run_id = r2.run_id WHERE (${service:sqlstring} = '' OR r2.service = ${service:sqlstring}) AND (${environment:sqlstring} = '' OR r2.environment = ${environment:sqlstring}) AND (${branch:sqlstring} = '' OR r2.vcs_branch = ${branch:sqlstring}))\nORDER BY m.file_path, m.line, m.mutant_id LIMIT 50"
+        }
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 112
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "filterable": true
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "footer": {
+          "show": false
+        }
+      }
     }
   ],
   "time": {
