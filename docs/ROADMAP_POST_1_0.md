@@ -293,6 +293,29 @@ following checked-in contracts; the final release gate invokes all of them:
   test file in `mutation-report.json`, so a mutant can be tied to the code
   it was made from without a separate receipt.
 
+
+## 2.5.0 — coverage, verdicts and settings
+
+- [x] Compare a definition in a source file with the one in memory as q loads
+  it (tabs, blanks ending a line), for coverage and for mutation.
+- [x] Check what the bundled quickstart measures on every suite run, and
+  require every case of the coverage differential to be instrumented, in five
+  source layouts.
+- [x] Name the functions a coverage run could not measure.
+- [x] Close the runs that passed unchecked: `-last-failed` after a timeout, a
+  named path that was not run, a test that changed the run's settings, an
+  option given to a command that does not read it.
+- [x] Declare each run setting once (`lib/settings.q`) and read the config
+  applier, the embedded API, the child arguments and the report from it.
+- [x] Run the q suite in CI without a licence (peachq, advisory).
+- [ ] Complete the clean-clone v2.5.0 release qualification.
+- [ ] Give partitioned-database fixtures the test's namespace: in the default,
+  sandboxed mode a filter by `sym` fails and a second test cannot reuse the
+  fixture.
+- [ ] Restore `.z.ac`, `.z.pm`, `.z.ex` and `\C` between test files.
+- [ ] Rewrite a function whose parameter list spans lines for statement
+  coverage.
+
 ## Post-2.0 ecosystem ideas — not implemented
 
 These are roadmap ideas, not resQ capabilities or release commitments:

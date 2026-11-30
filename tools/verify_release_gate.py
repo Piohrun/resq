@@ -77,6 +77,23 @@ REQUIRED_CONTRACT_TESTS = {
     "stop q at once when it has not finished loading resQ, and say so",
     "leave no sleep of the output watch running once it is stopped",
     "end the output watch when the shell that started it is gone",
+    # 2.5.0
+    "measure functions indented with tabs or with blanks ending a line",
+    "accept a source directory that holds a file with no function",
+    "count a projection's entries and keep it out of the statement counts",
+    "measure a function that recurses through an iterator, and one that inspects its frame",
+    "keep counting a file that another source loads again",
+    "probe a conditional that has comments between its arguments",
+    "report the recorded coverage totals and the recorded hits of every function",
+    "kill, miss and leave uncovered the recorded number of mutants",
+    "warn with the reason for each function of a loaded file that has no probe",
+    "run a file again with -last-failed after it timed out",
+    "say that a named path was not run, and fail under -strict",
+    "keep -strict for the tests that follow one that changes the configuration",
+    "refuse an option the command does not read",
+    "not apply a gate or a report switch from resq.json inside each isolated child",
+    "check resq.json and the command line as one set of settings",
+    "name every key resq.json accepts, and no other as a config setting",
 }
 
 

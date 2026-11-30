@@ -4,6 +4,17 @@ All notable changes to the **resQ** project will be documented in this file.
 
 ## [Unreleased]
 
+No unreleased changes.
+
+## [2.5.0] - 2026-11-30 - Coverage, Verdicts and Settings
+
+resQ 2.5.0 repairs coverage for source as teams write it, closes the ways a
+run could pass without checking what it was asked to, and declares each run
+setting once. It adds optional fields to the reports and keeps the 2.x DSL,
+the report-v2 contract and identity v3. The entries below cover the work that
+carries a changelog entry; the [release notes](docs/RELEASE_NOTES_2_5_0.md)
+also summarise the other changes since 2.4.1 from the commit history.
+
 ### Added
 
 - `mutation-report.json` says what the mutants were made from: `vcs` (the
