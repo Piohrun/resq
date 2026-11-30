@@ -64,6 +64,12 @@ All notable changes to the **resQ** project will be documented in this file.
 - When a body does not compile with its probes, the warning gives q's error.
   A function of roughly a hundred statements or more exceeds q's limit on the
   constants of one function; this is now said, and documented as a limit.
+- Mocks that overlap are undone in the reverse of the order they were made.
+  A member mocked after its namespace (`` `.cfg mock ... `` then
+  `` `.cfg.port mock 2 ``) was saved from the mocked namespace and written
+  back last, so the rest of the suite saw the mock's value. A mock that
+  signals for a member of a plain dictionary no longer deletes that key
+  afterwards.
 - A sandbox released at the end of an embedded run keeps the null entry of a
   namespace. Without it the first variable a later run defined there made
   the namespace a typed dictionary, for which q's `tables` signals `'type`.

@@ -116,3 +116,44 @@
     .resqNoSuchNamespace.item musteq 1;
   };
  };
+
+/ Mocks are undone in the reverse of the order they were made. Written back
+/ in the order they were saved, a member mocked after its namespace put the
+/ mock's value into the restored namespace for the rest of the suite.
+.resqMockOrder.port: 8080;
+.resqMockOrder.host: `prod;
+.resqMockOrder.extra: `kept;
+.resqMockOrder.limits: `lo`hi!1 2;
+
+.tst.desc["mocks that overlap are undone in reverse order"]{
+  should["mock a namespace, then members of it"]{
+    `.resqMockOrder mock `port`host!(1;`test);
+    `.resqMockOrder.port mock 2;
+    / A member the mocked namespace does not have, and the real one does.
+    `.resqMockOrder.extra mock `added;
+    .resqMockOrder.port musteq 2;
+    .resqMockOrder.extra musteq `added;
+  };
+  should["find every member as it was"]{
+    .resqMockOrder.port musteq 8080;
+    .resqMockOrder.host musteq `prod;
+    .resqMockOrder.extra musteq `kept;
+  };
+  should["mock a member, then its namespace"]{
+    `.resqMockOrder.port mock 3;
+    `.resqMockOrder mock `port`host!(4;`test);
+    .resqMockOrder.port musteq 4;
+  };
+  should["find both as they were"]{
+    .resqMockOrder.port musteq 8080;
+    .resqMockOrder.extra musteq `kept;
+  };
+  should["signal for a member of a plain dictionary"]{
+    mustthrow[".resqMockOrder.limits.hi"; {`.resqMockOrder.limits.hi mock 99}];
+  };
+  should["leave the dictionary whole after the mock that signalled"]{
+    / The name was recorded for removal before the assignment failed, and
+    / removing it afterwards deleted the dictionary's real key.
+    .resqMockOrder.limits mustmatch `lo`hi!1 2;
+  };
+ };

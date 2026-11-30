@@ -113,8 +113,13 @@
     lookup: @[{[n] (1b; get n)}; fqn; {[err] (0b; err)}];
     exists: 1b ~ first lookup;
     if[not exists;
+        / Record the name for removal once it is set. A member of a plain
+        / dictionary cannot be read or assigned by a dotted name: the mock
+        / signals, and a name recorded before that was "removed" afterwards,
+        / which deleted the dictionary's real key.
+        result: mockSet[fqn;newVal];
         if[not fqn in .tst.mockState.removeList; .tst.mockState.removeList,: fqn];
-        :mockSet[fqn;newVal]];
+        :result];
 
     if[not fqn in key .tst.mockState.store;
         .tst.mockState.store[fqn]: last lookup];
@@ -191,6 +196,12 @@
 .tst.restore:{[]
     / Helper to set a value regardless of current q namespace
     mockSet: {[n;v] $[not (string n) like ".*"; @[`.;n;:;v]; n set v] };
+    / Undo in the reverse of the order the mocks were made. Names a mock
+    / created go first, then each original, the last one saved first: a
+    / member mocked after its namespace was saved from the mocked namespace,
+    / and written back last it put the mock's value into the restored one.
+    if[0<count .tst.mockState.removeList;
+        .tst.deleteVar each reverse .tst.mockState.removeList];
     if[0<count .tst.mockState.store;
         { [mockSet;k;v] 
             if[not null k; 
@@ -210,9 +221,7 @@
                     ];
                 ]
             ]
-        }[mockSet]' [key .tst.mockState.store; value .tst.mockState.store]];
-    if[0<count .tst.mockState.removeList;
-        .tst.deleteVar each .tst.mockState.removeList];
+        }[mockSet]' [reverse key .tst.mockState.store; reverse value .tst.mockState.store]];
     .tst.mockState.store: enlist[`]!enlist(::);
     .tst.mockState.removeList: ();
     .tst.spyLog.calls: ()!();

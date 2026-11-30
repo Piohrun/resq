@@ -429,8 +429,15 @@
 
     must[0 < count key `$".", string ns; "the probe sandbox must start populated"];
     .tst.releaseSandboxes[];
-    musteq[0; count key `$".", string ns];
-    / q keeps the (now empty) namespace name; only the contents are reclaimable.
+    / q keeps the namespace name; only the contents are reclaimable. What is
+    / left is what a new namespace holds, the null name with the generic
+    / null: without it the first variable a later run defines there makes
+    / the namespace a typed dictionary, and q's tables signals 'type for it.
+    musteq[0; count (key `$".", string ns) except `];
+    (get `$".", string ns) mustmatch (enlist `)!enlist (::);
+    (.tst.testState.sbxMember[ns;`init]) set 0;
+    mustnotthrow[(); (tables; `$".", string ns)];
+    (.tst.testState.sbxMember[ns;`init]) set ::;
     musteq[`GONE; @[get; .tst.testState.sbxMember[ns;`marker]; {`GONE}]];
     .tst.app.sandboxNamespaces: saved;
   };
@@ -450,7 +457,7 @@
     .tst.app.sandboxNamespaces: enlist mine;
 
     .tst.releaseSandboxes[];
-    musteq[0; count key `$".", string mine];
+    musteq[0; count (key `$".", string mine) except `];
     musteq[`keepme; @[get; .tst.testState.sbxMember[theirs;`payload]; {`GONE}]];
     .tst.app.sandboxNamespaces: saved;
   };
