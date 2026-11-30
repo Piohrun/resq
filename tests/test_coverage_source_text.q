@@ -207,6 +207,41 @@
     (summary`notAssessed) musteq 0f;
   };
 
+  should["measure source files that define the same names, one for each test file"]{
+    dir:.tst.testState.sourceText.project[];
+    / Every process file of a kdb+ system defines init and upd. Each test file
+    / loads its own into a namespace of its own, so the two never meet; the
+    / wrapper record was kept by the bare name and the second load was
+    / reported as a conflict that failed the run.
+    (hsym `$dir,"/src/feed.q") 0: ("init:{[x] x + 1};";"upd:{[t;x] count x};");
+    (hsym `$dir,"/src/rdb.q") 0: ("init:{[x] x * 2};";"upd:{[t;x] t , x};");
+    (hsym `$dir,"/tests/test_feed.q") 0: (
+        "\\l src/feed.q";
+        ".tst.desc[\"feed\"]{should[\"its own\"]{ init[1] musteq 2; upd[`t;1 2 3] musteq 3; }};");
+    (hsym `$dir,"/tests/test_rdb.q") 0: (
+        "\\l src/rdb.q";
+        ".tst.desc[\"rdb\"]{should[\"its own\"]{ init[2] musteq 4; init[3] musteq 6; upd[1 2;3] mustmatch 1 2 3; }};");
+    got:.tst.testState.sourceText.cover[dir;"-cov-statements -cov-min 100 -cov-lines-min 100"];
+    must[0=got 0;"\n" sv read0 hsym `$dir,"/output"];
+    doc:.j.k raze read0 hsym `$dir,"/out/coverage.json";
+    hits:{[doc;file] fns:first (doc`files) where (doc`files)[;`path] like "*",file; (`$fns[`functions][;`name])!fns[`functions][;`hits]}[doc];
+    (hits["feed.q"]`init`upd) mustmatch 1 1f;
+    (hits["rdb.q"]`init`upd) mustmatch 2 1f;
+    must[not any (read0 hsym `$dir,"/output") like "*could not measure*";"each file's functions are measured"];
+
+    / Loaded into one namespace the second definition replaces the first,
+    / which no test can reach any more. That stays a coverage error naming
+    / the binding: two source files claim one global.
+    (hsym `$dir,"/tests/test_feed.q") 0: (
+        "\\l src/feed.q";"\\l src/rdb.q";
+        ".tst.desc[\"both\"]{should[\"the last one loaded\"]{ init[2] musteq 4; upd[1 2;3] mustmatch 1 2 3; }};");
+    hdel hsym `$dir,"/tests/test_rdb.q";
+    got:.tst.testState.sourceText.cover[dir;""];
+    (got 0) musteq 1;
+    must[any {0<count ss[x;"init: live definition changed while an owned wrapper was registered"]} each read0 hsym `$dir,"/output";
+        "the conflict names the binding"];
+  };
+
   should["probe a conditional that has comments between its arguments"]{
     dir:.tst.testState.sourceText.project[];
     (hsym `$dir,"/src/grade.q") 0: (

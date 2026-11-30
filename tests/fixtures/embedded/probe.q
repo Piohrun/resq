@@ -383,6 +383,30 @@ setenv[`TMPDIR;.host.beforeCwd];
     .host.expect["test_good.q";()!();0;1];
  };
 
+/ A function the source writes without a namespace is a member of the test
+/ file's own namespace. Coverage put its original back by the bare name, in
+/ whatever namespace was current when it stopped: the host got a root
+/ function it never had, and the next run after the source changed failed.
+.host.bareNames:{[]
+    system "mkdir -p src";
+    opts:`runCoverage`coverageSources`outDir!(1b;enlist "src";"coverage");
+    .host.write["src/app.q";enlist "add:{[a;b] a+b};"];
+    .host.write["test_bare.q";("\\l src/app.q";".tst.desc[\"app\"]{should[\"add\"]{add[1;2] musteq 3}};")];
+    r:.resq.run["test_bare.q";opts];
+    .host.check[0=r`exitCode;"the first run failed: ",r`frameworkError];
+    .host.check[not `add in key `.;"a function of the test file's namespace was left in root"];
+    / The source changes between runs, as under a watcher.
+    .host.write["src/app.q";enlist "add:{[a;b] b+a};"];
+    r:.resq.run["test_bare.q";opts];
+    .host.check[0=r`exitCode;"a run after the source changed failed: ",r`frameworkError];
+    .host.check[not `add in key `.;"the second run left a function in root"];
+    / A host with a root function of that name keeps it, and the run passes.
+    `..add set {[a;b] `host};
+    r:.resq.run["test_bare.q";opts];
+    .host.check[0=r`exitCode;"a host with a function of the same name failed the run: ",r`frameworkError];
+    .host.check[`host~(get `..add)[1;2];"the host's own function was replaced"];
+ };
+
 .host.partitionState:{[]
     system "mkdir -p fixtures hostdb";
     fixturePath:(.z.x 0),"/tests/fixture_tests/fixtures/a_fixture";

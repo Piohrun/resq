@@ -8,6 +8,8 @@ if[not `coverageLifecycleDiagnostics in key `.tst;.tst.coverageLifecycleDiagnost
 if[not `coverageLifecycleFailed in key `.tst;.tst.coverageLifecycleFailed:0b];
 if[not `coverageInstallFailed in key `.tst;.tst.coverageInstallFailed:0b];
 if[not `coverageInstallErrors in key `.tst;.tst.coverageInstallErrors:()];
+/ Names found, in this session, still holding a value from an earlier one.
+if[not `coverageStillBlocked in key `.tst;.tst.coverageStillBlocked:`symbol$()];
 
 .tst.nativeCoverageAssign:{[name;definition]
     .[{[n;v] n set v;`ok`error!(1b;"")};(name;definition);{[e]`ok`error!(0b;e)}]
@@ -77,21 +79,43 @@ if[not `coverageInstallErrors in key `.tst;.tst.coverageInstallErrors:()];
             / the caller lists the function as not measured.
             .tst.recordCoverageLifecycle[`install;name;`blocked;
                 "a value assigned in place of the wrapper still holds the name"];
+            .tst.coverageStillBlocked:distinct .tst.coverageStillBlocked,name;
             :.tst._covMissing];
         .tst.coverageBlockedValues _:name];
     if[not name in key .tst.coverageOwners;:live];
     owner:.tst.coverageOwners name;
     if[live~owner`wrapper;:.tst._covMissing];
     if[.tst.covSameSource[live;owner`original];:live];
+    / The name holds another definition than the one wrapped here. Written
+    / without a namespace, a name is a member of the namespace its file was
+    / loaded from, and each test file has one of its own: `init` in feed.q and
+    / `init` in rdb.q are two globals when two test files load them. That is
+    / no conflict. The caller compares the value with the file it is
+    / instrumenting, wraps that file's function and takes the record over;
+    / the first file's wrapper stays in its own namespace and keeps counting.
+    if[not (.tst.covBindingName name)~owner`binding;
+        .tst.recordCoverageLifecycle[`install;name;`superseded;"the name is bound in another namespace"];
+        :live];
     .tst.coverageBlockName[name;live];
     .tst.coverageInstallProblem[name;`ownership_conflict;"live definition changed while an owned wrapper was registered"];
     .tst._covMissing
  };
 
+/ The global a name is bound to from the current namespace, written so that
+/ it names the same global from any namespace: a name with a leading dot is
+/ absolute, and a bare name is a member of the current namespace (`..name
+/ in root).
+.tst.covBindingName:{[name]
+    if["."=first string name;:name];
+    ` sv (system "d"),name
+ };
+
 / Reserve the complete restoration record before changing the live name. An
 / assignment hook can signal after writing, in which case rollback still owns it.
+/ The record keeps the global the wrapper went into: coverage stops under
+/ another namespace than the one a bare name was installed from.
 .tst.installCoverageWrapper:{[name;original;wrapper]
-    .tst.coverageOwners[name]:`original`wrapper!(original;wrapper);
+    .tst.coverageOwners[name]:`original`wrapper`binding!(original;wrapper;.tst.covBindingName name);
     assigned:.[.tst.coverageAssign;(name;wrapper);{[e]`ok`error!(0b;e)}];
     if[assigned`ok;:1b];
     binding:.tst.coverageBinding name;
@@ -126,16 +150,18 @@ if[not `coverageInstallErrors in key `.tst;.tst.coverageInstallErrors:()];
 / error while the same run without coverage passed.
 .tst.restoreCoverageOne:{[assign;name]
     owner:.tst.coverageOwners name;
-    binding:.tst.coverageBinding name;
+    / The global the wrapper went into, whatever namespace is current now.
+    bound:owner`binding;
+    binding:.tst.coverageBinding bound;
     live:last binding;
     if[not first binding;
-        if[.tst.coverageAncestorReplaced name;
+        if[.tst.coverageAncestorReplaced bound;
             .tst.coverageOwners _:name;
             message:"ancestor was replaced; foreign value left untouched";
             .tst.recordCoverageLifecycle[`restore;name;`replaced;message];
             :""]];
     if[(not first binding) or live~owner`wrapper;
-        assigned:assign[name;owner`original];
+        assigned:assign[bound;owner`original];
         if[not assigned`ok;
             message:"assignment failed: ",assigned`error;
             .tst.recordCoverageLifecycle[`restore;name;`error;message];
@@ -158,9 +184,10 @@ if[not `coverageInstallErrors in key `.tst;.tst.coverageInstallErrors:()];
 / not replaced; its original is put back when coverage stops.
 .tst.coverageReplaced:{[name]
     if[not name in key .tst.coverageOwners;:0b];
-    binding:.tst.coverageBinding name;
-    if[not first binding;:.tst.coverageAncestorReplaced name];
     owner:.tst.coverageOwners name;
+    bound:owner`binding;
+    binding:.tst.coverageBinding bound;
+    if[not first binding;:.tst.coverageAncestorReplaced bound];
     live:last binding;
     not (live~owner`wrapper) or live~owner`original
  };

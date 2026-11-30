@@ -93,7 +93,11 @@ the line below its name, and with statements that start with a string.
 Each coverage run owns the wrappers it installs. At finalization resQ disables
 probes, restores owned originals in reverse installation order, and clears the
 session's hit/probe state. Each successful installation belongs to its source
-file, including when two files define the same function name.
+file, including when two files define the same function name: `init` in
+`feed.q` and in `rdb.q` are measured apart when each file is loaded by its own
+test file, because a name written without a namespace belongs to the test
+file's namespace. Two source files that define one global, such as both
+loaded by one test file, end the run with a coverage error that names it.
 `initCoverage` performs the same idempotent stop first,
 so embedded callers may safely repeat init/run/stop cycles.
 

@@ -44,6 +44,9 @@
     should["preserve existing default root aliases while binding DSL in test source"]{
         .tst.testState.embedded.run "rootAliases";
     };
+    should["put a bare-named function back where the test file loaded it, across runs"]{
+        .tst.testState.embedded.run "bareNames";
+    };
     should["restore partition state after a directory fixture with and without a host database"]{
         .tst.testState.embedded.run "partitionState";
     };

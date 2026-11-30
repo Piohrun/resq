@@ -36,6 +36,15 @@ All notable changes to the **resQ** project will be documented in this file.
   as not measured instead of failing `initCoverage`. A name that cannot be
   assigned during restoration is still an error, with the original kept for
   retry.
+- A coverage run measures source files that define the same names when each
+  is loaded by its own test file, as the process files of a kdb+ system are
+  (`init` and `upd` in `feed.q` and in `rdb.q`). The second load was reported
+  as `live definition changed while an owned wrapper was registered` and
+  failed the run, although a name written without a namespace is a member of
+  each test file's own namespace. Two source files that define one global
+  (both loaded by one test file, or a dotted name) are still that error. A
+  wrapper is restored into the global it was installed in, whatever namespace
+  is current when coverage stops.
 - Statement and branch probes reach functions that kept an entry probe only,
   with the warning `has no statement probes; its lines are not counted`:
   - a function whose parameter list closes on a later line than it opens

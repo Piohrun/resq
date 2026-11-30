@@ -21,7 +21,7 @@ if[(not `coverageOwners in key `.tst) and any `origFuncs`covWrappers`coverageIns
 if[not `coverageOwners in key `.tst;
     {[]
         order:distinct @[get;`.tst.coverageInstallOrder;{`symbol$()}];
-        .tst.coverageOwners:$[count order;order!{`original`wrapper!(.tst.origFuncs x;.tst.covWrappers x)} each order;()!()];
+        .tst.coverageOwners:$[count order;order!{`original`wrapper`binding!(.tst.origFuncs x;.tst.covWrappers x;x)} each order;()!()];
         legacy:`origFuncs`covWrappers`coverageInstallOrder inter key `.tst;
         if[count legacy;
             / Only positive per-file counters prove a legacy installation.
@@ -79,7 +79,7 @@ if[not `coverageParseFailed in key `.tst;.tst.coverageParseFailed:0b];
     ".tst.recordCoverageContextMetric";".tst.recordCoverageContextMetricKey";
     ".tst.coverageMetricKey";".tst.coverageAssign";".tst.nativeCoverageAssign";".tst.safeValue";
     ".tst.recordCoverageLifecycle";".tst.coverageBinding";".tst.coverageInstallOriginal";".tst.coverageInstallProblem";".tst.coverageBlockName";
-    ".tst.installCoverageWrapper";".tst.restoreCoverageOne";".tst.restoreCoverageOwners";".tst.coverageAncestorReplaced";".tst.coverageReplaced";
+    ".tst.covBindingName";".tst.installCoverageWrapper";".tst.restoreCoverageOne";".tst.restoreCoverageOwners";".tst.coverageAncestorReplaced";".tst.coverageReplaced";
     ".tst.ensureCoverageContext";".tst.coverageCurrentContext";".tst.coverageContextMeta";
     ".tst.recordExecutionFast";".tst.recordExecutionSafe";
     ".tst.covLFast";".tst.covLSafe";".tst.covSFast";".tst.covSSafe";
@@ -132,6 +132,7 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
     .tst.coverageInstalledFunctions::()!();
     .tst.coverageEntryOnly::()!();
     .tst.coverageUnmeasured::([] file:`symbol$();name:`symbol$();reason:());
+    .tst.coverageStillBlocked::`symbol$();
     .tst.coverageSources::()!();
     .tst.coverageSourceBodies::()!();
     .tst.coverageLoadedFiles::`symbol$();
@@ -614,7 +615,7 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
             :()]];
     .tst.coverageNoteUnmeasured[file;name;$[name in .tst.coverageSkipNames;
         "resQ does not measure its own coverage helpers";
-        name in key .tst.coverageBlockedValues;
+        name in .tst.coverageStillBlocked;
         "a value assigned in its place during an earlier run still holds the name";
         "another definition took this name while it was being measured"]];
  };
