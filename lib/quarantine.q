@@ -882,12 +882,14 @@
         "if [ \"$stale\" = 0 ] && [ -n \"$(find \"$lock\" -prune -mmin +",
             string[.tst.STATE_LOCK_STALE_MINUTES]," 2>/dev/null)\" ]; then stale=1; fi; ",
         / A configurable state path may have a pre-existing .lock directory.
-        / Reclaim only a lock we own, containing just our numeric PID record.
+        / Reclaim only a lock we own, containing just our numeric PID record
+        / (or an empty pid file left by a writer killed right after creating it).
         / find does not descend through a link; rmdir leaves any other files alone.
         "if [ \"$stale\" = 1 ] && [ ! -L \"$lock\" ] && [ -O \"$lock\" ]; then ",
         "other=$(find \"$lock\" -mindepth 1 -maxdepth 1 ! -name pid -print 2>/dev/null) && ",
         "if [ -z \"$other\" ]; then ",
-        "if [ -n \"$owner\" ]; then find \"$lock\" -mindepth 1 -maxdepth 1 ",
+        "if [ -n \"$owner\" ] || { [ ! -L \"$lock/pid\" ] && [ -f \"$lock/pid\" ] && [ ! -s \"$lock/pid\" ]; }; then ",
+        "find \"$lock\" -mindepth 1 -maxdepth 1 ",
         "-type f -name pid -user \"$(id -u)\" -delete 2>/dev/null; fi; ",
         "rmdir -- \"$lock\" 2>/dev/null && continue; fi; fi; ",
         "i=$((i+1)); if [ \"$i\" -ge ",string[.tst.STATE_LOCK_TRIES]," ]; then echo 75; exit 0; fi; sleep 0.05; done; ",

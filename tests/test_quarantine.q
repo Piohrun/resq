@@ -615,6 +615,15 @@
     hold[historyPath;()];
     system "touch -d '10 minutes ago' ",.utl.shellQuote historyPath,".lock";
     .tst.acquireStateLock[historyPath] musteq 0j;
+    .tst.releaseStateLock historyPath;
+    / A writer killed after opening lock/pid leaves an empty regular file:
+    / honour while fresh, reclaim once stale.
+    hold[historyPath;()];
+    (hsym `$historyPath,".lock/pid") 0: ();
+    .tst.acquireStateLock[historyPath] musteq 75j;
+    system "touch -d '10 minutes ago' ",.utl.shellQuote historyPath,".lock";
+    .tst.acquireStateLock[historyPath] musteq 0j;
+    .tst.releaseStateLock historyPath;
   };
 
   should["preserve foreign contents in an old directory at the lock path"]{
@@ -625,6 +634,12 @@
     .tst.acquireStateLock[historyPath] musteq 75j;
     read0[contents] musteq enlist "user data";
     (read0 hsym `$historyPath,".lock/pid") musteq enlist "999999999";
+    system "rm -rf -- ",.utl.shellQuote historyPath,".lock";
+    / Non-empty non-numeric pid file is treated as foreign and preserved.
+    hold[historyPath;enlist "user-notes"];
+    system "touch -d '10 minutes ago' ",.utl.shellQuote historyPath,".lock";
+    .tst.acquireStateLock[historyPath] musteq 75j;
+    (read0 hsym `$historyPath,".lock/pid") musteq enlist "user-notes";
   };
 
   should["leave symlinked lock directories and PID files alone"]{
