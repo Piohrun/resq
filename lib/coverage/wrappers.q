@@ -33,11 +33,28 @@
     string[.tst.coverageEpoch],"~@[get;`.tst.coverageEpoch;0Np]"
  };
 
+/ The error of the last compilation that failed, for the refusal that names it.
+.tst.covLastCompileError:"";
+
 .tst.covCompileIn:{[ns;source]
     previous:system "d";
-    compiled:@[{[pair]system "d ",pair 0;value pair 1};(ns;source);{::}];
+    .tst.covLastCompileError:"";
+    compiled:@[{[pair]system "d ",pair 0;value pair 1};(ns;source);
+        {[e] .tst.covLastCompileError:e; ::}];
     system "d ",string previous;
     compiled
+ };
+
+/ Why a body with probes did not compile. q allows 239 constants and 110
+/ globals in one function; a statement probe adds up to two constants, so a
+/ function of about a hundred statements keeps its entry probe only.
+.tst.covCompileRefusal:{[]
+    e:.tst.covLastCompileError;
+    "the body with probes does not compile",$[
+        e~"limit";": it would hold more constants than q allows in one function ('limit)";
+        e~"globals";": it would refer to more globals than q allows in one function ('globals)";
+        count e;" ('",e,")";
+        ""]
  };
 
 .tst.covNeedsOriginalFrame:{[fn]

@@ -190,6 +190,30 @@
         ((.tst.static.exploreFile path)`srcFile) mustmatch 4#`$path;
     };
 
+    should["find a lambda that opens on the line below its name"]{
+        lines:(".late.f:";
+            " {[a]";
+            "    a + 1";
+            " };";
+            ".late.g:  / the name, then a comment";
+            "    {[a] a + 2};";
+            "/ An argument on a continuation line is not a definition.";
+            ".late.list: (`a;";
+            " {[x] x});";
+            ".late.call[`x;";
+            " {[x] x}];";
+            "{[x] x} 1;";
+            ".late.h:{[a] a + 3};");
+        found:(.tst.static.sourceInventory lines)`lambdas;
+        found[`name] mustmatch `.late.f`.late.g`.late.h;
+        / The definition is listed at the line and column its lambda opens.
+        found[`line] mustmatch 2 6 13;
+        found[`col] mustmatch 2 5 9;
+        found[`endLine] mustmatch 4 6 13;
+        (found[`text] 0) mustmatch "{[a]\n    a + 1\n }";
+        found[`mutable] mustmatch 111b;
+    };
+
     should["exploreFile not follow a namespace switch inside a block"]{
         tf: .tst.tempFile ".q";
         contents: (

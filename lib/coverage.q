@@ -85,7 +85,7 @@ if[not `coverageParseFailed in key `.tst;.tst.coverageParseFailed:0b];
     ".tst.covLFast";".tst.covLSafe";".tst.covSFast";".tst.covSSafe";
     ".tst.covCFast";".tst.covCSafe";".tst.covIgnoreNoUpdate";".tst.selectCoverageProbes";
     ".tst.covFuncArity";".tst.covFunctionContext";".tst.covSameSource";
-    ".tst.covEpochGuard";".tst.covNeedsOriginalFrame";".tst.covCompileIn";".tst.covLambdaWrapper";".tst.covDerivedWrapper";".tst.covDispatch";".tst.wrapCoverageBody";".tst.coverageBeginAttempt";".tst.coverageEndAttempt";
+    ".tst.covEpochGuard";".tst.covNeedsOriginalFrame";".tst.covCompileIn";".tst.covCompileRefusal";".tst.covLambdaWrapper";".tst.covDerivedWrapper";".tst.covDispatch";".tst.wrapCoverageBody";".tst.coverageBeginAttempt";".tst.coverageEndAttempt";
     ".tst.coverageMarkEntryOnly";".tst.coverageIsEntryOnly";".tst.coverageRewrapDisplaced";".tst.coverageFunctionsForFile";
     ".tst.coverageNoteUnmeasured";".tst.coverageClearUnmeasured";".tst.coverageNoteMissing";".tst.covRefuse";".tst.coverageUnmeasuredRows");
 
@@ -783,6 +783,13 @@ if[not `coverageRewrapping in key `.tst;.tst.coverageRewrapping:0b];
         :()];
     plan:(::);
     probing:(1b~@[get;`.tst.coverageStatements;0b]) or 1b~@[get;`.tst.coverageBranches;0b];
+    / A body with nothing in it has no statement to carry a probe. Its entries
+    / are counted and it is not held against statement completeness: a no-op
+    / callback (`{[x]}`) made the line gate refuse the run as partial.
+    if[probing and .tst.covBodyIsEmpty row`text;
+        .tst.coverageMarkEntryOnly[file;name];
+        .tst.wrapCoverageBody[name;file;original;original];
+        :()];
     if[probing;
         lines:.tst.coverageDefinitionLines[source`lines;row];
         .tst.covLastRefusal:"";
@@ -1103,9 +1110,14 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
     ::
  };
 
+/ The text the lambda, statement and branch scanners read: comments and what
+/ is inside a string are blanked, and a string keeps its quotes. A body and a
+/ statement are found at their first character; with the quotes blanked too,
+/ one that starts with a string was placed after it, or not found when the
+/ string was all of it, and the function lost every statement probe.
 .tst.coverageMaskForParsing:{[file;functionName;phase;srcLines]
     outcome:@[
-        {[lines](1b;.tst.static.maskLines lines)};
+        {[lines](1b;.tst.static.maskKeepingQuotes lines)};
         srcLines;
         {[e](0b;.tst.toString e)}];
     if[not first outcome;
@@ -1409,6 +1421,17 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
     b + 1
  };
 
+/ Whether a lambda's text has nothing after its parameter list: comments are
+/ blanked, and a string keeps its quotes so that `{"text"}` is not empty.
+.tst.covBodyIsEmpty:{[text]
+    if[not 10h=type text; :0b];
+    masked:"\n" sv .tst.static.maskKeepingQuotes "\n" vs text;
+    if[(2>count masked) or not ("{"=first masked) and "}"=last masked; :0b];
+    start:.tst.covBodyStart masked;
+    if[null start; :0b];
+    0=count (start _ -1 _ masked) except " \t\r\n;"
+ };
+
 / Byte offset and length of the outer lambda, excluding any expression its
 / closing line executes afterward. Masked text has the same byte offsets.
 .tst.covLambdaBounds:{[lines]
@@ -1429,8 +1452,11 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
     if[(startLine < 1) or endLine > count srcLines; :(::)];
     idx: (startLine - 1) + til 1 + endLine - startLine;
     seg: srcLines idx;
-    firstTxt: (), first seg;
-    bodyAt: .tst.covBodyStart firstTxt;
+    / The lambda opens somewhere in the definition and its parameter list may
+    / close on a later line: look in the whole definition, with comments and
+    / string contents blanked. Reading the first line alone refused every
+    / function written as `f:{[a;` / `b]`.
+    bodyAt: .tst.covBodyStart "\n" sv .tst.static.maskLines seg;
     if[null bodyAt; :(::)];
 
     / Parent scans mask child bodies; every anonymous lambda is then scanned on
@@ -1591,7 +1617,7 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
     bounds:.tst.covLambdaBounds "\n" vs newSrc;
     if[0=count bounds; :.tst.covRefuse "the body with probes is not one lambda"];
     now:.tst.covCompileIn[evalNs;bounds sublist newSrc];
-    if[not 100h=type now; :.tst.covRefuse "the body with probes does not compile"];
+    if[not 100h=type now; :.tst.covRefuse .tst.covCompileRefusal[]];
     if[not origShape~.tst.covBindingShape now;
         :.tst.covRefuse "the body with probes binds its names differently"];
     if[not evalNs~.tst.covFunctionContext now;

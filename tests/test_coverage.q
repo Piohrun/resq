@@ -1031,6 +1031,9 @@
 / must find real statement boundaries and must NOT descend into a conditional
 / EXPRESSION, whose branches are values rather than statements.
 .tst.desc["Coverage: statement boundary detection"]{
+    / The name is the selector a review contract records for this regression.
+    / A statement that starts with a string is placed; a masking failure
+    / still falls back and fails coverage closed.
     should["coverage string-led statement fallback"]{
         mk:{[lines] flip (1+til count lines;lines)};
         lines:("\"alpha\";";
@@ -1046,7 +1049,18 @@
 
         `.tst.coverageParseDiagnostics mock ();
         `.tst.coverageParseFailed mock 0b;
-        `.tst.static.maskLines mock {[ignored] '"forced mask failure"};
+        / A statement site sits where its string opens, in a body that is
+        / nothing but a string as well.
+        sites:.tst.covStatementSitesInFunction[
+            `$"src/strings.q";`.strings.f;
+            (".strings.f:{[x] \"lead\",string x};";".strings.g:{[x]";"  \"only\"";" };");1;1];
+        ({x`column} each sites) mustmatch enlist 16;
+        sites:.tst.covStatementSitesInFunction[
+            `$"src/strings.q";`.strings.g;
+            (".strings.f:{[x] \"lead\",string x};";".strings.g:{[x]";"  \"only\"";" };");2;4];
+        ({x`line`column} each sites) mustmatch enlist 3 2;
+
+        `.tst.static.maskKeepingQuotes mock {[ignored] '"forced mask failure"};
         sites:.tst.covStatementSitesInFunction[
             `$"src/forced-mask.q";`.forced.mask;
             (".forced.mask:{[]";"  \"first\";";"  1";" };");1;4];

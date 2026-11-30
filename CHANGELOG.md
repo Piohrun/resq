@@ -24,6 +24,25 @@ All notable changes to the **resQ** project will be documented in this file.
     partition variable and `sym` kept the fixture's values. What a load
     defines or replaces is now found by comparing the namespace before and
     after it, and is removed or put back with the fixture.
+- Statement and branch probes reach functions that kept an entry probe only,
+  with the warning `has no statement probes; its lines are not counted`:
+  - a function whose parameter list closes on a later line than it opens
+    (`f:{[a;` / `b]`). The rewriter looked for the body on the first line of
+    the definition.
+  - a function with a statement that starts with a string (`"n=",string x`),
+    or whose body is one string. The scanners read text with the quotes
+    blanked, so the statement was placed after its string and the body with
+    probes did not compile.
+  - a function with an empty body (`{[x]}`) has no statement to measure. It
+    is counted by its entries and left out of `statementFunctionsEligible`,
+    like a projection; it made `-cov-lines-min` refuse the run as partly
+    instrumented.
+- A function whose lambda opens on the line below its name (`f:` / ` {[x]
+  ...}`) is listed by the source inventory. Coverage did not report it at all
+  and `resq mutate` made no mutant of it.
+- When a body does not compile with its probes, the warning gives q's error.
+  A function of roughly a hundred statements or more exceeds q's limit on the
+  constants of one function; this is now said, and documented as a limit.
 - A sandbox released at the end of an embedded run keeps the null entry of a
   namespace. Without it the first variable a later run defined there made
   the namespace a typed dictionary, for which q's `tables` signals `'type`.

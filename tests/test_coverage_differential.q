@@ -140,9 +140,22 @@
   (2 # src), (enlist "    "), (2 _ -2 _ src), (enlist ""), -2 # src
  };
 .tst.testState.cdiff.layoutCrlf:{[src] src ,\: "\r"};
-.tst.testState.cdiff.layouts: `spaces`tabs`trailing`blankLines`crlf!(
+/ The parameter list closes on a later line than it opens. The rewriter read
+/ the definition's first line alone and refused such a function.
+.tst.testState.cdiff.layoutParamLines:{[src]
+  head: first src; at: 2 + head ? "{";
+  (enlist at # head), (enlist "    ", at _ head), 1 _ src
+ };
+/ The lambda opens on the line below its name. The inventory looked for the
+/ name on the lambda's own line and did not list such a function at all.
+.tst.testState.cdiff.layoutOpenBelow:{[src]
+  head: first src; at: head ? "{";
+  (enlist at # head), (enlist " ", at _ head), 1 _ src
+ };
+.tst.testState.cdiff.layouts: `spaces`tabs`trailing`blankLines`crlf`paramLines`openBelow!(
   {[src] src}; .tst.testState.cdiff.layoutTabs; .tst.testState.cdiff.layoutTrailing;
-  .tst.testState.cdiff.layoutBlankLines; .tst.testState.cdiff.layoutCrlf);
+  .tst.testState.cdiff.layoutBlankLines; .tst.testState.cdiff.layoutCrlf;
+  .tst.testState.cdiff.layoutParamLines; .tst.testState.cdiff.layoutOpenBelow);
 
 / ---- the differential check ------------------------------------------------
 / Load a generated function, exercise it, instrument it, exercise it again, and
@@ -300,7 +313,18 @@
   / range; a probe written there is commented out or breaks the rewrite.
   (`condExprCommentsBetweenArguments;
     (".cdiffgen.f:{[x]"; "    acc: $[x > 2; 5;    / high"; "      x > 0; 6;    / low";
-     "      7];"; "    acc"; " };"))
+     "      7];"; "    acc"; " };"));
+  / A statement that starts with a string. Its probe goes before the string;
+  / written after it, the function did not compile and lost every probe.
+  (`stringLedStatements;
+    (".cdiffgen.f:{[x]"; "    acc: \"n=\", string x;"; "    if[x > 1; \"big\"; acc: acc, \"!\"];";
+     "    \"a; note with } and {\";"; "    \"|\", acc"; " };"));
+  (`stringLedOneLine;
+    (enlist ".cdiffgen.f:{[x] \"v\", string x };"));
+  (`stringOnlyBody;
+    (enlist ".cdiffgen.f:{[x] \"constant\" };"));
+  (`stringLedKeyword;
+    (".cdiffgen.f:{[x]"; "    pattern: $[x > 1; \"a*\"; \"b*\"];"; "    \"abc\" like pattern"; " };"))
  );
 
 / One function with a guard, a loop, a conditional expression and both kinds

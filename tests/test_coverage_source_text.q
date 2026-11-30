@@ -157,6 +157,56 @@
         "the file loaded again carries statement probes again"];
   };
 
+  should["probe a function whose parameter list or lambda starts on another line"]{
+    dir:.tst.testState.sourceText.project[];
+    / The rewriter looked for the body on the definition's first line, and
+    / the inventory for the name on the lambda's own line.
+    (hsym `$dir,"/src/shape.q") 0: (
+        ".shape.params:{[a;";"    b;";"    c]";"    s: a + b;";"    $[s > c; s; c]";" };";
+        ".shape.opens:{[";"    a; b]";"    t: a * b;";"    t + 1";" };";
+        ".shape.below:";" {[a]";"    u: a + 1;";"    u * 2";" };";
+        ".shape.nested:{[xs;";"    k]";"    f: {[y;";"        z] y + z};";"    f[;k] each xs";" };";
+        "/ A lambda that is an argument on a continuation line is not a definition.";
+        ".shape.table: (`a;";" {[x] x});";
+        "/ Nothing to measure: a no-op callback, and a body that is a comment.";
+        ".shape.noop:{[x]};";
+        ".shape.todo:{[x]";"    / nothing yet";" };";
+        "/ A string is a statement.";
+        ".shape.text:{[x] \"}}\"};");
+    (hsym `$dir,"/tests/test_shape.q") 0: (
+        "\\l src/shape.q";
+        ".tst.desc[\"shape\"]{should[\"call each\"]{";
+        "  .shape.params[1;2;5] musteq 5; .shape.params[4;2;5] musteq 6;";
+        "  .shape.opens[2;3] musteq 7; .shape.below[1] musteq 4;";
+        "  .shape.nested[1 2;10] mustmatch 11 12;";
+        "  .shape.noop[1]; .shape.todo[1]; .shape.text[1] mustmatch \"}}\";";
+        " }};");
+    got:.tst.testState.sourceText.cover[dir;
+        "-cov-statements -cov-branches -cov-min 100 -cov-lines-min 100 -cov-branches-min 100"];
+    (got 0) musteq 0;
+    fns:got 1;
+    names:`.shape.params`.shape.opens`.shape.below`.shape.nested;
+    (asc key fns) mustmatch asc names,`.shape.noop`.shape.todo`.shape.text;
+    / An empty body has its entries counted and no statement to be held to:
+    / it made the line gate refuse the run as partly instrumented.
+    (fns[`.shape.noop`.shape.todo`.shape.text;`hits]) mustmatch 1 1 1f;
+    (fns[`.shape.noop`.shape.todo`.shape.text;`statementEligible]) mustmatch 001b;
+    must[not any (read0 hsym `$dir,"/output") like "*could not measure*";"and no warning names them"];
+    (fns[names;`hits]) mustmatch 2 1 1 1f;
+    (fns[names;`line]) mustmatch 1 7 13 17f;
+    must[all fns[names;`statementInstrumented];"each carries statement probes"];
+    / The statements, by the line each starts on, with the nested lambda's own.
+    ({asc {x`line} each x`statements} each fns names) mustmatch (4 5f;9 10f;14 15f;19 20 21f);
+    (fns[`.shape.params;`branchFound`branchHit]) mustmatch 2 2f;
+    ((got 2)`statementInstrumentationPercent`statementFunctionsInstrumented) mustmatch 100 5f;
+
+    code:.tst.testState.sourceText.exit[dir;"mutate src/shape.q -tests tests -json -outDir mut -quiet"];
+    must[code in 0 1;"mutation ran to a verdict"];
+    summary:(.j.k raze read0 hsym `$dir,"/mut/mutation-report.json")`summary;
+    must[0<summary`mutants;"mutants were made"];
+    (summary`notAssessed) musteq 0f;
+  };
+
   should["probe a conditional that has comments between its arguments"]{
     dir:.tst.testState.sourceText.project[];
     (hsym `$dir,"/src/grade.q") 0: (

@@ -80,7 +80,13 @@ coverage. Iterator-derived functions such as `+/` are outside the static
 inventory. A projection or composition has entries to count and no statements
 of its own: its `statementEligible` is false and it is left out of
 `statementFunctionsEligible`, so a file that defines one can still reach
-complete statement instrumentation.
+complete statement instrumentation. The same holds for a function with an
+empty body, such as a no-op callback (`{[x]}`): its entries are counted and
+there is no statement to hold it to.
+
+A definition is found and probed however it is laid out: with a parameter
+list that closes on a later line than it opens, with the lambda opening on
+the line below its name, and with statements that start with a string.
 
 ### Coverage lifecycle and watch mode
 
@@ -99,7 +105,7 @@ measure, with the reason for each:
 ```text
 WARNING: coverage could not measure 2 functions of the source files this run loaded.
   src/app.q:3 .app.registry has no entry probe and counts as not covered: the name holds a value that is not a function
-  src/app.q:5 .app.multi has no statement probes; its lines are not counted: its statements could not be located in the source
+  src/app.q:5 .app.long has no statement probes; its lines are not counted: the body with probes does not compile: it would hold more constants than q allows in one function ('limit)
 ```
 
 The same list is a `coverage` warning in the report's `diagnostics`. It is a
@@ -531,6 +537,11 @@ site instrumentation; there is deliberately no branch equivalent of
   Calls to a factory that returns a function, ambiguous data indexing, and
   compiled operators such as `+/` fall outside this source inventory.
   Derived callables have function-entry coverage only.
+- **Very long functions** keep their entry probe and get no statement or
+  branch probes. q allows 239 constants and 110 globals in one function, and
+  a statement probe adds up to two constants, so a function of roughly a
+  hundred statements or more does not compile with its probes. The run names
+  each such function; splitting it makes it measurable.
 - **Multi-threaded `peach` (`-s N`)** — kdb+ forbids updating globals from secondary threads (`'noupdate`). When `system "s"` is positive, resQ automatically switches its coverage probes to thread-safe mode so `peach` workloads run without crashing, while skipping probe counter updates on secondary threads. Main-thread hits remain accurate; run `resq cover` without `-s` (single-threaded) for complete hit accounting across `peach` bodies.
 - **Branch coverage is conditional-edge coverage** — no path or MC/DC records.
   Eligible anonymous-lambda conditions are included under their enclosing

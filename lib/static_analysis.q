@@ -180,6 +180,13 @@
         op:opens i;cl:ends i;
         ln:starts bin op;endLn:starts bin cl;
         prefix:(starts ln;op-starts ln) sublist code;
+        / The name can sit on the line above, with the lambda opening an
+        / indented continuation line: read the statement from where it starts.
+        if[(ln>0) and (0=count prefix except " \t") and (first raw[ln],"x") in " \t";
+            opensStatement:{[line] (0<count line) and not (first line) in " \t\r"} each ln#raw;
+            if[any opensStatement;
+                from:starts last where opensStatement;
+                prefix:ssr[(from;op-from) sublist code;"\n";" "]]];
         lineEnd:starts[endLn]+count raw endLn;
         rest:(1+cl;lineEnd-(1+cl)) sublist code;
         rest:rest where not rest in " \t\r";
@@ -194,6 +201,13 @@
                     (op;1+cl-op) sublist source;mutable)]];
         i+:1];
     `lines`namespaces`lambdas!(raw;nsAt;rows)
+ };
+
+/ Source with comments and the inside of each string blanked, and the quotes
+/ of a string kept: where code starts and ends can be read off it, a string
+/ that opens a statement included.
+.tst.static.maskKeepingQuotes:{[inputLines]
+    .tst.qlex.maskLines[inputLines; 1b; 0b; 1b]
  };
 
 / The text q keeps for a definition it loads from a script: q changes a tab
