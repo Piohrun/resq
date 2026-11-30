@@ -356,7 +356,9 @@ following checked-in contracts; the final release gate invokes all of them:
 - [x] `watchExclude` for watch mode; `rootLoad` for `.resq.run`.
 - [x] Forget a `-last-failed` entry whose file is gone; tell a kill just
   before the deadline from a timeout.
-- [ ] Complete the clean-clone v2.6.0 release qualification.
+- [x] Complete the clean-clone v2.6.0 release qualification and archive the
+  exact candidate evidence; the certification commit is requalified before the
+  annotated tag is pushed.
 - [ ] Find out why the release gate's signal-cleanup step timed out once: it
   passed in every one of more than two hundred later attempts.
 - [ ] Undo a mock made at the top of a test file when that file's suites are
