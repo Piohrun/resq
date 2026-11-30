@@ -261,7 +261,14 @@
     stamp: {[wd;name] "J"$first @[read0; hsym `$wd, "/", name; {[e] enlist ""}]}[wd];
     deadline: stamp "deadline.txt";
     ended: stamp "end.txt";
-    $[(null deadline) or null ended; 0b; ended >= deadline]
+    if[(null deadline) or null ended; :0b];
+    / 124 is timeout's own status once the deadline has passed. 137 is its
+    / kill, which comes the grace period after the deadline, and not before:
+    / a child killed from outside a moment before its deadline also ends with
+    / 137, and the clock, which counts whole seconds from a rounded deadline,
+    / took some of those for a timeout. One second is allowed for the
+    / rounding.
+    ended >= deadline + $[137 = code; 0 | .tst.isolate.killAfter - 1; 0]
  };
 
 / Read at most reportLimit bytes from a child's combined stdout/stderr. For a

@@ -1086,6 +1086,15 @@
     .tst.isolate.supervisorTimedOut[wd] musteq 1b;
     (hsym `$wd, "/end.txt") 0: enlist "999";
     .tst.isolate.supervisorTimedOut[wd] musteq 0b;
+    / The supervisor's kill comes the grace period after the deadline. A kill
+    / from outside a moment before the deadline lands, in whole seconds, on
+    / the deadline or a second past it, and was taken for a timeout.
+    `.tst.isolate.killAfter mock 5;
+    {[wd;at] (hsym `$wd, "/end.txt") 0: enlist string at;
+        .tst.isolate.supervisorTimedOut[wd] musteq 0b}[wd] each 1000 1001 1003;
+    {[wd;at] (hsym `$wd, "/end.txt") 0: enlist string at;
+        .tst.isolate.supervisorTimedOut[wd] musteq 1b}[wd] each 1004 1005 1006;
+    (hsym `$wd, "/end.txt") 0: enlist "999";
     (hsym `$wd, "/rc.txt") 0: enlist "124";
     / with --verbose the supervisor's own line is the evidence, not the status
     `.tst.isolate.timeoutVerbose mock 1b;
