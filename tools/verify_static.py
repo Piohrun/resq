@@ -62,6 +62,7 @@ REQUIRED = {
     "docs/RELEASE_NOTES_2_4_0.md",
     "docs/RELEASE_NOTES_2_4_1.md",
     "docs/RELEASE_NOTES_2_5_0.md",
+    "docs/RELEASE_NOTES_2_5_1.md",
     "docs/PRODUCTION_AUDIT_2_4_0.md",
     "docs/RELEASE_NOTES_2_3_0.md",
     "docs/PRODUCTION_AUDIT_2_3_0.md",

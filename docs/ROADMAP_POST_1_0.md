@@ -311,12 +311,35 @@ following checked-in contracts; the final release gate invokes all of them:
 - [x] Complete the clean-clone v2.5.0 release qualification and archive the
   exact candidate evidence; the certification commit is requalified before the
   annotated tag is pushed.
-- [ ] Give partitioned-database fixtures the test's namespace: in the default,
+- [x] Give partitioned-database fixtures the test's namespace: in the default,
   sandboxed mode a filter by `sym` fails and a second test cannot reuse the
-  fixture.
-- [ ] Restore `.z.ac`, `.z.pm`, `.z.ex` and `\C` between test files.
-- [ ] Rewrite a function whose parameter list spans lines for statement
-  coverage.
+  fixture (in 2.5.1).
+- [x] Restore `.z.ac`, `.z.pm`, `.z.ex` and `\C` between test files (in 2.5.1).
+- [x] Rewrite a function whose parameter list spans lines for statement
+  coverage (in 2.5.1).
+
+## 2.5.1 — the limits 2.5.0 listed
+
+- [x] Record what a database load defines or replaces in the namespace it ran
+  in, lend root the enumeration domains, and return to the database
+  directory when a later test asks for the loaded fixture.
+- [x] Restore every assignable `.z` name and every session setting q reports
+  back after a suite and after an embedded run; undo overlapping mocks in
+  reverse order.
+- [x] Probe functions whose parameter list spans lines or whose statements
+  start with a string; count an empty body by its entries; list a lambda that
+  opens below its name.
+- [x] Leave a function the program replaced to the program and name it,
+  instead of failing the coverage run; measure same-named functions that
+  test files load into their own namespaces.
+- [ ] Complete the clean-clone v2.5.1 release qualification.
+- [ ] Give a statement probe one constant, or probe a long function in
+  parts: q allows 239 constants in one function, so a function of about a
+  hundred statements gets no statement probes.
+- [ ] Recognise one source file reached through two paths (a symlinked
+  directory) as one file in coverage.
+- [ ] Undo what a test file defined before it failed to load: mocks,
+  registered fixtures and cleanup tasks, a loaded database.
 
 ## Post-2.0 ecosystem ideas — not implemented
 

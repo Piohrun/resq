@@ -94,6 +94,22 @@ REQUIRED_CONTRACT_TESTS = {
     "not apply a gate or a report switch from resq.json inside each isolated child",
     "check resq.json and the command line as one set of settings",
     "name every key resq.json accepts, and no other as a config setting",
+    # 2.5.1
+    "filter by an enumerated column",
+    "read the fixture again in a later test of the suite",
+    "give a host database back after a fixture and after a fixture that fails to load",
+    "lend root the enumeration domain and give back what root held",
+    "replace one directory fixture with another, domains included",
+    "restore every handler and setting before the next suite and the next file",
+    "close a port a suite left listening, and still fail the run for it",
+    "leave an embedding host's handlers and settings as they were",
+    "probe a function whose parameter list or lambda starts on another line",
+    "find a lambda that opens on the line below its name",
+    "pass when a test file or the application replaces a function, and name it",
+    "measure source files that define the same names, one for each test file",
+    "put a bare-named function back where the test file loaded it, across runs",
+    "find every member as it was",
+    "leave the dictionary whole after the mock that signalled",
 }
 
 

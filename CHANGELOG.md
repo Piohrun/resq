@@ -4,6 +4,17 @@ All notable changes to the **resQ** project will be documented in this file.
 
 ## [Unreleased]
 
+No unreleased changes.
+
+## [2.5.1] - 2026-11-30 - Fixtures, Process State and Probes
+
+resQ 2.5.1 is a patch release. It removes the limits that 2.5.0 listed:
+partitioned-database fixtures in the default mode, `.z` names and session
+settings that outlived a suite, functions that got no statement probes, and
+coverage runs that ended with a restoration error when the program replaced
+a function. It adds no report field and keeps the 2.x DSL, the report-v2
+contract and identity v3. See the [release notes](docs/RELEASE_NOTES_2_5_1.md).
+
 ### Fixed
 
 - A partitioned database works as a directory fixture in the default mode,
