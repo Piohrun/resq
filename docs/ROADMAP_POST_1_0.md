@@ -377,7 +377,9 @@ following checked-in contracts; the final release gate invokes all of them:
 - [x] Match a `watchExclude` path part by part, and let `find` prune only
   what the scan leaves out.
 - [x] Send TERM to the wrappers of pooled children on INT and QUIT.
-- [ ] Complete the clean-clone v2.6.1 release qualification.
+- [x] Complete the clean-clone v2.6.1 release qualification and archive the
+  exact candidate evidence; the certification commit is requalified before the
+  annotated tag is pushed.
 - [ ] Accept `--source` more than once, or refuse it: the last one given
   replaces the others without a word.
 - [ ] Keep the bare names of a source file in the test file's namespace
