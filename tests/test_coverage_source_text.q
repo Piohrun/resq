@@ -329,6 +329,57 @@
     (incPaths) mustmatch enlist "src/calc.q";
   };
 
+  should["apply coverage filters and own-lib exclusion to physical paths behind external symlinks"]{
+    dir:.tst.testState.sourceText.project[];
+    ext:.utl.tempRoot[],"/resq_extcov_",string[.z.i],"_",string `long$.z.p;
+    .utl.ensureDir ext,"/vendor";
+    .tst.registerCleanup[{[d] @[system;"rm -rf -- ",.utl.shellQuote d;{}]};enlist ext];
+    (hsym `$ext,"/shared.q") 0: enlist ".extshared.f:{[x] x + 5};";
+    (hsym `$ext,"/vendor/dep.q") 0: enlist ".extvend.g:{[x] x * 3};";
+    system "ln -s ",.utl.shellQuote[ext]," ",.utl.shellQuote dir,"/ext";
+    system "ln -s ",.utl.shellQuote[.resq.HOME,"/lib"]," ",.utl.shellQuote dir,"/own_resq";
+    (hsym `$dir,"/tests/test_ext.q") 0: (
+        "\\l ext/shared.q";"\\l ext/vendor/dep.q";
+        ".tst.desc[\"ext\"]{should[\"call\"]{ .extshared.f[1] musteq 6; .extvend.g[2] musteq 6; }};");
+    / Exclude by the external physical path even though the report keeps the in-project symlink path.
+    extTag:last "/" vs ext;
+    exclPat:"*/",extTag,"/vendor/*";
+    runCover:{[dir;outName;extra]
+        cmd:"cd ",.utl.shellQuote[dir]," && ",.utl.shellQuote[.resq.HOME,"/bin/resq"],
+            " cover tests ",extra," -outDir ",outName,
+            " -state-file ",outName,"/s.json -flake-history ",outName,"/f.json",
+            " -flake-proposal-file ",outName,"/p.json > ",outName,"_log 2>&1; echo $?";
+        code:"J"$last system "sh -c ",.utl.shellQuote cmd;
+        (code; $[code=0;.j.k raze read0 hsym `$dir,"/",outName,"/coverage.json";()!()])
+      }[dir];
+    r1:runCover["out_excl";"-cov-exclude ",.utl.shellQuote exclPat];
+    must[0=r1 0;"\n" sv read0 hsym `$dir,"/out_excl_log"];
+    (asc {x`path} each (r1 1)`files) mustmatch enlist "ext/shared.q";
+    / Explicit --source manifest honors the same physical-path exclusion.
+    r2:runCover["out_src";"--source ext -cov-exclude ",.utl.shellQuote exclPat];
+    must[0=r2 0;"\n" sv read0 hsym `$dir,"/out_src_log"];
+    (asc {x`path} each (r2 1)`files) mustmatch enlist "ext/shared.q";
+    / -cov-include also matches the physical external path.
+    r3:runCover["out_inc";"-cov-include ",.utl.shellQuote "*/",extTag,"/shared.q"];
+    must[0=r3 0;"\n" sv read0 hsym `$dir,"/out_inc_log"];
+    (asc {x`path} each (r3 1)`files) mustmatch enlist "ext/shared.q";
+    / An in-project symlink into resQ's own lib/ is still excluded by coverageIsOwnLib.
+    (hsym `$dir,"/probe_own.q") 0: (
+        "system \"l \", (getenv `RESQ_HOME), \"/lib/init.q\";";
+        "system \"l \", (getenv `RESQ_HOME), \"/lib/coverage.q\";";
+        ".tst.app.baseDir: system \"cd\";";
+        ".tst.initCoverage ();";
+        ".tst.instrumentFile .tst.app.baseDir,\"/own_resq/qlex.q\";";
+        "if[0<count .tst.coverageData; -2 \"FAIL: symlink into resQ lib was instrumented\"; exit 1];";
+        "if[.tst.coveragePathIncluded[.tst.app.baseDir,\"/own_resq/qlex.q\"; 0b]; -2 \"FAIL: symlink into resQ lib was included\"; exit 1];";
+        ".tst.stopCoverage[];";
+        "exit 0");
+    ownCmd:"cd ",.utl.shellQuote[dir]," && RESQ_HOME=",.utl.shellQuote[.resq.HOME],
+        " q probe_own.q -q > probe_own.log 2>&1; echo $?";
+    ownCode:"J"$last system "sh -c ",.utl.shellQuote ownCmd;
+    must[0=ownCode;"\n" sv read0 hsym `$dir,"/probe_own.log"];
+  };
+
   should["probe every statement of a function too long for direct probes"]{
     dir:.tst.testState.sourceText.project[];
     / 150 statements, a guard, a conditional and a nested lambda. A direct

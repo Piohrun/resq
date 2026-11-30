@@ -82,7 +82,7 @@ if[not `coverageParseFailed in key `.tst;.tst.coverageParseFailed:0b];
     ".tst.recordCoverageLifecycle";".tst.coverageBinding";".tst.coverageInstallOriginal";".tst.coverageInstallProblem";".tst.coverageBlockName";
     ".tst.covBindingName";".tst.coverageBindingNamespace";".tst.installCoverageWrapper";".tst.restoreCoverageOne";".tst.restoreCoverageOwners";".tst.coverageAncestorReplaced";".tst.coverageReplaced";
     ".tst.coverageRecordBinding";".tst.coverageBindingsFor";".tst.coverageCanonicalPath";".tst.coverageWrapAliases";
-    ".tst.coverageExcludeMatches";".tst.coverageIsOwnLib";".tst.coverageRealLookup";".tst.coverageInProject";
+    ".tst.coverageExcludeMatches";".tst.coverageIsOwnLib";".tst.coverageRealLookup";".tst.coverageRealPathFor";".tst.coverageInProject";
     ".tst.ensureCoverageContext";".tst.coverageCurrentContext";".tst.coverageContextMeta";
     ".tst.recordExecutionFast";".tst.recordExecutionSafe";
     ".tst.covLFast";".tst.covLSafe";".tst.covSFast";".tst.covSSafe";
@@ -137,6 +137,7 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
     .tst.coverageFileBindings::()!();
     .tst.coverageAliases::(`symbol$())!();
     .tst.coverageRealIndex::(`symbol$())!`symbol$();
+    .tst.coverageRealPaths::(`symbol$())!();
     / Site records of this session; the numbering goes on, so a body that
     / outlives it finds no record instead of another function's.
     .tst.covCompactSites::(`long$())!();
@@ -401,10 +402,13 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
 / and files observed at runtime. `explicit` means the user named a source root;
 / that is authoritative and may intentionally include resQ's own lib directory.
 .tst.coveragePathIncluded:{[absPath;explicit]
+    realPath: .tst.coverageRealPathFor absPath;
+    candidates: distinct (enlist absPath), $[count realPath; enlist realPath; ()];
     includes: @[get; `.tst.app.coverageInclude; {()}];
-    if[count includes; if[not any absPath like/: includes; :0b]];
-    if[.tst.coverageExcludeMatches absPath; :0b];
-    if[(not explicit) and .tst.coverageIsOwnLib absPath; :0b];
+    if[count includes;
+        if[not any {[incs; p] any p like/: incs}[includes;] each candidates; :0b]];
+    if[any .tst.coverageExcludeMatches each candidates; :0b];
+    if[(not explicit) and any .tst.coverageIsOwnLib each candidates; :0b];
     1b
  };
 
@@ -469,6 +473,10 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
         .tst.static.findSources absRoot
     } each rs;
     paths: distinct .tst.resolvePath each string each discovered;
+    if[count paths;
+        reals: .tst.static.realPaths paths;
+        if[count[reals] = count paths;
+            .tst.coverageRealPaths,: (`$paths)!reals]];
     paths: paths where .tst.coveragePathIncluded[;1b] each paths;
     if[0=count paths;
         '"Coverage source manifest matched 0 .q files: ", ", " sv rs];
@@ -684,6 +692,15 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
 / a link is not a way round -cov-exclude.
 if[not `coverageAliases in key `.tst;.tst.coverageAliases:(`symbol$())!()];
 if[not `coverageRealIndex in key `.tst;.tst.coverageRealIndex:(`symbol$())!`symbol$()];
+if[not `coverageRealPaths in key `.tst;.tst.coverageRealPaths:(`symbol$())!()];
+
+.tst.coverageRealPathFor:{[absPath]
+    asked:`$absPath;
+    if[asked in key .tst.coverageRealPaths;:.tst.coverageRealPaths asked];
+    real:.tst.static.realPath absPath;
+    .tst.coverageRealPaths[asked]:real;
+    real
+ };
 
 .tst.coverageExcludeMatches:{[absPath]
     excludes: @[get; `.tst.app.coverageExclude; {()}];
@@ -718,7 +735,7 @@ if[not `coverageRealIndex in key `.tst;.tst.coverageRealIndex:(`symbol$())!`symb
     known:key .tst.coverageData;
     if[asked in known;:absPath];
     if[asked in key .tst.coverageAliases;:.tst.coverageAliases asked];
-    real:.tst.static.realPath absPath;
+    real:.tst.coverageRealPathFor absPath;
     found:.tst.coverageRealLookup real;
     / A file no known one is: named by where it is, which is one name however
     / it was reached. A link that leads out of the project is the exception.
@@ -751,11 +768,13 @@ if[not `coverageRealIndex in key `.tst;.tst.coverageRealIndex:(`symbol$())!`symb
     if[.tst.coverageIsOwnLib absPath; :()];
 
     canonPath: .tst.coverageCanonicalPath absPath;
-    if[(not canonPath ~ absPath) and .tst.coverageExcludeMatches canonPath; :()];
-    if[(not canonPath ~ absPath) and .tst.coverageIsOwnLib canonPath; :()];
+    realPath: .tst.coverageRealPathFor absPath;
+    candidates: distinct (absPath; canonPath), $[count realPath; enlist realPath; ()];
+    if[any .tst.coverageExcludeMatches each candidates; :()];
+    if[any .tst.coverageIsOwnLib each candidates; :()];
     includes: @[get; `.tst.app.coverageInclude; {()}];
     if[count includes;
-        if[not (any absPath like/: includes) or any canonPath like/: includes; :()]];
+        if[not any {[incs; p] any p like/: incs}[includes;] each candidates; :()]];
     absPath: canonPath;
 
 
