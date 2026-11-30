@@ -1220,6 +1220,20 @@
     $[0 = count out; 0b; 0 = "J" $ last out]
  };
 
+.tst.squeezeSlashes:{[s] s where not (s = "/") and "/" = prev s};
+
+/ Symbolic links under a directory root, collected in one subprocess: (known; paths).
+/ Uses a trailing slash so an explicit symlinked root directory is still scanned
+/ while symlinked subdirectories beneath it are recorded without descending.
+/ When `find` cannot run or exits non-zero (e.g. an unreadable subtree), `known`
+/ is 0b and callers fall back safely to per-directory .tst.isSymlink checks.
+.tst.symlinksUnder:{[p]
+    root: .resq.util.pathToString p;
+    if[(0 < count root) and not "/" = last root; root,: "/"];
+    @[{[r] (1b; `$.tst.squeezeSlashes each system "find ", .resq.util.shellQuote[r], " -type l 2>/dev/null")};
+      root; {[e] (0b; `symbol$())}]
+ };
+
 / A general suffix scan (also used by snapshot inventory) is best effort.
 / Only discovery of the requested test paths contributes to the run verdict.
 .tst.suffixMatch:{[suffix;path]
@@ -1228,6 +1242,13 @@
  };
 
 .tst.scanSuffix:{[suffix;depth;report;p;entry]
+    if[-11h=type entry; :$[p like ("*",suffix);enlist p;0#enlist ""]];
+    if[11h<>type entry; :0#enlist ""];
+    found:.tst.symlinksUnder p;
+    .tst.scanSuffixWith[suffix;depth;report;first found;last found;p;entry]
+ };
+
+.tst.scanSuffixWith:{[suffix;depth;report;known;links;p;entry]
     if[-11h=type entry; :$[p like ("*",suffix);enlist p;0#enlist ""]];
     if[11h<>type entry; :0#enlist ""];
     if[depth>32;
@@ -1249,6 +1270,7 @@
             .tst.app.discoveryUnreadable:@[get;`.tst.app.discoveryUnreadable;{0#enlist ""}],unreadable]];
     / Follow symlinked files, but never descend into a directory cycle.
     dirs:where 11h=kinds;
-    dirs:dirs where not .tst.isSymlink each paths dirs;
-    files,raze .tst.scanSuffix[suffix;depth+1;report;;]'[paths dirs;entries dirs]
+    if[count dirs;
+        dirs:dirs where not $[known; (`$.tst.squeezeSlashes each paths dirs) in links; .tst.isSymlink each paths dirs]];
+    files,raze .tst.scanSuffixWith[suffix;depth+1;report;known;links;;]'[paths dirs;entries dirs]
  };

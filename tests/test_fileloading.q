@@ -57,6 +57,32 @@
   / Restore.
   $[(::) ~ prevPatterns; ![`.resq.config; (); 0b; enlist `testFilePatterns]; .resq.config.testFilePatterns: prevPatterns];
   };
+ should["batch symlink checks across subdirectories without per-dir isSymlink calls"]{
+  d: .utl.tempRoot[], "/resq_find_links_", string[.z.i], "_", string `long$.z.p;
+  .utl.ensureDir each (d, "/root/a"; d, "/root/b/sub"; d, "/ext");
+  (hsym `$d, "/root/a/test_one.q") 0: enlist ".tst.desc[\"1\"]{should[\"x\"]{1 musteq 1}};";
+  (hsym `$d, "/root/b/sub/test_two.q") 0: enlist ".tst.desc[\"2\"]{should[\"x\"]{1 musteq 1}};";
+  (hsym `$d, "/ext/test_linked.q") 0: enlist ".tst.desc[\"3\"]{should[\"x\"]{1 musteq 1}};";
+  system "ln -s .. ", .utl.shellQuote d, "/root/b/loop";
+  system "ln -s ", .utl.shellQuote[d, "/ext/test_linked.q"], " ", .utl.shellQuote d, "/root/a/test_linked.q";
+  .tst.registerCleanup[{[p] @[system; "rm -rf -- ", .utl.shellQuote p; {}]}; enlist d];
+
+  / Batched path must not call per-directory isSymlink at all.
+  .tst.testState.linkCalls: 0j;
+  origIsLink: .tst.isSymlink;
+  `.tst.isSymlink mock {[fn;p] .tst.testState.linkCalls+: 1j; fn p}[origIsLink];
+  found: asc .tst.findTests d, "/root";
+  (count found) musteq 3;
+  must[not any found like "*/loop/*"; "symlinked directory cycle must not be traversed"];
+  must[any found like "*/a/test_linked.q"; "symlinked test file must still be discovered"];
+  .tst.testState.linkCalls musteq 0j;
+
+  / Fallback path when find fails must still skip symlinked directories safely.
+  `.tst.symlinksUnder mock {[p] (0b; `symbol$())};
+  foundFallback: asc .tst.findTests d, "/root";
+  foundFallback mustmatch found;
+  must[0j < .tst.testState.linkCalls; "fallback must consult isSymlink per directory"];
+  };
  };
 
 .tst.desc["require fails when the file cannot be loaded"]{

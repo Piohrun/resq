@@ -76,15 +76,12 @@
  }
 
 / "a//b" and "a/b" are one path. BSD find prints the first for a root given
-/ with a trailing slash.
-.tst.static.squeezeSlashes:{[s] s where not (s = "/") and "/" = prev s}
+/ with a trailing slash. Shared with lib/loader.q.
+.tst.static.squeezeSlashes: .tst.squeezeSlashes
 
 / Symbolic links under a root, found with one subprocess: (found; paths).
 / `found` is 0b when the search could not run.
-.tst.static.symlinksUnder:{[p]
-  @[{[p] (1b; `$.tst.static.squeezeSlashes each system "find ", .resq.util.shellQuote[p], " -type l 2>/dev/null")};
-    p; {[e] (0b; `symbol$())}]
- }
+.tst.static.symlinksUnder:{[p] .tst.symlinksUnder p}
 
 / A linked directory is not descended into, as in test discovery. One that
 / points at an ancestor (`ln -s .. src/loop`) otherwise recurses until the OS
