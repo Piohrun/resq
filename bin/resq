@@ -164,16 +164,27 @@ signal_run() {
     kill -s "$signal_name" -- "$pid" 2>/dev/null || true
   done
   # A pooled isolated child is started by a wrapper that outlives the shell
-  # q started it from, so it is not below q any more. Each wrapper keeps the
-  # child's PID, which leads its own process group, while the child runs.
-  local pid_file
+  # q started it from, so it is not below q any more. Each pid.txt holds the
+  # child's PID (leading its own process group) on line 1 and the wrapper's
+  # own PID on line 2. Backgrounded wrappers inherit INT/QUIT as ignored, so
+  # deliver those to wrappers and their watch subshells as TERM.
+  local pid_file wrapper_pid wrapper_sig wchild
+  wrapper_sig="$signal_name"
+  case "$signal_name" in INT|QUIT) wrapper_sig=TERM ;; esac
   for pid_file in "$isolate_root"/*/pid.txt; do
     [ -f "$pid_file" ] || continue
-    pid=""
-    read -r pid < "$pid_file" 2>/dev/null || true
-    case "$pid" in ''|*[!0-9]*) continue ;; esac
-    kill -s "$signal_name" -- "-$pid" 2>/dev/null || true
-    kill -s "$signal_name" -- "$pid" 2>/dev/null || true
+    pid="" wrapper_pid=""
+    { read -r pid || true; read -r wrapper_pid || true; } < "$pid_file" 2>/dev/null || true
+    case "$pid" in ''|*[!0-9]*) ;; *)
+      kill -s "$signal_name" -- "-$pid" 2>/dev/null || true
+      kill -s "$signal_name" -- "$pid" 2>/dev/null || true
+      ;; esac
+    case "$wrapper_pid" in ''|*[!0-9]*) ;; *)
+      for wchild in $(processes_below "$wrapper_pid"); do
+        kill -s "$wrapper_sig" -- "$wchild" 2>/dev/null || true
+      done
+      kill -s "$wrapper_sig" -- "$wrapper_pid" 2>/dev/null || true
+      ;; esac
   done
   # A finalizer has reaped its child group. On hosts without session-wide
   # signalling, the wrapper may still be publishing when q is stopped.
@@ -183,7 +194,7 @@ signal_run() {
     { read -r retired_group && read -r pid; } < "$pid_file" || continue
     [ ! -f "${pid_file%/*}/rc.txt" ] || continue
     [[ "$pid" =~ ^[1-9][0-9]*$ ]] || continue
-    kill -s "$signal_name" -- "$pid" 2>/dev/null || true
+    kill -s "$wrapper_sig" -- "$pid" 2>/dev/null || true
   done
 }
 
