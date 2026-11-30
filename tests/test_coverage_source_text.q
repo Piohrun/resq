@@ -330,6 +330,10 @@
         "later:1; pairA:pairB:{[x] x};";
         "\\d .n";
         "first1:second1:{[x] x * 2};";
+        "outerBare:.other.innerDot:{[x] x + 3};";
+        "selfA:selfB:{[x] .z.s};";
+        "multiA:multiB: / continuation line";
+        "  {[x] x + 4};";
         "plain:{[x] x + 1};";
         "\\d .");
     (hsym `$dir,"/tests/test_chain.q") 0: (
@@ -338,13 +342,15 @@
         "  .n.plain[1] musteq 2; .n.first1[2] musteq 4; .n.second1[2] musteq 4; .n.first1[3] musteq 6;";
         "  rootA[1] musteq 11; rootB[1] musteq 11; rootC[1] musteq 11;";
         "  .abs.one[1] musteq 0; .abs.two[1] musteq 0; pairA[1] musteq 1;";
+        "  .n.outerBare[1] musteq 4; (100h = type .n.selfA[1]) musteq 1b; .n.multiA[1] musteq 5;";
         " }};");
     got:.tst.testState.sourceText.cover[dir;"-cov-statements -cov-min 100"];
     must[0=got 0;"\n" sv read0 hsym `$dir,"/output"];
     fns:got 1;
     / One function for each lambda, with the calls of all its names.
-    (asc key fns) mustmatch asc `rootC`.abs.two`pairB`.n.second1`.n.plain;
-    (fns[`rootC`.abs.two`pairB`.n.second1`.n.plain;`hits]) mustmatch 3 2 1 3 1f;
+    expected:`rootC`.abs.two`pairB`.n.second1`.other.innerDot`.n.selfB`.n.multiB`.n.plain;
+    (asc key fns) mustmatch asc expected;
+    (fns[expected;`hits]) mustmatch 3 2 1 3 1 1 1 1f;
     / The same run without coverage leaves every name as the file defined it.
     (.tst.testState.sourceText.exit[dir;"test tests -outDir plain"]) musteq 0;
   };

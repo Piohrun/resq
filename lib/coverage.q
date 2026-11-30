@@ -846,7 +846,8 @@ if[not `coverageRewrapping in key `.tst;.tst.coverageRewrapping:0b];
     / counted through a wrapper that calls the original object.
     if[.tst.covNeedsOriginalFrame original;
         .tst.coverageMarkEntryOnly[file;name];
-        .tst.wrapCoverageBody[name;file;original;original];
+        if[.tst.wrapCoverageBody[name;file;original;original];
+            .tst.coverageWrapAliases[name;original;source;row]];
         :()];
     plan:(::);
     probing:(1b~@[get;`.tst.coverageStatements;0b]) or 1b~@[get;`.tst.coverageBranches;0b];
@@ -856,7 +857,7 @@ if[not `coverageRewrapping in key `.tst;.tst.coverageRewrapping:0b];
     if[probing and .tst.covBodyIsEmpty row`text;
         .tst.coverageMarkEntryOnly[file;name];
         if[.tst.wrapCoverageBody[name;file;original;original];
-            .tst.coverageWrapAliases[name;original;source`lines;row]];
+            .tst.coverageWrapAliases[name;original;source;row]];
         :()];
     if[probing;
         lines:.tst.coverageDefinitionLines[source`lines;row];
@@ -865,7 +866,7 @@ if[not `coverageRewrapping in key `.tst;.tst.coverageRewrapping:0b];
             {[e] .tst.covRefuse "rewriting it signalled ",.tst.toString e}]];
     body:$[plan~(::);original;plan`body];
     installed:.tst.wrapCoverageBody[name;file;original;body];
-    if[installed;.tst.coverageWrapAliases[name;original;source`lines;row]];
+    if[installed;.tst.coverageWrapAliases[name;original;source;row]];
     if[installed and probing and plan~(::);
         .tst.coverageNoteUnmeasured[file;name;.tst.covLastRefusal]];
     if[(not installed) or plan~(::);:()];
@@ -880,28 +881,39 @@ if[not `coverageRewrapping in key `.tst;.tst.coverageRewrapping:0b];
 / the inner one, which gets the wrapper; a call through the outer name ran
 / the same code without it and was not counted. Each outer name that still
 / holds that function gets the same wrapper, and its calls count for the
-/ function. Read from the text before the lambda on its own line.
-.tst.coverageWrapAliases:{[name;original;lines;row]
+/ function. Supports continuation lines, comments, and mixed bare/dotted names.
+.tst.coverageWrapAliases:{[name;original;source;row]
+    lines:source`lines;
     if[(row[`line]<1) or row[`line]>count lines;:()];
-    text:(row[`col]-1)#lines row[`line]-1;
+    ln:row[`line]-1;
+    text:(row[`col]-1)#lines ln;
+    if[(ln>0) and (0=count text except " \t") and (first lines[ln],"x") in " \t";
+        opensStatement:{[line] (0<count line) and not (first line) in " \t\r"} each ln#lines;
+        if[any opensStatement;
+            from:last where opensStatement;
+            seg:lines from+til 1+ln-from;
+            seg[count[seg]-1]:text;
+            text:" " sv .tst.qlex.maskLines[seg; 1b; 0b; 1b]]];
+    text:first .tst.qlex.maskLines[enlist text; 1b; 0b; 1b];
+    if[.tst.static.isViewStatement text;:()];
     text:(1+(-1)^last where text=";") _ text;
     names:{.tst.qlex.lstrip .tst.qlex.rstrip x} each ":" vs text;
     names:names where 0<count each names;
     if[(2>count names) or not all .tst.static.validFunctionName each names;:()];
+    ns:$[ln<count source`namespaces;source[`namespaces] ln;""];
     inner:last names;
-    full:string name;
-    / The namespace the file gives a bare name, from the inner one.
-    ns:$["."=first inner;"";
-         (full like "*.",inner) and (count full)>1+count inner;(neg 1+count inner) _ full;
-         ""];
-    if[("."=first inner) and not full~inner;:()];
+    if[not name~.tst.static.qualified[ns;`$inner];:()];
     wrapper:last .tst.coverageBinding .tst.covBindingName name;
-    {[ns;original;wrapper;outer]
-        target:`$$[("."=first outer) or 0=count ns;outer;ns,".",outer];
-        held:.tst.coverageBinding .tst.covBindingName target;
+    rootViews:@[views; ::; {`symbol$()}];
+    {[ns;original;wrapper;rootViews;outer]
+        target:.tst.static.qualified[ns;`$outer];
+        bound:.tst.covBindingName target;
+        bs:string bound;
+        if[(bs like "..*") and (`$2 _ bs) in rootViews; :()];
+        held:.tst.coverageBinding bound;
         if[(first held) and original~last held;
             .tst.installCoverageWrapper[target;original;wrapper]];
-      }[ns;original;wrapper] each -1 _ names;
+      }[ns;original;wrapper;rootViews] each -1 _ names;
  };
 
 / Build a per-line active-namespace vector from a file's `\d <ns>` and top-level
