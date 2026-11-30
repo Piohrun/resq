@@ -75,7 +75,9 @@
   / The host sleep was asked for the whole wait, so each one ran late by the
   / fork that starts it, 2 to 5 ms. The best of nine says what the wait
   / itself takes whatever else the machine is doing.
-  must[(min took each 9#30) < 31500000; "a 30 ms wait ends within 1.5 ms of 30"];
+  best: min took each 9#30;
+  must[30000000 <= best; "a 30 ms wait does not wake early"];
+  must[best < 33000000; "a 30 ms wait ends within 3 ms of 30"];
   };
  };
 

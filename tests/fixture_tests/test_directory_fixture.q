@@ -11,8 +11,8 @@
  after{
   .tst.restoreDir[];
   system "cd ", .tst.testState.dirfix.start;
-  {[ns] loaded: (tables ns) inter `mytable`sometable`othertable;
-        if[count loaded; ![ns; (); 0b; loaded]]} each distinct (`.; .tst.context);
+  {[ns] loaded: ((tables ns) inter `mytable`sometable`othertable), ((key ns) inter enlist `date);
+        if[count loaded; ![ns; (); 0b; distinct loaded]]} each distinct (`.; .tst.context);
   };
  should["clear any loaded partition"]{
   system "l ",notAFixture; 

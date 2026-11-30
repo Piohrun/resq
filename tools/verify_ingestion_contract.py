@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import re
@@ -294,7 +295,7 @@ def verify_cli(report: dict[str, Any], coverage: dict[str, Any]) -> None:
         normalized = json.loads(tables_path.read_text(encoding="utf-8"))
         if normalized["source"]["runId"] != report["run"]["id"]:
             raise AssertionError("reference ingestion command changed run identity")
-        with sqlite3.connect(database) as connection:
+        with contextlib.closing(sqlite3.connect(database)) as connection:
             if connection.execute("SELECT COUNT(*) FROM resq_runs").fetchone()[0] != 1:
                 raise AssertionError("reference ingestion command did not commit one run")
 
