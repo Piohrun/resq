@@ -528,7 +528,11 @@ loadConfig:{[path]
         if[(0=count n) or ("/"=first n) or ("\\" in n); :0b];
         if[any ("i"$n)<32; :0b];
         segs:"/" vs n;
-        all {[seg] (0<count seg) and (not seg ~ enlist ".") and (not seg ~ "..") and 1>=sum seg="*"} each segs
+        / A segment is a pattern for q's like: one it refuses (an unclosed
+        / "[", as in "a[b") ended `resq watch` with a q error at the first
+        / directory it was tried on.
+        all {[seg] (0<count seg) and (not seg ~ enlist ".") and (not seg ~ "..") and (1>=sum seg="*") and
+            @[{[p] "" like p; 1b}; seg; {[e] 0b}]} each segs
       } each names
  };
 

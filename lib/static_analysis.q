@@ -102,14 +102,18 @@
   @[{[c] (1b; `$.tst.static.squeezeSlashes each system c)}; cmd; {[e] (0b; `symbol$())}]
  }
 
+/ An exclusion set in code (.tst.watch.excludeDirs) has not been through the
+/ configuration's checks: a pattern q's like refuses matches nothing.
+.tst.static.likeOrNot:{[text;pattern] @[{[t;p] t like p}[text;]; pattern; {[e] 0b}]}
+
 .tst.static.dirExcluded:{[root;full;name;excludes]
   if[0 = count excludes; :0b];
   baseNames: excludes where not any each "/" =/: excludes;
-  if[(count baseNames) and any name like/: baseNames; :1b];
+  if[(count baseNames) and any .tst.static.likeOrNot[name;] each baseNames; :1b];
   relPaths: excludes where any each "/" =/: excludes;
   if[0 = count relPaths; :0b];
   rel: $[(count[root] <= count full) and root ~ (count root) # full; (count root) _ full; full];
-  any rel like/: relPaths
+  any .tst.static.likeOrNot[rel;] each relPaths
  }
 
 / A linked directory is not descended into, as in test discovery. One that

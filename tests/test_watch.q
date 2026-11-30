@@ -737,6 +737,13 @@
     must[any tracked like "*/data/live/active.q"; "non-excluded sibling must be tracked"];
     must[not any tracked like "*/hdb/*"; "excluded basename dir must be skipped"];
     must[not any tracked like "*/data/archive/*"; "excluded relative dir must be skipped"];
+    / An exclusion set in code has not been checked: one q's like refuses
+    / ended the scan with a q error at the first directory.
+    `.resq.config.watchExclude mock ();
+    `.tst.watch.excludeDirs mock ("a[b"; "data/[x"; "hdb");
+    again: asc string key .tst.watch.scanFiles[];
+    (count again) musteq 3;
+    must[not any again like "*/hdb/*"; "the pattern that can be read still excludes"];
   };
  };
 

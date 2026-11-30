@@ -656,6 +656,9 @@
   must[bad "../escape"; "parent traversal is rejected"];
   must[bad ("ok"; ""); "empty entry is rejected"];
   must[bad "a*b*c"; "two stars in one segment exceed q like"];
+  must[bad "a[b"; "a pattern q's like refuses is rejected"];
+  must[bad ("ok"; "data/[x"); "also in one segment of a path"];
+  must[not bad "part[0-9]"; "a character class is a pattern"];
   warnings:.tst.validateConfig (enlist `watchExclude)!enlist "/abs";
   must[any warnings like "watchExclude*"; "the warning names the key: ", .Q.s1 warnings];
   };
