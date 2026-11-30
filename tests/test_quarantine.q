@@ -89,6 +89,9 @@
   };
 
   should["keep an active quarantine blocking unless policy is explicitly enabled"]{
+    / The policy under test, not the one this run was started with: the test
+    / failed whenever the suite itself ran with -quarantine-non-blocking.
+    .tst.app.quarantineNonBlocking:0b;
     .tst.app.flakeHistory:.tst.emptyFlakeHistory `missing;
     .tst.app.quarantineManifest:`status`updatedAt`entries!(
       `ok;"";enlist .tst.quarantineTest.entry "2099-12-31");
