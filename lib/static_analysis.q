@@ -216,27 +216,28 @@
     while[i<count opens;
         op:opens i;cl:ends i;
         ln:starts bin op;endLn:starts bin cl;
-        prefix:(starts ln;op-starts ln) sublist code;
+        prefixStart:starts ln;
+        prefix:(prefixStart;op-prefixStart) sublist code;
         / The name can sit on the line above, with the lambda opening an
         / indented continuation line: read the statement from where it starts.
         if[(ln>0) and (0=count prefix except " \t") and (first raw[ln],"x") in " \t";
             opensStatement:{[line] (0<count line) and not (first line) in " \t\r"} each ln#raw;
             if[any opensStatement;
-                from:starts last where opensStatement;
-                prefix:ssr[(from;op-from) sublist code;"\n";" "]]];
+                prefixStart:starts last where opensStatement;
+                prefix:ssr[(prefixStart;op-prefixStart) sublist code;"\n";" "]]];
         lineEnd:starts[endLn]+count raw endLn;
         rest:(1+cl;lineEnd-(1+cl)) sublist code;
         rest:rest where not rest in " \t\r";
         if[(0=count rest) or (first rest) in ";])";
             binding:.tst.static.lambdaBinding prefix;
-            / `name::{...}` as a statement of its own defines a view, and a view
-            / lives in root whatever \d is in effect: there is no function of
-            / that name where the file's namespace says. `name:{...}` among
-            / the columns or keys of a table or dictionary literal
-            / (`([] a:1 2; f:{x})`) names a column. Listed as functions, both
-            / were reported as never defined and counted as not covered.
+            / A column-1 bare `name::...` statement defines a view in root
+            / (whatever \d says), and nothing inside its lazy expression is
+            / defined at load time. Dotted `.ns.name::` and post-semicolon
+            / `a:1; name::` are ordinary global assignments in q, not views.
+            / `name:{...}` among the columns or keys of a table or dictionary
+            / literal (`([] a:1 2; f:{x})`) names a column.
             if[count binding;
-                if[(last binding) and (0=depth op) and "::"~-2#.tst.qlex.rstrip prefix; binding:()]];
+                if[(0=depth prefixStart) and .tst.static.isViewStatement prefix; binding:()]];
             if[count binding;
                 if[.tst.static.inTableLiteral[code;op]; binding:()]];
             if[count binding;
@@ -257,9 +258,22 @@
     .tst.qlex.maskLines[inputLines; 1b; 0b; 1b]
  };
 
+/ q defines a view only for a column-1 bare identifier immediately followed by
+/ `::` (no dot, no whitespace before `::`, no preceding statement).
+.tst.static.isViewStatement:{[prefix]
+    if[3 > count prefix; :0b];
+    if[not (first prefix) in .Q.a,.Q.A; :0b];
+    end: (prefix in .Q.a,.Q.A,.Q.n,"_")?0b;
+    tail: end _ prefix;
+    (end > 0) and (2 <= count tail) and "::" ~ 2 # tail
+ };
+
+.tst.static.trimLeadingWs:{[s] (sum mins s in " \t\r\n") _ s};
+.tst.static.trimTrailingWs:{[s] (neg sum mins reverse s in " \t\r\n") _ s};
+
 / Whether the position is among the columns or keys of a table or dictionary
 / literal: the bracket that encloses it is the "(" of "([" or the "[" that
-/ follows one.
+/ follows one, including across newlines in multiline literals.
 .tst.static.inTableLiteral:{[code;at]
     before:at#code;
     if[0=count before; :0b];
@@ -268,8 +282,8 @@
     open:where (before in "([{") and level=reverse mins reverse level;
     if[0=count open; :0b];
     opener:last open;
-    $["("=before opener; "["=first (.tst.qlex.lstrip (opener+1) _ before),"x";
-      "["=before opener; "("=last "x",.tst.qlex.rstrip opener#before;
+    $["("=before opener; "["=first (.tst.static.trimLeadingWs (opener+1) _ before),"x";
+      "["=before opener; "("=last "x",.tst.static.trimTrailingWs opener#before;
       0b]
  };
 
