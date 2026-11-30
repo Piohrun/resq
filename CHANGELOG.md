@@ -6,6 +6,61 @@ All notable changes to the **resQ** project will be documented in this file.
 
 No unreleased changes.
 
+## [2.6.1] - 2026-11-30 - Double-Colon Functions, Root-Load Databases and Links
+
+resQ 2.6.1 is a patch release. It lists again the functions 2.6.0 left out
+of coverage, and completes what 2.6.0 changed for a test file's database
+under `-root-load`, for chained assignments, for sources reached through
+links and for `watchExclude` paths. It adds no option and no report field
+and keeps the 2.x DSL, the report-v2 contract and identity v3. See the
+[release notes](docs/RELEASE_NOTES_2_6_1.md).
+
+### Fixed
+
+- **Regression in 2.6.0.** A function assigned with `::` that is not a view
+  is listed by coverage again: `.app.f::{...}`, `f ::{...}`, and
+  `a:1; f::{...}`. 2.6.0 took every top-level `::` for a view. Such a
+  function was neither found nor counted as not covered, so a report could
+  only read higher than it should. A view is a bare name at the start of a
+  line directly followed by `::`; it is left out, with anything its
+  expression would define (`v::inner:{...}`).
+- Under `-root-load`, two test files that load a database with a table of
+  the same name each read their own, a file with no database sees no table
+  and no partition field of another file's, and a file whose load is cut
+  short leaves root as it was: the names it defined are removed and the ones
+  it changed are put back. In 2.6.0 the database's tables stayed in root for
+  the files after it, the second file's queries failed, and the names of a
+  file that failed to load stayed. A file that loads a database
+  and returns to the directory it started in leaves no partition metadata,
+  in either mode.
+- A call through an outer name of a chained assignment is counted when the
+  names are in different namespaces (`outer:.other.inner:{...}`), when the
+  lambda opens on the line below, and for a function that refers to itself
+  with `.z.s`. 2.6.0 counted it for names in one namespace on one line.
+- A link is not a way round `-cov-exclude`. A file loaded through a linked
+  directory was compared with the exclusions by the path it was loaded by
+  alone: `srclink/vendor/dep.q` was instrumented and listed with
+  `-cov-exclude '*/src/vendor/*'`. `-cov-include` matches through a link as
+  well.
+- A table or dictionary literal written over several lines keeps its columns
+  out of the function inventory.
+- A `watchExclude` entry with a slash and a `*` in more than one part
+  (`"202*/hdb*"`) leaves out the directories it names. 2.6.0 accepted the
+  entry and left out nothing: the whole path was one pattern, and q's `like`
+  refuses a pattern with several `*`.
+- An isolated run interrupted with INT or QUIT stops the wrappers of its
+  pooled children. A wrapper is a background job of a non-interactive shell,
+  where those two signals are ignored; it is sent TERM.
+
+### Changed
+
+- A source is recorded under the path of the file it is, whichever path
+  loaded it first: with `srclink` a link to `src`, `coverage.json` lists
+  `src/calc.q` also when no `--source` names it. A file that a link brings
+  in from outside the project keeps the project's path.
+- Each part of a `watchExclude` path is a pattern of its own, and `*` does
+  not reach across a slash: `"*/c"` is `x/c` and no longer `a/b/c`.
+
 ## [2.6.0] - 2026-11-30 - File Databases, Compact Probes and Watch Exclusions
 
 resQ 2.6.0 lets a test file use the database it loads at its top, gives a

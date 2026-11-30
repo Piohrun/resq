@@ -113,7 +113,10 @@ an HDB or a vendored tree, can be left out:
   `*` (`"202*"`), `?` or a character class, as q's `like` reads them.
 - An entry with a slash is a path below a watched directory:
   `"data/archive"` leaves out `src/data/archive` when `src` is watched, and
-  not a directory called `archive` elsewhere.
+  not a directory called `archive` elsewhere. Each part between slashes is a
+  pattern of its own and may hold one `*`: `"202*/hdb*"` leaves out
+  `2026/hdb_old`. A `*` does not reach across a slash, so that entry keeps
+  `2026/data/hdb_old`.
 - Absolute paths, `..`, an empty entry and a pattern `like` cannot read are
   rejected when the configuration is loaded.
 

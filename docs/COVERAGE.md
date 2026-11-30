@@ -87,16 +87,25 @@ there is no statement to hold it to.
 A definition is found and probed however it is laid out: with a parameter
 list that closes on a later line than it opens, with the lambda opening on
 the line below its name, and with statements that start with a string.
-`name::{...}` as a statement of its own defines a view, and `f:{...}` inside
-a table or dictionary literal names a column: neither is listed as a
-function.
+A bare name at the start of a line, directly followed by `::`, defines a
+view (`total::sum prices`): the view is not listed as a function, and nor is
+anything its expression would define. Every other `::` is an assignment to a
+global, and its function is listed: `.app.f::{...}`, `f ::{...}`, and
+`a:1; f::{...}`. `f:{...}` inside a table or dictionary literal names a
+column and is not listed, also when the literal runs over several lines.
 
 A function bound to two names at once (`f:g:{...}`) is one function, listed
-under the inner name; a call through either name counts for it.
+under the inner name; a call through either name counts for it. The names
+can be in different namespaces (`outer:.other.inner:{...}`), and the lambda
+can open on the line below.
 
 A source file is one file by whatever path it is loaded. A test that loads
 `srclink/calc.q` through a linked directory, or a link to the file, adds to
-the counts of `src/calc.q`.
+the counts of `src/calc.q`: the file is listed under the path of the file it
+is. A file that a link brings in from outside the project (`src` is a link
+to a shared directory) keeps the path the project has for it. `-cov-exclude`
+and `-cov-include` are asked of the path a file was loaded by and of the
+file it is, so a link is not a way round an exclusion.
 
 ### Coverage lifecycle and watch mode
 
