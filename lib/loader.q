@@ -903,6 +903,7 @@
     tests: .tst.selectTestFiles .tst.findTests paths;
     .tst.app.discoveredFiles: tests;
     .tst.app.loadedFiles: ();
+    .tst.app.fileContexts: ()!();
     .tst.app.emptyFiles: ();
     / Test identities declared so far in this run; see numberDuplicateTests.
     .tst.app.declaredTestIds: ();
@@ -1031,11 +1032,22 @@
     numbering: @[get;`.tst.app.numberingTests;0b];
     preCount: count .tst.app.allSpecs;
     idCount: count .tst.app.declaredTestIds;
+    / The namespace the file is about to be loaded into, as below.
+    rootLoad: (1b~@[get;`.tst.app.qspecDiscovery;0b]) or 1b~@[get;`.tst.app.rootLoad;0b];
+    ns: .tst.testFileNamespace[.tst.canonicalPath p;rootLoad];
+    before: .tst.fileLoadSnapshot ns;
     aborted: .[.tst.loadSelectedTestFile; (p;preCount); {[p;e]
         -1 "CRITICAL LOAD ERROR in ", p, ": ", e;
         `.tst.app.loadErrors upsert `file`error`type!(`$p;e;`load);
         1b
       }[p]];
+    / A file that was cut short leaves nothing behind; one that loaded a
+    / database gets it back for its own suites.
+    .[{[aborted;p;ns;rootLoad;before;cwd]
+        $[1b~aborted; .tst.undoFileLoad[ns;rootLoad;before];
+          .tst.rememberFileContext[p;ns;before;cwd]]
+      }; (aborted;p;ns;rootLoad;before;.tst.toString ctx`cwd); {[p;e]
+        -1 "WARNING: could not settle what loading ", p, " left behind: ", e}[p]];
     restore ctx;
     .tst.assertState: assertState;
     $[numberingSet; .tst.app.numberingTests: numbering; delete numberingTests from `.tst.app];

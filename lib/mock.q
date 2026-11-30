@@ -240,6 +240,23 @@
     .tst.seqs: ()!();
  }
 
+/ Undo the mocks made since a point, given the names the store held then and
+/ the removal list as it was, and leave the earlier ones in place. For a test
+/ file whose load was cut short: its suites are gone, and a mock it made
+/ while loading stayed for the files after it.
+.tst.restoreMocksSince:{[names;removals]
+    mockSet: {[n;v] $[not (string n) like ".*"; @[`.;n;:;v]; n set v] };
+    created: .tst.mockState.removeList except removals;
+    if[count created; .tst.deleteVar each reverse created];
+    added: (key .tst.mockState.store) except names;
+    {[mockSet;k]
+        if[null k; :()];
+        .[{[setFn;n;original] setFn[n;original]; ::}; (mockSet;k;.tst.mockState.store k); {[e] ::}];
+      }[mockSet] each reverse added;
+    if[count added; .tst.mockState.store: added _ .tst.mockState.store];
+    .tst.mockState.removeList: .tst.mockState.removeList except created;
+ };
+
 / Helper to properly delete a variable by symbol
 .tst.deleteVar:{[sym]
     s: string sym;

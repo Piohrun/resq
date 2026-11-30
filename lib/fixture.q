@@ -392,6 +392,124 @@ findDirVars:{
   ()]
  }
 
+/ ---- What a test file does while it loads --------------------------------
+/ A test file is loaded once, before any suite runs, and the caller's working
+/ directory and namespace are put back after it. Two things went wrong with
+/ what the file itself had done by then.
+/ A file whose load was cut short has no suite left, but the mocks it made,
+/ the fixtures and cleanup tasks it registered and the database it loaded
+/ stayed for the files after it.
+/ A file that loads a database at its top (\l db) could not query it in its
+/ own tests: q reads a partition relative to the working directory, which
+/ had been put back, keeps one set of partition metadata for the process,
+/ which the next file's database replaced, and resolves an enumeration in
+/ root, where a file with a namespace of its own had put nothing.
+
+/ The state a load can change, taken before it.
+fileLoadSnapshot:{[ns]
+    `mockNames`mockRemovals`fixtures`cleanups`specCleanups`dbMetadata`names!(
+        key .tst.mockState.store; .tst.mockState.removeList;
+        key .tst.fixtures; count .tst.cleanupTasks; count .tst.specCleanupTasks;
+        (.tst.fixtureDbKeys inter key `.Q)#get `.Q;
+        @[get; ns; {[e] ()!()}])
+ };
+
+restoreDbMetadata:{[metadata]
+    introduced: (.tst.fixtureDbKeys inter key `.Q) except key metadata;
+    .Q: (introduced _ .Q), metadata;
+ };
+
+/ After a load that was cut short. Cleanup tasks the file registered are for
+/ what it had created: they run now, not in another file's first test.
+undoFileLoad:{[ns;rootLoad;before]
+    .tst.restoreMocksSince[before`mockNames; before`mockRemovals];
+    added: (key .tst.fixtures) except before`fixtures;
+    / A session fixture the file had already created is torn down first.
+    {[fname]
+        f: @[{.tst.fixtures x}; fname; {[e] (::)}];
+        if[not 99h = type f; :()];
+        if[not (`session ~ @[{x`scope}; f; {[e] `}]) and 1b ~ @[.tst.fixtureInitialized; f; {[e] 0b}]; :()];
+        .tst.fixtures[fname]: f,`instance`initialized!((::);0b);
+        .tst.teardownFixture[fname; f`instance];
+      } each added;
+    if[count added; .tst.fixtures:: added _ .tst.fixtures];
+    tasks: (before`cleanups) _ .tst.cleanupTasks;
+    .tst.cleanupTasks:: (before`cleanups) # .tst.cleanupTasks;
+    if[count tasks; .tst.drainQueue tasks];
+    specTasks: (before`specCleanups) _ .tst.specCleanupTasks;
+    .tst.specCleanupTasks:: (before`specCleanups) # .tst.specCleanupTasks;
+    if[count specTasks; .tst.drainQueue specTasks];
+    .tst.restoreDbMetadata before`dbMetadata;
+    / What the file defined is in its own namespace, which nothing else uses.
+    if[not rootLoad; @[{[n] n set (enlist `)!enlist (::)}; ns; {[e] ::}]];
+ };
+
+fileContextKey:{[path] `$.tst.canonicalPath .resq.util.pathToString path};
+
+/ After a load that completed: when the file left the working directory in a
+/ database it loaded, keep what its suites need to read it. The names are the
+/ mapped tables, the partition variable and the files of the database root
+/ that the load turned into variables.
+rememberFileContext:{[path;ns;before;cwdBefore]
+    cwdNow: system "cd";
+    if[cwdNow ~ cwdBefore; :()];
+    after: @[get; ns; {[e] ()!()}];
+    names: (key after) except `;
+    old: before`names;
+    touched: names where {[old;after;n] $[n in key old; not old[n] ~ after n; 1b]}[old;after] each names;
+    mapped: touched where {[after;n] v: after n; $[98h = type v; -1h = type .Q.qp v; 0b]}[after] each touched;
+    if[0 = count mapped; :()];
+    files: @[{[d] key hsym `$d}; cwdNow; {[e] `symbol$()}];
+    field: @[get; `.Q.pf; {[e] `symbol$()}];
+    dbNames: touched inter distinct mapped, files, field;
+    if[not `fileContexts in key `.tst.app; .tst.app.fileContexts: ()!()];
+    .tst.app.fileContexts[.tst.fileContextKey path]: `cwd`ns`names`values`dbMetadata!(
+        cwdNow; ns; dbNames; after dbNames; (.tst.fixtureDbKeys inter key `.Q)#get `.Q);
+    / The metadata is the process's. The files loaded after this one, and
+    / the suites of files with no database, get it as it was.
+    .tst.restoreDbMetadata before`dbMetadata;
+ };
+
+/ Before a suite of such a file runs: its database's directory, metadata and
+/ variables, and in root the symbol lists its enumerations are resolved by.
+/ What was there is kept for leaveFileContext.
+enterFileContext:{[spec]
+    .tst.app.activeFileContext: ();
+    if[not `tstPath in key spec; :()];
+    contexts: @[get; `.tst.app.fileContexts; {[e] ()!()}];
+    if[0 = count contexts; :()];
+    k: .tst.fileContextKey spec`tstPath;
+    if[not k in key contexts; :()];
+    c: contexts k;
+    ns: c`ns; names: c`names; vals: c`values;
+    domains: $[ns ~ `.; `symbol$(); names where 11h = type each vals];
+    held: names inter key ns;
+    rootHeld: domains inter key `.;
+    .tst.app.activeFileContext: `ns`names`held`heldValues`domains`rootHeld`rootValues`dbMetadata!(
+        ns; names; held; get each .tst.dirQualify[ns;held];
+        domains; rootHeld; get each .tst.dirQualify[`.;rootHeld];
+        (.tst.fixtureDbKeys inter key `.Q)#get `.Q);
+    (.tst.dirQualify[ns;names]) set' vals;
+    (.tst.dirQualify[`.;domains]) set' vals names?domains;
+    .tst.restoreDbMetadata c`dbMetadata;
+    system "cd ", c`cwd;
+    .tst.cwdAfterRestore: c`cwd;
+ };
+
+/ After the suite: what enterFileContext replaced. The working directory is
+/ put back with the rest of the suite's runtime context.
+leaveFileContext:{[]
+    p: @[get; `.tst.app.activeFileContext; {[e] ()}];
+    .tst.app.activeFileContext: ();
+    if[not 99h = type p; :()];
+    ns: p`ns;
+    .tst.dirDrop[ns; (p`names) except p`held];
+    (.tst.dirQualify[ns;p`held]) set' p`heldValues;
+    .tst.dirDrop[`.; (p`domains) except p`rootHeld];
+    (.tst.dirQualify[`.;p`rootHeld]) set' p`rootValues;
+    .tst.restoreDbMetadata p`dbMetadata;
+ };
+
 / Cleanup Registry
 / Two queues: expec-scope (runs after each expectation) and spec-scope
 / (runs at end of spec, AFTER resource teardown). Spec scope is the right

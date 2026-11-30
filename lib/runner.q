@@ -580,6 +580,8 @@
 .tst.finalizeSpec:{[runCtx;specTitle;pollutionGuard;namespaces;fullSnapshot;origResources;origTs]
     @[.tst.restoreDir; (); {[e]
         .tst.recordCleanupError[`specFinalizer; "restoreDir failed: ", .tst.toString e]}];
+    @[.tst.leaveFileContext; (); {[e]
+        .tst.recordCleanupError[`specFinalizer; "file database restore failed: ", .tst.toString e]}];
     @[.tst.restoreRuntimeContext; runCtx; {[e]
         .tst.recordCleanupError[`specFinalizer; "runtime context restore failed: ", .tst.toString e]}];
     .[.tst.finalizeSpecPollution; (specTitle;pollutionGuard;namespaces;fullSnapshot); {[e]
@@ -718,6 +720,10 @@
     origTs: .tst.captureProcessState[];
     runAfterAll: not .tst.halt;
     .tst.beginSuiteMocks[];
+    / A database the suite's file loaded at its top: see lib/fixture.q.
+    @[.tst.enterFileContext; spec; {[err]
+        .tst.recordCleanupError[`specFinalizer;
+            "the database loaded by the test file could not be entered: ", .tst.toString err]}];
 
     runOutcome: @[{[s] (0b; .tst.runSpecBody s)}; spec; {[err] (1b; err)}];
     / Framework faults must not leak the last test's attribution into afterAll
