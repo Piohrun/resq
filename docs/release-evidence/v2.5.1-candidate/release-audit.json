@@ -1,0 +1,1277 @@
+{
+  "schemaVersion": 1,
+  "kind": "resq-release-audit",
+  "framework": "resQ",
+  "status": "pass",
+  "commit": "72a1a53c0809ac1d22ff1b40617584efd9c58ac0",
+  "startedAt": "2026-11-30T08:23:37.875908Z",
+  "finishedAt": "2026-11-30T08:38:13.081780Z",
+  "durationSeconds": 875.205872,
+  "qVersion": "4.1",
+  "resqVersion": "2.5.1",
+  "environment": {
+    "platform": "Linux-7.3.4-300.fc45.x86_64-x86_64-with-glibc2.44",
+    "system": "Linux",
+    "release": "7.3.4-300.fc45.x86_64",
+    "machine": "x86_64",
+    "runnerIdentity": "fedora",
+    "pythonVersion": "3.15.2",
+    "qExecutable": "/home/greg/.local/bin/q",
+    "licensedRuntime": {
+      "available": true,
+      "credentialMaterialArchived": false,
+      "note": "The gate records runtime availability, never licence secrets."
+    }
+  },
+  "qualificationScope": {
+    "qualified": [
+      "kdb+/q 4.1.x 64-bit on Linux x86-64"
+    ],
+    "unqualified": [
+      "other q 4.x releases",
+      "macOS",
+      "Windows",
+      "optional AxLibraries self-coverage provider",
+      "unlisted external codebases and CI providers"
+    ]
+  },
+  "selfSuite": {
+    "suiteCount": 353,
+    "testCount": 1432,
+    "assertionCount": 5126,
+    "passCount": 1431,
+    "failCount": 0,
+    "errorCount": 0,
+    "skipCount": 1,
+    "duration": "0D00:05:04.703809910",
+    "durationSeconds": 304.70380991,
+    "testDurationSumSeconds": 304.70380991
+  },
+  "isolatedSuite": {
+    "suiteCount": 353,
+    "testCount": 1432,
+    "assertionCount": 5126,
+    "passCount": 1431,
+    "failCount": 0,
+    "errorCount": 0,
+    "skipCount": 1,
+    "duration": "0D00:05:04.476518695",
+    "durationSeconds": 304.476518695,
+    "testDurationSumSeconds": 304.476518695
+  },
+  "suiteReconciliation": {
+    "schemaVersion": 1,
+    "kind": "resq-suite-reconciliation",
+    "status": "pass",
+    "modeIndependentSummary": {
+      "suiteCount": 353,
+      "testCount": 1432,
+      "passCount": 1431,
+      "failCount": 0,
+      "errorCount": 0,
+      "skipCount": 1,
+      "assertionCount": 5126
+    },
+    "testInventorySha256": "fb51e759eab6c40e047ab1048476830851c0173734358e391bd20f3ea0a82993",
+    "stableIdVerdictParity": true,
+    "semanticInventoryParity": true
+  },
+  "differentialCorpus": {
+    "loaderSeeds": 400,
+    "coverageSeeds": 2000,
+    "summary": {
+      "suiteCount": 3,
+      "testCount": 5,
+      "assertionCount": 10,
+      "passCount": 5,
+      "failCount": 0,
+      "errorCount": 0,
+      "skipCount": 0,
+      "duration": "0D00:02:11.083181990",
+      "durationSeconds": 131.08318199,
+      "testDurationSumSeconds": 131.08318199
+    }
+  },
+  "preprocessingBudget": {
+    "environment": {
+      "platform": "Linux-7.3.4-300.fc45.x86_64-x86_64-with-glibc2.44",
+      "python": "3.15.2"
+    },
+    "kind": "resq-review-benchmark",
+    "loader": [
+      {
+        "aggregation": "median",
+        "expectations": 50,
+        "preprocessSeconds": 0.010845,
+        "sampleCount": 7,
+        "samples": [
+          0.010627,
+          0.010933,
+          0.010695,
+          0.010548,
+          0.010972,
+          0.010996,
+          0.010845
+        ],
+        "warmups": 2
+      },
+      {
+        "aggregation": "median",
+        "expectations": 100,
+        "preprocessSeconds": 0.021207,
+        "sampleCount": 7,
+        "samples": [
+          0.022463,
+          0.021827,
+          0.020704,
+          0.020662,
+          0.020724,
+          0.021466,
+          0.021207
+        ],
+        "warmups": 2
+      },
+      {
+        "aggregation": "median",
+        "expectations": 200,
+        "preprocessSeconds": 0.042482,
+        "sampleCount": 7,
+        "samples": [
+          0.042482,
+          0.042117,
+          0.041273,
+          0.043197,
+          0.041475,
+          0.04291,
+          0.045934
+        ],
+        "warmups": 2
+      }
+    ],
+    "loaderGrowthRatios": [
+      1.955463,
+      2.003206
+    ],
+    "report": {
+      "aggregation": "median",
+      "bytes": 24082819,
+      "bytesPerTest": 2408.2819,
+      "failureEvery": 0,
+      "peakBytes": 93788178,
+      "sampleCount": 7,
+      "samples": [
+        {
+          "bytes": 24082819,
+          "bytesPerTest": 2408.2819,
+          "failureEvery": 0,
+          "peakBytes": 93788234,
+          "tests": 10000,
+          "wallSeconds": 1.193311
+        },
+        {
+          "bytes": 24082819,
+          "bytesPerTest": 2408.2819,
+          "failureEvery": 0,
+          "peakBytes": 93788178,
+          "tests": 10000,
+          "wallSeconds": 1.19601
+        },
+        {
+          "bytes": 24082819,
+          "bytesPerTest": 2408.2819,
+          "failureEvery": 0,
+          "peakBytes": 93788178,
+          "tests": 10000,
+          "wallSeconds": 1.191093
+        },
+        {
+          "bytes": 24082819,
+          "bytesPerTest": 2408.2819,
+          "failureEvery": 0,
+          "peakBytes": 93788178,
+          "tests": 10000,
+          "wallSeconds": 1.193263
+        },
+        {
+          "bytes": 24082819,
+          "bytesPerTest": 2408.2819,
+          "failureEvery": 0,
+          "peakBytes": 93788178,
+          "tests": 10000,
+          "wallSeconds": 1.195973
+        },
+        {
+          "bytes": 24082819,
+          "bytesPerTest": 2408.2819,
+          "failureEvery": 0,
+          "peakBytes": 93796314,
+          "tests": 10000,
+          "wallSeconds": 1.202718
+        },
+        {
+          "bytes": 24082819,
+          "bytesPerTest": 2408.2819,
+          "failureEvery": 0,
+          "peakBytes": 93796274,
+          "tests": 10000,
+          "wallSeconds": 1.20274
+        }
+      ],
+      "tests": 10000,
+      "wallSeconds": 1.195973,
+      "warmups": 2
+    },
+    "schemaVersion": 1,
+    "verdicts": {
+      "correctness": {
+        "passed": true,
+        "reason": "every generated report validated"
+      },
+      "performance": {
+        "failures": [],
+        "passed": true
+      }
+    }
+  },
+  "coverage": {
+    "functionsFound": 20,
+    "functionsHit": 14,
+    "linesFound": 59,
+    "linesHit": 48,
+    "statementSitesFound": 72,
+    "statementSitesHit": 51,
+    "branchesFound": 34,
+    "branchesHit": 19,
+    "statementInstrumentationPercent": 100,
+    "branchInstrumentationPercent": 100
+  },
+  "coverageReconciliation": {
+    "schemaVersion": 1,
+    "kind": "resq-coverage-reconciliation",
+    "framework": "resQ",
+    "frameworkVersion": "2.5.1",
+    "matched": true,
+    "correctnessRunId": "run_b898c0f52c34a76492d74e0e66c89f76",
+    "coverageRunId": "run_e2eca62ae5d0e7642f6584c1d9b83001",
+    "manifestDigest": "manifest_2accb916267908ac97b47bc6f0041745",
+    "inventory": {
+      "tests": 30,
+      "assertions": 62,
+      "passes": 30,
+      "failures": 0,
+      "errors": 0,
+      "skips": 0
+    },
+    "comparedExecutionFields": [
+      "testId",
+      "caseId",
+      "suite",
+      "description",
+      "file",
+      "status",
+      "assertsRun"
+    ],
+    "allowedDifferences": [
+      "run identity and timestamps",
+      "wall-clock and per-test durations",
+      "coverage configuration, diagnostics, events, and artifacts",
+      "isolation process metadata"
+    ]
+  },
+  "coveragePerformance": {
+    "budgets": {
+      "maxContextOverheadRatio": 25.0,
+      "maxReportNsPerEntry": 6000.0,
+      "maxStatementOverheadRatio": 5.0
+    },
+    "medians": {
+      "contextNsPerHit": 6155.022,
+      "contextOverheadRatio": 18.008313930456264,
+      "controlNsPerHit": 341.7878,
+      "reportNsPerEntry": 3132.494,
+      "statementNsPerHit": 1474.238,
+      "statementOverheadRatio": 4.3133136993187
+    }
+  },
+  "soak": {
+    "schemaVersion": 1,
+    "kind": "resq-soak-evidence",
+    "status": "pass",
+    "qVersion": "4.1",
+    "platform": "Linux-7.3.4-300.fc45.x86_64-x86_64-with-glibc2.44",
+    "cycles": 20,
+    "warmupCycles": 2,
+    "watchCycles": 3,
+    "fixture": "tests/fixtures/distributed/coverage_suite.q",
+    "coverageSource": "tests/fixtures/distributed/coverage_source.q",
+    "limits": {
+      "maxUsedGrowthBytes": 16777216,
+      "maxHeapGrowthBytes": 67108864,
+      "maxSymbolGrowth": 64,
+      "maxSymbolBytesGrowth": 65536,
+      "maxNamespaceGrowth": 1,
+      "maxIpcHandleGrowth": 0,
+      "maxOsHandleGrowth": 0
+    },
+    "observed": {
+      "usedGrowthBytes": 0,
+      "heapGrowthBytes": 0,
+      "symbolGrowth": 0,
+      "symbolBytesGrowth": 0,
+      "namespaceGrowth": 0,
+      "ipcHandleGrowth": 0,
+      "osHandleGrowth": 0
+    },
+    "samples": [
+      {
+        "cycle": 1,
+        "usedBytes": 5040176,
+        "heapBytes": 67108864,
+        "symbolCount": 7795,
+        "symbolBytes": 437478,
+        "namespaceCount": 10,
+        "ipcHandleCount": 0,
+        "osHandleCount": 5,
+        "timerFingerprint": "789e43c5b635a7806e0843ffa2d334b7"
+      },
+      {
+        "cycle": 2,
+        "usedBytes": 5040720,
+        "heapBytes": 67108864,
+        "symbolCount": 7801,
+        "symbolBytes": 437820,
+        "namespaceCount": 10,
+        "ipcHandleCount": 0,
+        "osHandleCount": 5,
+        "timerFingerprint": "789e43c5b635a7806e0843ffa2d334b7"
+      },
+      {
+        "cycle": 3,
+        "usedBytes": 5040720,
+        "heapBytes": 67108864,
+        "symbolCount": 7801,
+        "symbolBytes": 437820,
+        "namespaceCount": 10,
+        "ipcHandleCount": 0,
+        "osHandleCount": 5,
+        "timerFingerprint": "789e43c5b635a7806e0843ffa2d334b7"
+      },
+      {
+        "cycle": 4,
+        "usedBytes": 5040720,
+        "heapBytes": 67108864,
+        "symbolCount": 7801,
+        "symbolBytes": 437820,
+        "namespaceCount": 10,
+        "ipcHandleCount": 0,
+        "osHandleCount": 5,
+        "timerFingerprint": "789e43c5b635a7806e0843ffa2d334b7"
+      },
+      {
+        "cycle": 5,
+        "usedBytes": 5040720,
+        "heapBytes": 67108864,
+        "symbolCount": 7801,
+        "symbolBytes": 437820,
+        "namespaceCount": 10,
+        "ipcHandleCount": 0,
+        "osHandleCount": 5,
+        "timerFingerprint": "789e43c5b635a7806e0843ffa2d334b7"
+      },
+      {
+        "cycle": 6,
+        "usedBytes": 5040720,
+        "heapBytes": 67108864,
+        "symbolCount": 7801,
+        "symbolBytes": 437820,
+        "namespaceCount": 10,
+        "ipcHandleCount": 0,
+        "osHandleCount": 5,
+        "timerFingerprint": "789e43c5b635a7806e0843ffa2d334b7"
+      },
+      {
+        "cycle": 7,
+        "usedBytes": 5040720,
+        "heapBytes": 67108864,
+        "symbolCount": 7801,
+        "symbolBytes": 437820,
+        "namespaceCount": 10,
+        "ipcHandleCount": 0,
+        "osHandleCount": 5,
+        "timerFingerprint": "789e43c5b635a7806e0843ffa2d334b7"
+      },
+      {
+        "cycle": 8,
+        "usedBytes": 5040720,
+        "heapBytes": 67108864,
+        "symbolCount": 7801,
+        "symbolBytes": 437820,
+        "namespaceCount": 10,
+        "ipcHandleCount": 0,
+        "osHandleCount": 5,
+        "timerFingerprint": "789e43c5b635a7806e0843ffa2d334b7"
+      },
+      {
+        "cycle": 9,
+        "usedBytes": 5040720,
+        "heapBytes": 67108864,
+        "symbolCount": 7801,
+        "symbolBytes": 437820,
+        "namespaceCount": 10,
+        "ipcHandleCount": 0,
+        "osHandleCount": 5,
+        "timerFingerprint": "789e43c5b635a7806e0843ffa2d334b7"
+      },
+      {
+        "cycle": 10,
+        "usedBytes": 5040720,
+        "heapBytes": 67108864,
+        "symbolCount": 7801,
+        "symbolBytes": 437820,
+        "namespaceCount": 10,
+        "ipcHandleCount": 0,
+        "osHandleCount": 5,
+        "timerFingerprint": "789e43c5b635a7806e0843ffa2d334b7"
+      },
+      {
+        "cycle": 11,
+        "usedBytes": 5040720,
+        "heapBytes": 67108864,
+        "symbolCount": 7801,
+        "symbolBytes": 437820,
+        "namespaceCount": 10,
+        "ipcHandleCount": 0,
+        "osHandleCount": 5,
+        "timerFingerprint": "789e43c5b635a7806e0843ffa2d334b7"
+      },
+      {
+        "cycle": 12,
+        "usedBytes": 5040720,
+        "heapBytes": 67108864,
+        "symbolCount": 7801,
+        "symbolBytes": 437820,
+        "namespaceCount": 10,
+        "ipcHandleCount": 0,
+        "osHandleCount": 5,
+        "timerFingerprint": "789e43c5b635a7806e0843ffa2d334b7"
+      },
+      {
+        "cycle": 13,
+        "usedBytes": 5040720,
+        "heapBytes": 67108864,
+        "symbolCount": 7801,
+        "symbolBytes": 437820,
+        "namespaceCount": 10,
+        "ipcHandleCount": 0,
+        "osHandleCount": 5,
+        "timerFingerprint": "789e43c5b635a7806e0843ffa2d334b7"
+      },
+      {
+        "cycle": 14,
+        "usedBytes": 5040720,
+        "heapBytes": 67108864,
+        "symbolCount": 7801,
+        "symbolBytes": 437820,
+        "namespaceCount": 10,
+        "ipcHandleCount": 0,
+        "osHandleCount": 5,
+        "timerFingerprint": "789e43c5b635a7806e0843ffa2d334b7"
+      },
+      {
+        "cycle": 15,
+        "usedBytes": 5040720,
+        "heapBytes": 67108864,
+        "symbolCount": 7801,
+        "symbolBytes": 437820,
+        "namespaceCount": 10,
+        "ipcHandleCount": 0,
+        "osHandleCount": 5,
+        "timerFingerprint": "789e43c5b635a7806e0843ffa2d334b7"
+      },
+      {
+        "cycle": 16,
+        "usedBytes": 5040720,
+        "heapBytes": 67108864,
+        "symbolCount": 7801,
+        "symbolBytes": 437820,
+        "namespaceCount": 10,
+        "ipcHandleCount": 0,
+        "osHandleCount": 5,
+        "timerFingerprint": "789e43c5b635a7806e0843ffa2d334b7"
+      },
+      {
+        "cycle": 17,
+        "usedBytes": 5040720,
+        "heapBytes": 67108864,
+        "symbolCount": 7801,
+        "symbolBytes": 437820,
+        "namespaceCount": 10,
+        "ipcHandleCount": 0,
+        "osHandleCount": 5,
+        "timerFingerprint": "789e43c5b635a7806e0843ffa2d334b7"
+      },
+      {
+        "cycle": 18,
+        "usedBytes": 5040720,
+        "heapBytes": 67108864,
+        "symbolCount": 7801,
+        "symbolBytes": 437820,
+        "namespaceCount": 10,
+        "ipcHandleCount": 0,
+        "osHandleCount": 5,
+        "timerFingerprint": "789e43c5b635a7806e0843ffa2d334b7"
+      },
+      {
+        "cycle": 19,
+        "usedBytes": 5040720,
+        "heapBytes": 67108864,
+        "symbolCount": 7801,
+        "symbolBytes": 437820,
+        "namespaceCount": 10,
+        "ipcHandleCount": 0,
+        "osHandleCount": 5,
+        "timerFingerprint": "789e43c5b635a7806e0843ffa2d334b7"
+      },
+      {
+        "cycle": 20,
+        "usedBytes": 5040720,
+        "heapBytes": 67108864,
+        "symbolCount": 7801,
+        "symbolBytes": 437820,
+        "namespaceCount": 10,
+        "ipcHandleCount": 0,
+        "osHandleCount": 5,
+        "timerFingerprint": "789e43c5b635a7806e0843ffa2d334b7"
+      }
+    ],
+    "violations": [],
+    "note": "q symbols and empty namespace names are interned; this gate exercises bounded coverage identity/context caches across re-initialization, bounds post-warmup growth, and never claims reclamation"
+  },
+  "reportScale": {
+    "failureHeavy": {
+      "artifacts": {
+        "allure": {
+          "bytes": 17410000,
+          "bytesPerTest": 1741.0,
+          "maxRecordBytes": 2765,
+          "peakBytes": 247858,
+          "wallSeconds": 0.356043
+        },
+        "full": {
+          "bytes": 44422942,
+          "bytesPerTest": 4442.2942,
+          "maxRecordBytes": 0,
+          "peakBytes": 88846446,
+          "wallSeconds": 0.290952
+        },
+        "junit": {
+          "bytes": 12828981,
+          "bytesPerTest": 1282.8981,
+          "maxRecordBytes": 0,
+          "peakBytes": 134217728,
+          "wallSeconds": 21.89049
+        },
+        "model": {
+          "bytes": 0,
+          "bytesPerTest": 0.0,
+          "maxRecordBytes": 0,
+          "peakBytes": 45718162,
+          "wallSeconds": 0.676145
+        },
+        "ndjson": {
+          "bytes": 15430745,
+          "bytesPerTest": 1543.0745,
+          "maxRecordBytes": 2056,
+          "peakBytes": 411616,
+          "wallSeconds": 0.270252
+        },
+        "results": {
+          "bytes": 27340227,
+          "bytesPerTest": 2734.0227,
+          "maxRecordBytes": 0,
+          "peakBytes": 62600384,
+          "wallSeconds": 0.117478
+        },
+        "telemetry": {
+          "bytes": 8590420,
+          "bytesPerTest": 859.042,
+          "maxRecordBytes": 0,
+          "peakBytes": 62595672,
+          "wallSeconds": 0.044067
+        }
+      },
+      "tests": 10000,
+      "transcript": {
+        "complete": true,
+        "expectedBytes": 1024,
+        "failureCount": 5000,
+        "profileMessagesEqual": true
+      }
+    },
+    "green": {
+      "artifacts": {
+        "allure": {
+          "bytes": 7170000,
+          "bytesPerTest": 717.0,
+          "maxRecordBytes": 717,
+          "peakBytes": 87793,
+          "wallSeconds": 0.343462
+        },
+        "full": {
+          "bytes": 23922940,
+          "bytesPerTest": 2392.294,
+          "maxRecordBytes": 0,
+          "peakBytes": 62282576,
+          "wallSeconds": 0.254939
+        },
+        "junit": {
+          "bytes": 2588981,
+          "bytesPerTest": 258.8981,
+          "maxRecordBytes": 0,
+          "peakBytes": 67108864,
+          "wallSeconds": 21.41339
+        },
+        "model": {
+          "bytes": 0,
+          "bytesPerTest": 0.0,
+          "maxRecordBytes": 0,
+          "peakBytes": 45637475,
+          "wallSeconds": 0.676926
+        },
+        "ndjson": {
+          "bytes": 10310743,
+          "bytesPerTest": 1031.0743,
+          "maxRecordBytes": 1849,
+          "peakBytes": 409536,
+          "wallSeconds": 0.268541
+        },
+        "results": {
+          "bytes": 6840225,
+          "bytesPerTest": 684.0225,
+          "maxRecordBytes": 0,
+          "peakBytes": 62280384,
+          "wallSeconds": 0.089743
+        },
+        "telemetry": {
+          "bytes": 3470418,
+          "bytesPerTest": 347.0418,
+          "maxRecordBytes": 0,
+          "peakBytes": 62275672,
+          "wallSeconds": 0.039286
+        }
+      },
+      "tests": 10000,
+      "transcript": {
+        "complete": true,
+        "expectedBytes": 0,
+        "failureCount": 0,
+        "profileMessagesEqual": true
+      }
+    },
+    "kind": "resq-report-scale-measurement",
+    "lifecycle": {
+      "baseline": {
+        "expectedEvents": 42204,
+        "files": 100,
+        "pythonSamples": [
+          {
+            "benchmarkTimeCorrect": true,
+            "bytes": 17374459,
+            "bytesPerTest": 1737.4459,
+            "eventCount": 42204,
+            "maxRecordBytes": 404176,
+            "peakBytes": 24409760,
+            "sequenceComplete": true,
+            "typeOrderDigest": "44486596c05f34c296527d6aae787933",
+            "wallSeconds": 1.150767
+          },
+          {
+            "benchmarkTimeCorrect": true,
+            "bytes": 17374459,
+            "bytesPerTest": 1737.4459,
+            "eventCount": 42204,
+            "maxRecordBytes": 404176,
+            "peakBytes": 24409712,
+            "sequenceComplete": true,
+            "typeOrderDigest": "44486596c05f34c296527d6aae787933",
+            "wallSeconds": 1.132633
+          },
+          {
+            "benchmarkTimeCorrect": true,
+            "bytes": 17374459,
+            "bytesPerTest": 1737.4459,
+            "eventCount": 42204,
+            "maxRecordBytes": 404176,
+            "peakBytes": 24409712,
+            "sequenceComplete": true,
+            "typeOrderDigest": "44486596c05f34c296527d6aae787933",
+            "wallSeconds": 1.122541
+          }
+        ],
+        "qSamples": [
+          {
+            "benchmarkTimeCorrect": true,
+            "bytes": 17604457,
+            "bytesPerTest": 1760.4457,
+            "eventCount": 42204,
+            "maxRecordBytes": 404176,
+            "peakBytes": 67108864,
+            "sequenceComplete": true,
+            "typeOrderDigest": "44486596c05f34c296527d6aae787933",
+            "wallSeconds": 0.4251155
+          },
+          {
+            "benchmarkTimeCorrect": true,
+            "bytes": 17604457,
+            "bytesPerTest": 1760.4457,
+            "eventCount": 42204,
+            "maxRecordBytes": 404176,
+            "peakBytes": 67108864,
+            "sequenceComplete": true,
+            "typeOrderDigest": "44486596c05f34c296527d6aae787933",
+            "wallSeconds": 0.4258501
+          },
+          {
+            "benchmarkTimeCorrect": true,
+            "bytes": 17604457,
+            "bytesPerTest": 1760.4457,
+            "eventCount": 42204,
+            "maxRecordBytes": 404176,
+            "peakBytes": 67108864,
+            "sequenceComplete": true,
+            "typeOrderDigest": "44486596c05f34c296527d6aae787933",
+            "wallSeconds": 0.4419765
+          }
+        ],
+        "suites": 1000,
+        "tests": 10000
+      },
+      "qualification": {
+        "expectedEvents": 402204,
+        "files": 100,
+        "pythonSamples": [
+          {
+            "benchmarkTimeCorrect": true,
+            "bytes": 167169872,
+            "bytesPerTest": 1671.69872,
+            "eventCount": 402204,
+            "maxRecordBytes": 4004177,
+            "peakBytes": 233456112,
+            "sequenceComplete": true,
+            "typeOrderDigest": "c32f11fc6061ffa9112d2d89c5946552",
+            "wallSeconds": 11.319099
+          }
+        ],
+        "qSamples": [
+          {
+            "benchmarkTimeCorrect": true,
+            "bytes": 169469870,
+            "bytesPerTest": 1694.6987,
+            "eventCount": 402204,
+            "maxRecordBytes": 4004177,
+            "peakBytes": 1140850688,
+            "sequenceComplete": true,
+            "typeOrderDigest": "c32f11fc6061ffa9112d2d89c5946552",
+            "wallSeconds": 4.403927
+          }
+        ],
+        "suites": 1000,
+        "tests": 100000
+      },
+      "selector": "lifecycle 100k near-linear"
+    },
+    "schemaVersion": 2
+  },
+  "installation": {
+    "schemaVersion": 1,
+    "kind": "resq-installation-evidence",
+    "status": "pass",
+    "repository": "/home/greg/.cache/resq-audit/gate/cand251",
+    "requestedRef": "72a1a53c0809ac1d22ff1b40617584efd9c58ac0",
+    "branchClone": false,
+    "resolvedCommit": "72a1a53c0809ac1d22ff1b40617584efd9c58ac0",
+    "versionOutput": "resQ version 2.5.1",
+    "quickstart": {
+      "suiteCount": 6,
+      "testCount": 30,
+      "assertionCount": 62,
+      "passCount": 30,
+      "failCount": 0,
+      "errorCount": 0,
+      "skipCount": 0,
+      "duration": "0D00:00:00.100677868",
+      "durationSeconds": 0.100677868,
+      "testDurationSumSeconds": 0.100677868
+    },
+    "emptyPrefix": true,
+    "symlinkLaunchers": [
+      "resq",
+      "qspec",
+      "resq-merge"
+    ],
+    "mergeHelp": true,
+    "console": "\n=== Benchmark Results ===\nIterations: 100\nTiming: Min=45.7us Avg=48.9us Max=217us\nPercentiles: p50=45.9us p99=56.6us\nDistribution (us):\n  45.67 - 62.79 us         |############################## 99%\n  62.79 - 79.92 us         | 0%\n  79.92 - 97.04 us         | 0%\n  97.04 - 114.17 us        | 0%\n  114.17 - 131.29 us       | 0%\n  131.29 - 148.42 us       | 0%\n  148.42 - 165.54 us       | 0%\n  165.54 - 182.67 us       | 0%\n  182.67 - 199.79 us       | 0%\n  199.79 - 216.92 us       | 1%\n\nComparing: SMA window=10 vs SMA window=100\nSMA window=10: Avg=47.1us\nSMA window=100: Avg=47.7us\nWinner: SMA window=10 (1.012896x faster)\nSystem shutdown triggered by admin\nWARNING: Test 'Order Processing Service' modified globals in order: .order.orders\n  -> Restored modified globals in order.\nComparing: each vs matrix\neach: Avg=32.0us\nmatrix: Avg=25.6us\nWinner: matrix (1.248929x faster)\nEVENT: userCreated for user 1\nEVENT: userCreated for user 1\nEVENT: userCreated for user 2\nEVENT: userCreated for user 3\nEVENT: userCreated for user 4\nEVENT: userCreated for user 5\nEVENT: userCreated for user 6\nEVENT: userCreated for user 7\nEVENT: userCreated for user 8\nEVENT: userCreated for user 9\nEVENT: userCreated for user 1\nEVENT: userCreated for user 1\nEVENT: roleUpdated for user 1\nEVENT: userCreated for user 1\nEVENT: userDeactivated for user 1\nEVENT: userCreated for user 1\nEVENT: userCreated for user 2\nEVENT: userDeactivated for user 1\nWARNING: Test 'User Management Service' modified globals in user: .user.users\n  -> Restored modified globals in user.\n\n======================================================================\nSUMMARY\n----------------------------------------------------------------------\nTests:      30 total (30 passed, 0 failed, 0 error, 0 skipped)\nAssertions: 62 total\nDuration:   101 ms\n======================================================================\n\n----------------------------------------------------------------\nAll tests passed.\nJSON Report written to /tmp/resq-empty-install-ytkp5n2_/quickstart-evidence/test-results.json\n"
+  },
+  "findingLedger": {
+    "kind": "resq-fable-review-findings",
+    "baselineCommit": "4aeb532b46264e4cd602d29ec9f86b7477ebf4cc",
+    "reviewDate": "2026-08-14",
+    "total": 44,
+    "closed": 44,
+    "open": 0
+  },
+  "schemas": [
+    "schemas/resq-benchmark-baseline-v1.schema.json",
+    "schemas/resq-coverage-v2.schema.json",
+    "schemas/resq-ingestion-tables-v1.schema.json",
+    "schemas/resq-ingestion-tables-v2.schema.json",
+    "schemas/resq-release-audit-v1.schema.json",
+    "schemas/resq-report-v2.schema.json",
+    "schemas/ci-lanes.json",
+    "schemas/quickstart-coverage.json",
+    "schemas/report-scale-budgets.json",
+    "schemas/soak-budgets.json",
+    "schemas/fable-findings.json"
+  ],
+  "archive": {
+    "checksumAlgorithm": "SHA-256",
+    "checksumManifest": "checksums.sha256",
+    "rawCommandLogs": "logs/",
+    "retentionPolicy": "90-day CI artifact plus attached release archive"
+  },
+  "steps": [
+    {
+      "name": "shell syntax contracts",
+      "status": "pass",
+      "command": [
+        "/home/greg/.cache/resq-audit/gate/cand251/tools/verify_static.py",
+        "--launchers-only"
+      ],
+      "durationSeconds": 0.071547,
+      "log": "logs/01-shell-syntax-contracts.log",
+      "logSha256": "a9408362d345129aa1ef11cf063dc273ad89941b73ab5bcf6a11712821cdbd7c"
+    },
+    {
+      "name": "licence-free contracts",
+      "status": "pass",
+      "command": [
+        "/home/greg/.cache/resq-audit/gate/cand251/tools/verify_static.py"
+      ],
+      "durationSeconds": 0.40952,
+      "log": "logs/02-licence-free-contracts.log",
+      "logSha256": "b5b1b7a81e55d612a7c32d44913f1cac0fbd32c91cf55883fd3cd46738115d12"
+    },
+    {
+      "name": "Python contract tests",
+      "status": "pass",
+      "command": [
+        "/home/greg/.cache/resq-audit/gate/cand251/tools/verify_python_contracts.py"
+      ],
+      "durationSeconds": 4.000649,
+      "log": "logs/03-python-contract-tests.log",
+      "logSha256": "01b86898207726d18cd35677591e83573cdb044b4cc2724b7eb80ae35c4baf82"
+    },
+    {
+      "name": "CLI terminal contract",
+      "status": "pass",
+      "command": [
+        "/home/greg/.cache/resq-audit/gate/cand251/tools/verify_cli_terminal.py",
+        "--q",
+        "q"
+      ],
+      "durationSeconds": 3.957927,
+      "log": "logs/04-cli-terminal-contract.log",
+      "logSha256": "06976674822fe9f6748c7be11eaa74586ce5182348eb24816b51755e16b727f8"
+    },
+    {
+      "name": "full strict suite",
+      "status": "pass",
+      "command": [
+        "/home/greg/.cache/resq-audit/gate/cand251/bin/resq",
+        "test",
+        "tests",
+        "-strict",
+        "-json",
+        "-junit",
+        "-quiet",
+        "-report-profile",
+        "full",
+        "-outDir",
+        "/home/greg/.cache/resq-audit/gate/cand251/artifacts/release-audit/normal",
+        "-state-file",
+        "/home/greg/.cache/resq-audit/gate/cand251/artifacts/release-audit/state/normal-last-run.json",
+        "-flake-history",
+        "/home/greg/.cache/resq-audit/gate/cand251/artifacts/release-audit/state/normal-flake-history.json",
+        "-quarantine-file",
+        "/home/greg/.cache/resq-audit/gate/cand251/artifacts/release-audit/state/normal-quarantine.json",
+        "-flake-proposal-file",
+        "/home/greg/.cache/resq-audit/gate/cand251/artifacts/release-audit/state/normal-proposals.json"
+      ],
+      "durationSeconds": 312.914616,
+      "log": "logs/05-full-strict-suite.log",
+      "logSha256": "28d755c8091eb606bbc8e66ae5082fd3805bde538c460f1c4c13a3a2326bc651"
+    },
+    {
+      "name": "full strict isolated suite, random order (seed 4419866)",
+      "status": "pass",
+      "command": [
+        "/home/greg/.cache/resq-audit/gate/cand251/bin/resq",
+        "test",
+        "tests",
+        "-strict",
+        "-isolate",
+        "-isolateTimeout",
+        "90",
+        "-isolateWorkers",
+        "4",
+        "-json",
+        "-junit",
+        "-random-order",
+        "-seed",
+        "4419866",
+        "-quiet",
+        "-report-profile",
+        "full",
+        "-outDir",
+        "/home/greg/.cache/resq-audit/gate/cand251/artifacts/release-audit/isolated",
+        "-state-file",
+        "/home/greg/.cache/resq-audit/gate/cand251/artifacts/release-audit/state/isolated-last-run.json",
+        "-flake-history",
+        "/home/greg/.cache/resq-audit/gate/cand251/artifacts/release-audit/state/isolated-flake-history.json",
+        "-quarantine-file",
+        "/home/greg/.cache/resq-audit/gate/cand251/artifacts/release-audit/state/isolated-quarantine.json",
+        "-flake-proposal-file",
+        "/home/greg/.cache/resq-audit/gate/cand251/artifacts/release-audit/state/isolated-proposals.json"
+      ],
+      "durationSeconds": 104.739052,
+      "log": "logs/06-full-strict-isolated-suite-random-order-seed-4419866.log",
+      "logSha256": "c48f27911b25352bfbf08995e766df9ec5f56a1c32e8a1731b81ba1ee76fcb59"
+    },
+    {
+      "name": "extended loader and coverage differentials",
+      "status": "pass",
+      "command": [
+        "/home/greg/.cache/resq-audit/gate/cand251/bin/resq",
+        "test",
+        "tests/test_loader_differential.q",
+        "tests/test_coverage_differential.q",
+        "nightly/test_oversized_desc.q",
+        "-strict",
+        "-json",
+        "-junit",
+        "-quiet",
+        "-report-profile",
+        "full",
+        "-outDir",
+        "/home/greg/.cache/resq-audit/gate/cand251/artifacts/release-audit/differential",
+        "-state-file",
+        "/home/greg/.cache/resq-audit/gate/cand251/artifacts/release-audit/state/differential-last-run.json",
+        "-flake-history",
+        "/home/greg/.cache/resq-audit/gate/cand251/artifacts/release-audit/state/differential-flake-history.json",
+        "-quarantine-file",
+        "/home/greg/.cache/resq-audit/gate/cand251/artifacts/release-audit/state/differential-quarantine.json",
+        "-flake-proposal-file",
+        "/home/greg/.cache/resq-audit/gate/cand251/artifacts/release-audit/state/differential-proposals.json"
+      ],
+      "durationSeconds": 131.462054,
+      "log": "logs/07-extended-loader-and-coverage-differentials.log",
+      "logSha256": "654fcaabf936e8931ef90ab735313495cd4a6b02942d73c732520cf6c6bb01cb"
+    },
+    {
+      "name": "linear preprocessing budget",
+      "status": "pass",
+      "command": [
+        "/home/greg/.cache/resq-audit/gate/cand251/tools/benchmark_review_regressions.py",
+        "--q",
+        "q",
+        "--report-tests",
+        "10000",
+        "--loader-counts",
+        "50",
+        "100",
+        "200",
+        "--max-loader-growth-ratio",
+        "3.0",
+        "--output",
+        "/home/greg/.cache/resq-audit/gate/cand251/artifacts/release-audit/preprocess-budget.json"
+      ],
+      "durationSeconds": 21.32965,
+      "log": "logs/08-linear-preprocessing-budget.log",
+      "logSha256": "0bcf8871e3322394957e168f2405f0c15df8e717cb4ab3d6eb72c6844389f9f8"
+    },
+    {
+      "name": "supported execution matrix",
+      "status": "pass",
+      "command": [
+        "/home/greg/.cache/resq-audit/gate/cand251/tools/verify_execution_matrix.py",
+        "--q",
+        "q"
+      ],
+      "durationSeconds": 5.476254,
+      "log": "logs/09-supported-execution-matrix.log",
+      "logSha256": "a9cfefe4ec8fb366d8022acba0adce619886eee751a711be89fa35382a010a71"
+    },
+    {
+      "name": "distributed shard merge matrix",
+      "status": "pass",
+      "command": [
+        "/home/greg/.cache/resq-audit/gate/cand251/tools/verify_shard_merge.py",
+        "--q",
+        "q"
+      ],
+      "durationSeconds": 10.802831,
+      "log": "logs/10-distributed-shard-merge-matrix.log",
+      "logSha256": "c10a2df97122a1326219e5e502e42e81f25b645f4d9c345e7cb9f468490b60bd"
+    },
+    {
+      "name": "property generator and shrink protocol",
+      "status": "pass",
+      "command": [
+        "/home/greg/.cache/resq-audit/gate/cand251/tools/verify_property_protocol.py",
+        "--q",
+        "q"
+      ],
+      "durationSeconds": 0.295218,
+      "log": "logs/11-property-generator-and-shrink-protocol.log",
+      "logSha256": "8f0c02f30887caf7d717d6a0f908d22e6416b4e81604f2a414daadfe71974323"
+    },
+    {
+      "name": "flake evidence and quarantine policy",
+      "status": "pass",
+      "command": [
+        "/home/greg/.cache/resq-audit/gate/cand251/tools/verify_quarantine.py",
+        "--q",
+        "q"
+      ],
+      "durationSeconds": 2.490976,
+      "log": "logs/12-flake-evidence-and-quarantine-policy.log",
+      "logSha256": "640f854e2cab9b97468053c98a548fe37a9ce131dd12d99153da6f029e9cf2ec"
+    },
+    {
+      "name": "snapshot inventory and recoverable pruning",
+      "status": "pass",
+      "command": [
+        "/home/greg/.cache/resq-audit/gate/cand251/tools/verify_snapshot_inventory.py",
+        "--q",
+        "q"
+      ],
+      "durationSeconds": 3.189362,
+      "log": "logs/13-snapshot-inventory-and-recoverable-pruning.log",
+      "logSha256": "7857743489ddadab637690473628d976e6d699d81f97063c17cceb562aa13510"
+    },
+    {
+      "name": "benchmark regression baselines and telemetry",
+      "status": "pass",
+      "command": [
+        "/home/greg/.cache/resq-audit/gate/cand251/tools/verify_benchmark_regression.py"
+      ],
+      "durationSeconds": 4.610579,
+      "log": "logs/14-benchmark-regression-baselines-and-telemetry.log",
+      "logSha256": "1afd88f3fa9447f0f94eaf45304d04d179aad95d588b2292733bf3c27e6722e0"
+    },
+    {
+      "name": "hostile environment audit",
+      "status": "pass",
+      "command": [
+        "/home/greg/.cache/resq-audit/gate/cand251/tools/verify_hostile_env.py",
+        "--q",
+        "q"
+      ],
+      "durationSeconds": 29.030062,
+      "log": "logs/15-hostile-environment-audit.log",
+      "logSha256": "9d440e87a6f6b8c2f484a92aed9e9be929e070b961952968534031e1e4a2f32b"
+    },
+    {
+      "name": "bounded labels and execution context",
+      "status": "pass",
+      "command": [
+        "/home/greg/.cache/resq-audit/gate/cand251/tools/verify_labels_context.py"
+      ],
+      "durationSeconds": 2.049909,
+      "log": "logs/16-bounded-labels-and-execution-context.log",
+      "logSha256": "c69f4e5b9ae012a2db81b4a2f7950f49020c4918bb3a37666fb3e73d05ba74b5"
+    },
+    {
+      "name": "normalized ingestion contract",
+      "status": "pass",
+      "command": [
+        "/home/greg/.cache/resq-audit/gate/cand251/tools/verify_ingestion_contract.py"
+      ],
+      "durationSeconds": 0.113698,
+      "log": "logs/17-normalized-ingestion-contract.log",
+      "logSha256": "b24c172e73cf8c2c80073180770bfb5b0c55c950ac2beab8cad1eb4a77bddf9c"
+    },
+    {
+      "name": "external adoption pilots",
+      "status": "pass",
+      "command": [
+        "/home/greg/.cache/resq-audit/gate/cand251/tools/verify_external_pilots.py",
+        "--q",
+        "q"
+      ],
+      "durationSeconds": 1.565941,
+      "log": "logs/18-external-adoption-pilots.log",
+      "logSha256": "b6633a651b0c054a278326d3e40e7157148e2da4966c3cd0f52aae259909c96a"
+    },
+    {
+      "name": "pinned qspec compatibility lanes",
+      "status": "pass",
+      "command": [
+        "/home/greg/.cache/resq-audit/gate/cand251/tools/verify_qspec_compatibility.py",
+        "--q",
+        "q",
+        "--out-dir",
+        "/home/greg/.cache/resq-audit/gate/cand251/artifacts/release-audit/compatibility"
+      ],
+      "durationSeconds": 0.973566,
+      "log": "logs/19-pinned-qspec-compatibility-lanes.log",
+      "logSha256": "0f47ab5343ac6fa2615e9812fb2d69fad6445c6b11d885b15107f6e718b35898"
+    },
+    {
+      "name": "upstream qspec differential",
+      "status": "pass",
+      "command": [
+        "/home/greg/.cache/resq-audit/gate/cand251/tools/verify_qspec_differential.py",
+        "--q",
+        "q",
+        "--out-dir",
+        "/home/greg/.cache/resq-audit/gate/cand251/artifacts/release-audit/qspec-differential"
+      ],
+      "durationSeconds": 6.407121,
+      "log": "logs/20-upstream-qspec-differential.log",
+      "logSha256": "e8bbe9e3679438bb023ad34b42aff51cf991ad7227b3495655e91c8b401b037a"
+    },
+    {
+      "name": "repeated-process soak budget",
+      "status": "pass",
+      "command": [
+        "/home/greg/.cache/resq-audit/gate/cand251/tools/verify_soak.py",
+        "--q",
+        "q",
+        "--output",
+        "/home/greg/.cache/resq-audit/gate/cand251/artifacts/release-audit/soak-evidence.json"
+      ],
+      "durationSeconds": 10.391136,
+      "log": "logs/21-repeated-process-soak-budget.log",
+      "logSha256": "f5ddd6b0b91cb40c5b39a68bb36abc2743237b94a015df62cf9d45d85c757d9f"
+    },
+    {
+      "name": "coverage hot-path performance budget",
+      "status": "pass",
+      "command": [
+        "/home/greg/.cache/resq-audit/gate/cand251/tools/verify_coverage_performance.py",
+        "--q",
+        "q"
+      ],
+      "durationSeconds": 0.744949,
+      "log": "logs/22-coverage-hot-path-performance-budget.log",
+      "logSha256": "a16e3715fcdeb4d6dbea5f249cfdf2a669e59142ec32c512e760d0fce5aa6fe2"
+    },
+    {
+      "name": "10k artifact and 100k lifecycle scale budgets",
+      "status": "pass",
+      "command": [
+        "/home/greg/.cache/resq-audit/gate/cand251/tools/verify_report_scale.py",
+        "--q",
+        "q",
+        "--output",
+        "/home/greg/.cache/resq-audit/gate/cand251/artifacts/release-audit/report-scale.json"
+      ],
+      "durationSeconds": 215.316938,
+      "log": "logs/23-10k-artifact-and-100k-lifecycle-scale-budgets.log",
+      "logSha256": "b20978b557df93aa536f7b2648af7f21c8a6fb29c360c0468d58e09760656f58"
+    },
+    {
+      "name": "empty-prefix installation",
+      "status": "pass",
+      "command": [
+        "/home/greg/.cache/resq-audit/gate/cand251/tools/verify_installation.py",
+        "--repository",
+        "/home/greg/.cache/resq-audit/gate/cand251",
+        "--ref",
+        "72a1a53c0809ac1d22ff1b40617584efd9c58ac0",
+        "--q",
+        "q",
+        "--output",
+        "/home/greg/.cache/resq-audit/gate/cand251/artifacts/release-audit/installation-evidence.json"
+      ],
+      "durationSeconds": 0.800941,
+      "log": "logs/24-empty-prefix-installation.log",
+      "logSha256": "cfabd8cd9a1bd0a4c44969776174888bfa862be525d0c583a6e4ef6de05f6764"
+    },
+    {
+      "name": "isolated quickstart correctness",
+      "status": "pass",
+      "command": [
+        "/home/greg/.cache/resq-audit/gate/cand251/bin/resq",
+        "test",
+        "examples/quickstart/test",
+        "-strict",
+        "-isolate",
+        "-isolateTimeout",
+        "90",
+        "-isolateWorkers",
+        "2",
+        "-json",
+        "-junit",
+        "-quiet",
+        "-report-profile",
+        "full",
+        "-outDir",
+        "/home/greg/.cache/resq-audit/gate/cand251/artifacts/release-audit/coverage-correctness",
+        "-state-file",
+        "/home/greg/.cache/resq-audit/gate/cand251/artifacts/release-audit/state/coverage-correctness-last-run.json",
+        "-flake-history",
+        "/home/greg/.cache/resq-audit/gate/cand251/artifacts/release-audit/state/coverage-correctness-flake-history.json",
+        "-quarantine-file",
+        "/home/greg/.cache/resq-audit/gate/cand251/artifacts/release-audit/state/coverage-correctness-quarantine.json",
+        "-flake-proposal-file",
+        "/home/greg/.cache/resq-audit/gate/cand251/artifacts/release-audit/state/coverage-correctness-proposals.json"
+      ],
+      "durationSeconds": 1.260207,
+      "log": "logs/25-isolated-quickstart-correctness.log",
+      "logSha256": "521b8bb0a2e447eacfb9dd612c581d66380b42e1b6c67a7fd572194f799a4ddf"
+    },
+    {
+      "name": "canonical quickstart coverage",
+      "status": "pass",
+      "command": [
+        "/home/greg/.cache/resq-audit/gate/cand251/bin/resq",
+        "cover",
+        "examples/quickstart/test",
+        "--source",
+        "examples/quickstart/src",
+        "-strict",
+        "-cov-statements",
+        "-cov-branches",
+        "-cov-contexts",
+        "-cov-min",
+        "70",
+        "-cov-lines-min",
+        "80",
+        "-cov-completeness-min",
+        "100",
+        "-cov-branches-min",
+        "50",
+        "-cov-branch-completeness-min",
+        "100",
+        "-json",
+        "-junit",
+        "-quiet",
+        "-outDir",
+        "/home/greg/.cache/resq-audit/gate/cand251/artifacts/release-audit/coverage",
+        "-state-file",
+        "/home/greg/.cache/resq-audit/gate/cand251/artifacts/release-audit/state/coverage-last-run.json",
+        "-flake-history",
+        "/home/greg/.cache/resq-audit/gate/cand251/artifacts/release-audit/state/coverage-flake-history.json",
+        "-quarantine-file",
+        "/home/greg/.cache/resq-audit/gate/cand251/artifacts/release-audit/state/coverage-quarantine.json",
+        "-flake-proposal-file",
+        "/home/greg/.cache/resq-audit/gate/cand251/artifacts/release-audit/state/coverage-proposals.json"
+      ],
+      "durationSeconds": 0.48971,
+      "log": "logs/26-canonical-quickstart-coverage.log",
+      "logSha256": "d361c1218df33052f2aa8172ed2fa62cebb48c5a407c2782b6d3a4c46abccb3c"
+    }
+  ]
+}
