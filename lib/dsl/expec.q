@@ -8,6 +8,7 @@ runners:()!()
 / it into a result. q truncates long signalled strings, so retain the original
 / formatted trace out-of-band for that immediate outer trap.
 .tst.pendingBacktrace: "";
+.tst.pendingErrorDetail: ()!();
 
 / Test context retained even when no q backtrace object is available.
 .tst.stackTrace:{[]
@@ -161,15 +162,109 @@ runners:()!()
     ctx
  };
 
+.tst.btTrimSpaces:{[s]
+    if[not 10h = abs type s; :""];
+    s: (),s;
+    while[(0 < count s) and (first s) in " \t\r"; s: 1 _ s];
+    while[(0 < count s) and (last s) in " \t\r"; s: -1 _ s];
+    s
+ };
+
+.tst.btFileColonIdx:{[body]
+    colons: where body = ":";
+    i: 0;
+    while[(i + 1) < count colons;
+        c1: colons i;
+        c2: colons i + 1;
+        seg: (c1 + 1) _ c2 # body;
+        if[(0 < c1) and (0 < count seg) and (all seg in .Q.n) and not any (c1 # body) in "{([";
+            :(c1; c2)];
+        i+: 1];
+    ()
+ };
+
+.tst.btInlineFunc:{[body]
+    if[body like "(*)"; :1 _ -1 _ body];
+    colonAt: body ? ":";
+    braceAt: body ? "{";
+    if[(colonAt < braceAt) and (colonAt > 0) and braceAt < count body;
+        cand: colonAt # body;
+        if[all cand in .Q.a,.Q.A,.Q.n,"._"; :cand]];
+    ""
+ };
+
+.tst.parseBtFrame:{[frame]
+    head: $[count frame; first frame; ""];
+    raw: "\n" sv frame;
+    if[`stripAnsi in key `.tst; raw: .tst.stripAnsi raw];
+    rest: $["  [" ~ 3 # head; 3 _ head; head];
+    n: (rest in .Q.n) ? 0b;
+    idx: $[n > 0; "j"$"J"$n # rest; 0Nj];
+    body: .tst.btTrimSpaces $[(n < count rest) and "]" = rest n; (n + 1) _ rest; n _ rest];
+    loc: .tst.btFileColonIdx body;
+    if[count loc;
+        rawFile: (loc 0) # body;
+        fileStr: $[`repoRelativePath in key `.tst; .tst.repoRelativePath rawFile; rawFile];
+        lineNum: "i"$"J"$((loc 0) + 1) _ (loc 1) # body;
+        afterLine: .tst.btTrimSpaces ((loc 1) + 1) _ body;
+        fnStr: $[(0 < count afterLine) and ":" = last afterLine; -1 _ afterLine; afterLine];
+        tailLines: .tst.btTrimSpaces each 1 _ frame;
+        codeStr: "\n" sv tailLines where 0 < count each tailLines;
+        :`index`file`line`function`code`raw!(idx; fileStr; lineNum; fnStr; codeStr; raw)];
+    `index`file`line`function`code`raw!(idx; ""; 0Ni; .tst.btInlineFunc body; body; raw)
+ };
+
+.tst.buildErrorDetail:{[err;phase;bt]
+    ctx: @[get; `.tst.currentContext; {()!()}];
+    fileCtx: $[99h = type ctx;
+        [p: .resq.util.pathToString .tst.toString $[`file in key ctx; ctx`file; ""];
+         $[`repoRelativePath in key `.tst; .tst.repoRelativePath p; p]];
+        ""];
+    suiteCtx: $[99h = type ctx; .tst.toString $[`suite in key ctx; ctx`suite; ""]; ""];
+    testCtx: $[99h = type ctx; .tst.toString $[`test in key ctx; ctx`test; ""]; ""];
+    sig: .tst.toString err;
+    if[`stripAnsi in key `.tst; sig: .tst.stripAnsi sig];
+    formatted: $[0 = count bt; ""; @[.Q.sbt; bt; {[e] ""}]];
+    if[not 10h = type formatted; formatted: .tst.toString formatted];
+    omittedRunner: 0j;
+    omittedMiddle: 0j;
+    keptFrames: ();
+    if[count formatted;
+        frames: .tst.btFrames "\n" vs formatted;
+        if[count frames;
+            isRunner: .tst.btIsRunnerFrame each frames;
+            droppable: isRunner or .tst.btIsTransparentFrame each frames;
+            keep: count frames;
+            while[(keep > 0) and droppable keep - 1; keep-: 1];
+            if[(not keep in (0; count frames)) and any isRunner keep + til (count frames) - keep;
+                omittedRunner: "j"$(count frames) - keep;
+                frames: keep # frames];
+            headCount: .tst.backtraceHeadFrames;
+            tailCount: .tst.backtraceTailFrames;
+            if[(count frames) > headCount + tailCount;
+                omittedMiddle: "j"$(count frames) - headCount + tailCount;
+                frames: (headCount # frames), (neg tailCount) # frames];
+            keptFrames: .tst.parseBtFrame each frames]];
+    `signal`phase`file`suite`test`frames`omittedRunnerFrames`omittedMiddleFrames!(
+        sig; .tst.toString phase; fileCtx; suiteCtx; testCtx;
+        keptFrames; omittedRunner; omittedMiddle)
+ };
+
 .tst.trapExpecError:{[expec;errorType;err;bt]
     pending: @[get; `.tst.pendingBacktrace; ""];
+    pendingDetail: @[get; `.tst.pendingErrorDetail; {()!()}];
     .tst.pendingBacktrace: "";
+    .tst.pendingErrorDetail: ()!();
     errorText: $[count pending; pending;
         .tst.toString[err],.tst.stackTraceFor bt];
+    detail: $[(99h = type pendingDetail) and 0 < count pendingDetail; pendingDetail;
+        @[.tst.buildErrorDetail[err; errorType;]; bt; {[e] ()!()}]];
     if[`currentParameterCases in key `.tst;
         expec[`parameterCases]:.tst.currentParameterCases];
     if[`currentSnapshots in key `.tst;
         expec[`snapshots]:.tst.currentSnapshots];
+    if[(99h = type detail) and 0 < count detail;
+        expec[`errorDetail]: detail];
     .tst.expecError[expec;errorType;errorText]
  };
 
@@ -180,24 +275,32 @@ runners:()!()
     code: state`code;
     expec[state`field]: code;
     seen: count .tst.assertState.failures;
+    seenDetails: count $[`failureDetails in key .tst.assertState; .tst.assertState`failureDetails; ()];
     ran: .tst.assertState.assertsRun;
     code[];
     / The test's result was taken when its body returned. An assertion that
     / fails in `after` belongs to the same test and must fail it too.
-    if[`after ~ state`field; expec: .tst.addHookAssertions[expec;seen;ran;"after"]];
+    if[`after ~ state`field; expec: .tst.addHookAssertions[expec;seen;seenDetails;ran;"after"]];
     expec
  };
 
 / Add the assertions a hook ran after the body to the test they belong to.
 / `seen` and `ran` are the failure and assertion counts before the hook.
-.tst.addHookAssertions:{[expec;seen;ran;hook]
+.tst.addHookAssertions:{[expec;seen;seenDetails;ran;hook]
     added: .tst.toString each seen _ .tst.assertState.failures;
+    allDetails: $[`failureDetails in key .tst.assertState; .tst.assertState`failureDetails; ()];
+    addedDetails: seenDetails _ allDetails;
     if[`assertsRun in key expec;
         expec[`assertsRun]: expec[`assertsRun] + .tst.assertState.assertsRun - ran];
     if[0 = count added; :expec];
     existing: $[`failures in key expec; expec`failures; ()];
     if[10h = type existing; existing: enlist existing];
     expec[`failures]: existing, ("In ", hook, ": "),/: added;
+    if[count addedDetails;
+        existingDetails: $[`failureDetails in key expec; expec`failureDetails; ()];
+        prefixed: {[h;d] if[(99h = type d) and `summary in key d; d[`summary]: "In ", h, ": ", d`summary]; d}[hook;] each
+            $[98h = type addedDetails; {[t;i] t i}[addedDetails;] each til count addedDetails; addedDetails];
+        expec[`failureDetails]: .tst.concatDictLists[existingDetails; prefixed]];
     if[`pass ~ expec`result; expec[`result]: `testFail];
     expec
  };
@@ -215,18 +318,27 @@ runners[`perf]:{[expec];
   / perfObj carries no `failures key by default; seed an empty string list so the
   / threshold branches below can `,:` onto it without a 'type error.
   if[not `failures in key expec; expec[`failures]: ()];
+  if[not `failureDetails in key expec; expec[`failureDetails]: ()];
   if[`maxTime in key opts;
       avgTime: res[`time;`avg];
       if[avgTime > opts`maxTime;
           expec[`result]: `testFail;
-          expec[`failures],: enlist "Performance Failure: Avg Time ",string[avgTime],"ms > Limit ",string[opts`maxTime],"ms";
+          tMsg: "Performance Failure: Avg Time ",string[avgTime],"ms > Limit ",string[opts`maxTime],"ms";
+          expec[`failures],: enlist tMsg;
+          expec[`failureDetails]: .tst.appendDictItem[expec`failureDetails;
+              .tst.makeFailureDetail["perf.maxTime"; 1j; tMsg;
+                  `expected`actual!("<= ",string[opts`maxTime],"ms"; string[avgTime],"ms")]];
       ];
   ];
   if[`maxSpace in key opts;
       avgSpace: res[`space;`avg];
       if[avgSpace > opts`maxSpace;
           expec[`result]: `testFail;
-          expec[`failures],: enlist "Performance Failure: Avg Space ",string[avgSpace]," bytes > Limit ",string[opts`maxSpace]," bytes";
+          sMsg: "Performance Failure: Avg Space ",string[avgSpace]," bytes > Limit ",string[opts`maxSpace]," bytes";
+          expec[`failures],: enlist sMsg;
+          expec[`failureDetails]: .tst.appendDictItem[expec`failureDetails;
+              .tst.makeFailureDetail["perf.maxSpace"; 1j; sMsg;
+                  `expected`actual!("<= ",string[opts`maxSpace]," bytes"; string[avgSpace]," bytes")]];
       ];
   ];
   / Assertions in the measured body count, and so does each budget checked.
@@ -238,10 +350,17 @@ runners[`perf]:{[expec];
   / block, so they are matched on the first line without the ordinal.
   rawFailures: .tst.toString each .tst.assertState.failures;
   failureKeys: {i: x ss " (assertion #"; first "\n" vs $[count i; (first i)#x; x]} each rawFailures;
-  bodyFailures: rawFailures failureKeys?distinct failureKeys;
+  keepIdx: failureKeys?distinct failureKeys;
+  bodyFailures: rawFailures keepIdx;
   if[count bodyFailures;
       expec[`result]: `testFail;
-      expec[`failures]: bodyFailures, expec`failures];
+      expec[`failures]: bodyFailures, expec`failures;
+      rawDetails: $[`failureDetails in key .tst.assertState; .tst.assertState`failureDetails; ()];
+      if[(count rawDetails) = count rawFailures;
+          keptDetails: $[98h = type rawDetails;
+              {[t;idxs] t idxs}[rawDetails; keepIdx];
+              rawDetails keepIdx];
+          expec[`failureDetails]: .tst.concatDictLists[keptDetails; expec`failureDetails]]];
   expec[`assertsRun]: .tst.assertState.assertsRun + sum `maxTime`maxSpace in key opts;
   expec
  }
@@ -336,6 +455,7 @@ finishFixtureTest:{[state]
  $[count args; func . args; func[]];
  expec:state`expec;
  expec[`failures]:.tst.assertState.failures;
+ expec[`failureDetails]:$[`failureDetails in key .tst.assertState;.tst.assertState`failureDetails;()];
  expec[`assertsRun]:.tst.assertState.assertsRun;
  expec[`result]:$[count expec`failures;`testFail;`pass];
  (`ok;expec)
@@ -350,6 +470,7 @@ finishFixtureCase:{[state]
  $[count args;func . args;func[]];
  expec:state`expec;
  expec[`failures]:.tst.assertState.failures;
+ expec[`failureDetails]:$[`failureDetails in key .tst.assertState;.tst.assertState`failureDetails;()];
  expec[`assertsRun]:.tst.assertState.assertsRun;
  expec[`result]:$[count expec`failures;`testFail;`pass];
  (`ok;expec)
@@ -357,6 +478,7 @@ finishFixtureCase:{[state]
 
 runners[`test]:{[expec]
  .tst.pendingBacktrace: "";
+ .tst.pendingErrorDetail: ()!();
  .tst.currentParameterCases:();
  .tst.currentSnapshots:();
  func:expec`code;
@@ -373,8 +495,10 @@ runners[`test]:{[expec]
  expec[`snapshots]:.tst.currentSnapshots;
  if[`error~first outcome;
      .tst.pendingBacktrace: (outcome 1), .tst.stackTraceFor outcome 2;
+     .tst.pendingErrorDetail: @[.tst.buildErrorDetail[outcome 1; "test";]; outcome 2; {[e] ()!()}];
      'outcome 1];
  .tst.pendingBacktrace: "";
+ .tst.pendingErrorDetail: ()!();
  completed:last outcome;
  completed[`parameterCases]:.tst.currentParameterCases;
  completed[`snapshots]:.tst.currentSnapshots;
@@ -383,6 +507,7 @@ runners[`test]:{[expec]
 
 runners[`case]:{[expec]
  .tst.pendingBacktrace:"";
+ .tst.pendingErrorDetail:()!();
  .tst.currentParameterCases:();
  .tst.currentSnapshots:();
  func:expec`code;
@@ -408,8 +533,10 @@ runners[`case]:{[expec]
  expec[`snapshots]:.tst.currentSnapshots;
  if[`error~first outcome;
    .tst.pendingBacktrace:(outcome 1),.tst.stackTraceFor outcome 2;
+   .tst.pendingErrorDetail:@[.tst.buildErrorDetail[outcome 1; "case";]; outcome 2; {[e] ()!()}];
    'outcome 1];
  .tst.pendingBacktrace:"";
+ .tst.pendingErrorDetail:()!();
  completed:last outcome;
  completed[`parameterCases]:.tst.currentParameterCases;
  completed[`snapshots]:.tst.currentSnapshots;
@@ -420,6 +547,7 @@ expecError:{[expec;errorType;errorText];
  expec[`result]: `$errorType,"Error";
  expec[`errorText]: (),errorText;
  expec[`failures]:.tst.assertState.failures;
+ expec[`failureDetails]:$[`failureDetails in key .tst.assertState;.tst.assertState`failureDetails;()];
  expec[`assertsRun]:.tst.assertState.assertsRun;
  expec
  }
@@ -623,10 +751,11 @@ runExpecAttempt:{[spec;expec];
          elapsedMs: ("f"$.z.p - testStart) % 1000000;
          if[elapsedMs > budgetMs;
              timedExpec: $[99h = type res; res; expec];
-             res: .tst.expecError[timedExpec; "timeout";
-                 "Test exceeded duration budget of ", string[budgetMs], "ms (took ",
+             timeoutMsg: "Test exceeded duration budget of ", string[budgetMs], "ms (took ",
                  string[elapsedMs], "ms). This check is post-execution; use -isolate",
-                 " -isolateTimeout N to terminate hung test files."];
+                 " -isolateTimeout N to terminate hung test files.";
+             timedExpec[`errorDetail]: @[.tst.buildErrorDetail[timeoutMsg; "timeout";]; (); {[e] ()!()}];
+             res: .tst.expecError[timedExpec; "timeout"; timeoutMsg];
          ];
      ];
      $[99h=type res; expec:res; @[{[e;r] e[`result]:`error; e[`errorText]:r; e}; expec; res]];

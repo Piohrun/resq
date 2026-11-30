@@ -431,6 +431,57 @@ def validate_test(row: Any, index: int) -> None:
             raise ValueError(f"{where}.quarantine: evidence counters must be non-negative integers")
         if quarantine["passes"] + quarantine["failures"] > quarantine["observations"]:
             raise ValueError(f"{where}.quarantine: pass/failure evidence exceeds observations")
+    if "failureDetails" in row:
+        details = row["failureDetails"]
+        if not isinstance(details, list):
+            raise ValueError(f"{where}.failureDetails: expected array")
+        for detail_index, detail in enumerate(details):
+            detail_where = f"{where}.failureDetails[{detail_index}]"
+            if not isinstance(detail, dict):
+                raise ValueError(f"{detail_where}: expected object")
+            require(detail, {"assertion", "ordinal", "summary"}, detail_where)
+            if not isinstance(detail["assertion"], str) or not detail["assertion"]:
+                raise ValueError(f"{detail_where}.assertion: expected non-empty string")
+            if isinstance(detail["ordinal"], bool) or not isinstance(detail["ordinal"], int) or detail["ordinal"] < 1:
+                raise ValueError(f"{detail_where}.ordinal: expected positive integer")
+            if not isinstance(detail["summary"], str):
+                raise ValueError(f"{detail_where}.summary: expected string")
+            for opt_key in ("expected", "actual", "expectedType", "actualType", "diff"):
+                if opt_key in detail and not isinstance(detail[opt_key], str):
+                    raise ValueError(f"{detail_where}.{opt_key}: expected string")
+    if "errorDetail" in row:
+        err_detail = row["errorDetail"]
+        if not isinstance(err_detail, dict):
+            raise ValueError(f"{where}.errorDetail: expected object")
+        if err_detail:
+            require(
+                err_detail,
+                {"signal", "phase", "file", "suite", "test", "frames", "omittedRunnerFrames", "omittedMiddleFrames"},
+                f"{where}.errorDetail",
+            )
+            for str_key in ("signal", "phase", "file", "suite", "test"):
+                if not isinstance(err_detail[str_key], str):
+                    raise ValueError(f"{where}.errorDetail.{str_key}: expected string")
+            for cnt_key in ("omittedRunnerFrames", "omittedMiddleFrames"):
+                if isinstance(err_detail[cnt_key], bool) or not isinstance(err_detail[cnt_key], int) or err_detail[cnt_key] < 0:
+                    raise ValueError(f"{where}.errorDetail.{cnt_key}: expected non-negative integer")
+            if not isinstance(err_detail["frames"], list):
+                raise ValueError(f"{where}.errorDetail.frames: expected array")
+            for frame_index, frame in enumerate(err_detail["frames"]):
+                frame_where = f"{where}.errorDetail.frames[{frame_index}]"
+                if not isinstance(frame, dict):
+                    raise ValueError(f"{frame_where}: expected object")
+                require(frame, {"index", "file", "line", "function", "code", "raw"}, frame_where)
+                if frame["index"] is not None and (isinstance(frame["index"], bool) or not isinstance(frame["index"], int) or frame["index"] < 0):
+                    raise ValueError(f"{frame_where}.index: expected non-negative integer or null")
+                if frame["line"] is not None and (isinstance(frame["line"], bool) or not isinstance(frame["line"], int) or frame["line"] < 0):
+                    raise ValueError(f"{frame_where}.line: expected non-negative integer or null")
+                for fkey in ("file", "function", "code", "raw"):
+                    if not isinstance(frame[fkey], str):
+                        raise ValueError(f"{frame_where}.{fkey}: expected string")
+    if "skipReason" in row:
+        if not isinstance(row["skipReason"], str):
+            raise ValueError(f"{where}.skipReason: expected string")
 
 
 def validate_telemetry_test(row: Any, index: int) -> None:

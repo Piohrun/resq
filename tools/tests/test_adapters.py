@@ -321,6 +321,70 @@ class ValidatorContractTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "only active quarantine"):
             validate(bad_quarantine)
 
+    def test_validator_handles_structured_failure_error_and_skip_fields(self) -> None:
+        valid = report()
+        valid["tests"][0]["failureDetails"] = [
+            {
+                "assertion": "musteq",
+                "ordinal": 1,
+                "summary": "Got 1 — expected 2",
+                "expected": "2",
+                "actual": "1",
+                "expectedType": "-7h",
+                "actualType": "-7h",
+                "diff": "Expected: 2\nActual:   1",
+            }
+        ]
+        valid["tests"][1]["errorDetail"] = {
+            "signal": "type",
+            "phase": "test",
+            "file": "tests/test_sample.q",
+            "suite": "Sample",
+            "test": "errored",
+            "frames": [
+                {
+                    "index": 0,
+                    "file": "src/calc.q",
+                    "line": 12,
+                    "function": ".calc.add",
+                    "code": "x + y",
+                    "raw": "  [0] src/calc.q:12: .calc.add:",
+                }
+            ],
+            "omittedRunnerFrames": 5,
+            "omittedMiddleFrames": 0,
+        }
+        valid["tests"][1]["skipReason"] = "platform check"
+        validate(valid)
+
+        results_proj = project(valid, "results")
+        validate(results_proj)
+        self.assertIn("failureDetails", results_proj["tests"][0])
+        self.assertIn("errorDetail", results_proj["tests"][1])
+        self.assertEqual("platform check", results_proj["tests"][1]["skipReason"])
+
+        telemetry_proj = project(valid, "telemetry")
+        validate(telemetry_proj)
+        for row in telemetry_proj["tests"]:
+            self.assertNotIn("failureDetails", row)
+            self.assertNotIn("errorDetail", row)
+            self.assertNotIn("skipReason", row)
+
+        bad_fd = deepcopy(valid)
+        bad_fd["tests"][0]["failureDetails"][0]["ordinal"] = 0
+        with self.assertRaisesRegex(ValueError, "ordinal: expected positive integer"):
+            validate(bad_fd)
+
+        bad_ed = deepcopy(valid)
+        bad_ed["tests"][1]["errorDetail"]["frames"][0]["line"] = -1
+        with self.assertRaisesRegex(ValueError, "line: expected non-negative integer"):
+            validate(bad_ed)
+
+        bad_skip = deepcopy(valid)
+        bad_skip["tests"][1]["skipReason"] = 123
+        with self.assertRaisesRegex(ValueError, "skipReason: expected string"):
+            validate(bad_skip)
+
 
 class NdjsonAdapterTests(unittest.TestCase):
     def test_non_finite_values_are_strict_json(self) -> None:

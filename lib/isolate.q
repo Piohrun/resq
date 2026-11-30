@@ -147,7 +147,7 @@
 / retry, parameter/property case, diagnostic, snapshot, or benchmark back to
 / the pre-v2 row shape while merging processes.
 .tst.isolate.telemetryFromJson:{[t;base]
-    fields:`startedAt`finishedAt`testId`caseId`kind`parameters`attempts`retried`flaky`attemptHistory`parameterCases`property`diagnostics`snapshots`benchmark`quarantine;
+    fields:`startedAt`finishedAt`testId`caseId`kind`parameters`attempts`retried`flaky`attemptHistory`parameterCases`property`diagnostics`snapshots`benchmark`quarantine`failureDetails`errorDetail`skipReason;
     out:.tst.completeResultRow base;
     present:fields inter key t;
     if[count present;out[present]:t present];
@@ -159,6 +159,30 @@
     if[`attempts in present;out[`attempts]:"i"$out`attempts];
     if[`retried in present;out[`retried]:1b~out`retried];
     if[`flaky in present;out[`flaky]:1b~out`flaky];
+    if[`skipReason in present;out[`skipReason]:.tst.toString out`skipReason];
+    if[`failureDetails in present;
+        fd:out`failureDetails;
+        if[(type fd) in 0 98h;
+            if[0<count fd;
+                rows:$[98h=type fd;{[tbl;i] tbl i}[fd;] each til count fd;fd];
+                out[`failureDetails]:{[item]
+                    if[(99h=type item) and `ordinal in key item; item[`ordinal]:"j"$item`ordinal];
+                    item} each rows]]];
+    if[`errorDetail in present;
+        ed:out`errorDetail;
+        if[99h=type ed;
+            if[`omittedRunnerFrames in key ed; ed[`omittedRunnerFrames]:"j"$ed`omittedRunnerFrames];
+            if[`omittedMiddleFrames in key ed; ed[`omittedMiddleFrames]:"j"$ed`omittedMiddleFrames];
+            if[`frames in key ed;
+                fr:ed`frames;
+                if[((type fr) in 0 98h) and 0<count fr;
+                    frows:$[98h=type fr;{[tbl;i] tbl i}[fr;] each til count fr;fr];
+                    ed[`frames]:{[f]
+                        if[99h=type f;
+                            if[`index in key f; f[`index]:$[null f`index;0Nj;"j"$f`index]];
+                            if[`line in key f; f[`line]:$[null f`line;0Ni;"i"$f`line]]];
+                        f} each frows]];
+            out[`errorDetail]:ed]];
     out
  };
 

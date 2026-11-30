@@ -109,19 +109,83 @@ asserts:()!()
       `unusable]
  };
 
+/ Append a dictionary to a homogeneous table (98h) or heterogeneous list (0h)
+/ without raising 'mismatch when optional keys differ across items.
+.tst.appendDictItem:{[xs;d]
+  if[0=count xs; :enlist d];
+  if[98h=type xs;
+    if[(cols xs)~key d; :xs,enlist d];
+    out:enlist (::);
+    i:0;
+    while[i<count xs; out,:enlist xs i; i+:1];
+    :1 _ out,enlist d];
+  xs,enlist d
+ };
+
+.tst.concatDictLists:{[a;b]
+  if[0=count a; :b];
+  if[0=count b; :a];
+  out:a;
+  i:0;
+  while[i<count b; out:.tst.appendDictItem[out; b i]; i+:1];
+  out
+ };
+
+.tst.summaryBeforeDiff:{[m]
+  s: $[10h = abs type m; m; .tst.toString m];
+  if[`stripAnsi in key `.tst; s: .tst.stripAnsi s];
+  at: ss[s; .tst.diffDetailMarker];
+  $[count at; (first at) # s; s]
+ };
+
+.tst.cleanDetailText:{[s]
+  t: $[10h = abs type s; s; .tst.toString s];
+  $[`stripAnsi in key `.tst; .tst.stripAnsi t; t]
+ };
+
+.tst.makeFailureDetail:{[assertion;ordinal;summary;extras]
+  base: `assertion`ordinal`summary!(assertion; "j"$ordinal; .tst.summaryBeforeDiff summary);
+  $[99h = type extras; base, extras; base]
+ };
+
+.tst.recordFailureDetail:{[detail]
+  if[not 99h = type detail; :()];
+  if[not `failureDetails in key .tst.assertState;
+    .tst.assertState[`failureDetails]: ()];
+  .tst.assertState[`failureDetails]: .tst.appendDictItem[.tst.assertState`failureDetails; detail];
+ };
+
+/ Lazy detail builder for two-operand assertions (called only on failure).
+.tst.pairDetailFn:{[actual;expected]
+  {[a;b;unused]
+    `expected`actual`expectedType`actualType!(
+      .tst.cleanDetailText .tst.assertValueText b;
+      .tst.cleanDetailText .tst.assertValueText a;
+      (string type b),"h";
+      (string type a),"h")
+  }[actual;expected;]
+ };
+
 / The check every assertion ends in: a boolean or numeric condition that must
-/ hold, with the message to record when it does not.
-.tst.assertCondition:{[val;message];
+/ hold, with the message to record when it does not. Optional structured detail
+/ metadata is evaluated only when the assertion fails.
+.tst.assertConditionDetail:{[val;message;assertion;detailFn];
   .tst.assertState.assertsRun+:1;
+  ord: .tst.assertState.assertsRun;
   kind: .tst.mustConditionKind val;
   $[kind = `unusable;
       [ lim: $[`reportLimit in key `.tst.output; .tst.output.reportLimit; 50000];
-        .tst.assertState.failures,: enlist
-          "must expects a boolean or numeric condition, got type ",
-          (string type val), "h: ", .tst.truncate[val; `long$lim % 2] ];
+        actualText: .tst.truncate[val; `long$lim % 2];
+        msg: "must expects a boolean or numeric condition, got type ",
+          (string type val), "h: ", actualText;
+        .tst.assertState.failures,: enlist msg;
+        .tst.recordFailureDetail .tst.makeFailureDetail[assertion; ord; msg;
+          `actual`actualType!(.tst.cleanDetailText actualText; (string type val),"h")] ];
     kind = `null;
-      .tst.assertState.failures,: enlist
-        "must condition is null, which is not a truth value: ", .tst.toString val;
+      [ msg: "must condition is null, which is not a truth value: ", .tst.toString val;
+        .tst.assertState.failures,: enlist msg;
+        .tst.recordFailureDetail .tst.makeFailureDetail[assertion; ord; msg;
+          `actual`actualType!(.tst.cleanDetailText .tst.toString val; (string type val),"h")] ];
     not all $[kind = `numeric; 0 <> val; val];
       [ renderedMessage: .tst.renderAssertionMessage message;
         m: $[10h = abs type renderedMessage; renderedMessage;.tst.renderValueFull renderedMessage];
@@ -130,8 +194,17 @@ asserts:()!()
         / file/line for a failing assertion (nothing throws, and definitions
         / evaluated via `value` carry no source position), so the ordinal is the
         / locator available: in a test with several assertions it says which one.
-        .tst.assertState.failures,: enlist .tst.withOrdinalSuffix m ];
+        .tst.assertState.failures,: enlist .tst.withOrdinalSuffix m;
+        extras: $[type[detailFn] in 100 104h;
+          @[{[f] f[::]}; detailFn; {[err] ()!()}];
+          99h = type detailFn; detailFn;
+          ()!()];
+        .tst.recordFailureDetail .tst.makeFailureDetail[assertion; ord; m; extras] ];
     (::)];
+  };
+
+.tst.assertCondition:{[val;message];
+  .tst.assertConditionDetail[val; message; "must"; ()!()]
   }
 
 / Rendered only past the first assertion: "(assertion #1)" on a single-assertion
@@ -161,13 +234,15 @@ asserts[`must]:{[val;message];
       .tst.assertState.assertsRun+:1;
       renderedMessage: .tst.renderAssertionMessage message;
       m: $[10h = abs type renderedMessage; renderedMessage; .tst.renderValueFull renderedMessage];
-      .tst.assertState.failures,: enlist .tst.withOrdinalSuffix
-        "must condition is an empty list, which checks nothing (-strict): ", m;
+      fullMsg: "must condition is an empty list, which checks nothing (-strict): ", m;
+      .tst.assertState.failures,: enlist .tst.withOrdinalSuffix fullMsg;
+      .tst.recordFailureDetail .tst.makeFailureDetail["must"; .tst.assertState.assertsRun; fullMsg;
+        `actual`actualType!(.tst.cleanDetailText .tst.assertValueText val; (string type val),"h")];
       :(::)];
-  .tst.assertCondition[val;message]
+  .tst.assertConditionDetail[val; message; "must"; ()!()]
   }
 
-asserts[`musteq]:{[l;r];
+.tst.assertEqImpl:{[name;l;r];
     if[l ~ r; :.tst.assertState.assertsRun+:1];
     / qspec's musteq is `=`, resQ's is `~`. Under -qspec-compat accept anything
     / qspec would have, so an unported suite runs unchanged; otherwise fail as
@@ -203,21 +278,28 @@ asserts[`musteq]:{[l;r];
    / Render the diff ONCE, then use it twice: streamed to the console at failure
    / time, and appended to the recorded failure so it survives into the machine
    / reports. Under -pass nothing is reported at all, so skip the work entirely.
+   diffText: "";
    if[not .tst.suppressAssertionDiff;
        diffText: .tst.renderDiffText[r;l];
        .tst.printDiffText diffText;
        if[count diffText; m,: .tst.diffDetailMarker, diffText]];
-   .tst.assertCondition[0b; m];
-  }
+   extras: `expected`actual`expectedType`actualType!(
+       .tst.cleanDetailText rStr; .tst.cleanDetailText lStr;
+       (string type r),"h"; (string type l),"h");
+   if[count diffText; extras[`diff]: .tst.cleanDetailText diffText];
+   .tst.assertConditionDetail[0b; m; name; extras];
+  };
+
+asserts[`musteq]:{[l;r]; .tst.assertEqImpl["musteq"; l; r]}
 / mustmatch shares musteq's ~-equality semantics; route it through the same body
 / so a mismatch renders the rich FAILURE DIFF instead of a bare -3! message.
-asserts[`mustmatch]:{[l;r]; .tst.asserts[`musteq][l;r]}
+asserts[`mustmatch]:{[l;r]; .tst.assertEqImpl["mustmatch"; l; r]}
 / A snapshot comparison is an assertion and is counted as one. It was not, so
 / a test whose only check was `x mustmatchst "name"` was listed under "tests
 / that asserted nothing" and failed under -strict, which the snapshot guide
 / recommends.
-asserts[`mustmatchs]:{[l;r]; .tst.snapshotAssertion[.tst.mustmatchSnap;l;r]}
-asserts[`mustmatchst]:{[l;r]; .tst.snapshotAssertion[.tst.mustmatchTxtSnap;l;r]}
+asserts[`mustmatchs]:{[l;r]; .tst.snapshotAssertion["mustmatchs";.tst.mustmatchSnap;l;r]}
+asserts[`mustmatchst]:{[l;r]; .tst.snapshotAssertion["mustmatchst";.tst.mustmatchTxtSnap;l;r]}
 
 / A value that no longer matches its snapshot is a failed assertion, like a
 / value that no longer matches an expected one. It was signalled instead: the
@@ -227,7 +309,7 @@ asserts[`mustmatchst]:{[l;r]; .tst.snapshotAssertion[.tst.mustmatchTxtSnap;l;r]}
 / has to be migrated, a name that is refused.
 .tst.snapshotMismatch: ();
 .tst.snapshotAssertionActive: 0b;
-.tst.snapshotAssertion:{[compare;actual;name]
+.tst.snapshotAssertion:{[assertionName;compare;actual;name]
     .tst.snapshotMismatch: ();
     .tst.snapshotAssertionActive: 1b;
     outcome: .[{[compare;actual;name] (1b; compare[actual;name])}; (compare;actual;name); {[err] (0b; err)}];
@@ -237,16 +319,20 @@ asserts[`mustmatchst]:{[l;r]; .tst.snapshotAssertion[.tst.mustmatchTxtSnap;l;r]}
     if[first outcome; .tst.assertState.assertsRun+:1; :last outcome];
     if[0 = count found; .tst.assertState.assertsRun+:1; ' last outcome];
     m: "Snapshot mismatch for '", (found`name), "'";
+    diffText: "";
     if[not .tst.suppressAssertionDiff;
         diffText: "\n" sv found`lines;
         .tst.printDiffText diffText;
         if[count diffText; m,: .tst.diffDetailMarker, diffText]];
-    .tst.assertCondition[0b; m];
+    extras: `expected`actual!("snapshot:", found`name; .tst.cleanDetailText .tst.assertValueText actual);
+    if[count diffText; extras[`diff]: .tst.cleanDetailText diffText];
+    .tst.assertConditionDetail[0b; m; assertionName; extras];
     0b
  };
-asserts[`mustnmatch]:{[l;r]; .tst.assertCondition[not l~r;
+asserts[`mustnmatch]:{[l;r]; .tst.assertConditionDetail[not l~r;
   .tst.deferAssertionMessage[{[a;b] "Got ",.tst.assertValueText[a],
-    " — expected it NOT to match ",.tst.assertValueText[b]};(l;r)]]}
+    " — expected it NOT to match ",.tst.assertValueText[b]};(l;r)];
+  "mustnmatch"; .tst.pairDetailFn[l;r]]}
 / mustne is the exact inverse of musteq, so it must use `~` (whole-value match),
 / not `<>` (elementwise). With `<>` any non-atom yielded a boolean VECTOR rather
 / than an atom: `must` then applied `all`, so mustne silently meant "every
@@ -256,8 +342,9 @@ asserts[`mustnmatch]:{[l;r]; .tst.assertCondition[not l~r;
 / of musteq. -qspec-compat restores the original semantics for unported suites.
 asserts[`mustne]:{[l;r];
   cond: $[1b ~ @[get; `.tst.app.qspecCompat; 0b]; l <> r; not l ~ r];
-  .tst.assertCondition[cond; .tst.deferAssertionMessage[{[a;b]
-    "Got ",.tst.assertValueText[a]," — expected it NOT to equal ",.tst.assertValueText[b]};(l;r)]]}
+  .tst.assertConditionDetail[cond; .tst.deferAssertionMessage[{[a;b]
+    "Got ",.tst.assertValueText[a]," — expected it NOT to equal ",.tst.assertValueText[b]};(l;r)];
+    "mustne"; .tst.pairDetailFn[l;r]]}
 
 / Evaluate a comparison under a functional trap. Invalid assertion operands
 / remain test errors (never ordinary mismatches), but the signal names the user
@@ -269,7 +356,13 @@ asserts[`mustne]:{[l;r];
     typeText:("h and " sv string type each args),"h";
     '"Assertion ",name," cannot compare operand types ",typeText,
       " (",.tst.toString[last outcome],")"];
-  .tst.assertCondition[last outcome;message]
+  detailFn:$[2=count args; .tst.pairDetailFn[args 0; args 1];
+    3=count args; {[t;a;b;u] `expected`actual`expectedType`actualType!(
+      .tst.cleanDetailText[.tst.assertValueText[b], " +/- ", .tst.assertValueText[t]];
+      .tst.cleanDetailText .tst.assertValueText a;
+      (string type b),"h"; (string type a),"h")}[args 0; args 1; args 2;];
+    ()!()];
+  .tst.assertConditionDetail[last outcome; message; name; detailFn]
  };
 
 asserts[`mustlt]:{[l;r]; .tst.assertTypedComparison["mustlt";{[a;b]a<b};(l;r);
@@ -278,8 +371,9 @@ asserts[`mustlt]:{[l;r]; .tst.assertTypedComparison["mustlt";{[a;b]a<b};(l;r);
 asserts[`mustgt]:{[l;r]; .tst.assertTypedComparison["mustgt";{[a;b]a>b};(l;r);
   .tst.deferAssertionMessage[{[a;b]
     "Got ",.tst.assertValueText[a]," — expected it to be greater than ",.tst.assertValueText[b]};(l;r)]]}
-asserts[`mustlike]:{[l;r]; .tst.assertCondition[l like r; .tst.deferAssertionMessage[{[a;b]
-  "Expected ",.tst.assertValueText[a]," to be like ",.tst.assertValueText[b]};(l;r)]]}
+asserts[`mustlike]:{[l;r]; .tst.assertConditionDetail[l like r; .tst.deferAssertionMessage[{[a;b]
+  "Expected ",.tst.assertValueText[a]," to be like ",.tst.assertValueText[b]};(l;r)];
+  "mustlike"; .tst.pairDetailFn[l;r]]}
 asserts[`mustin]:{[l;r]; .tst.assertTypedComparison["mustin";{[a;b]a in b};(l;r);
   .tst.deferAssertionMessage[{[a;b]
   "Expected ",.tst.assertValueText[a]," to be in ",.tst.assertValueText[b]};(l;r)]]}
@@ -347,7 +441,10 @@ asserts[`mustthrow]:{[e;c];
 
   if[not isErr; m,:" No error thrown"; p:0b];
   if[isErr and (0 < count pats) and not any (), errStr like/: pats; m,: " Error thrown: '",errStr,"'";p:0b];
-  .tst.assertCondition[p;m]
+  extras: $[p; ()!();
+    `expected`actual!($[0 = count pats; "any error"; ", " sv pats];
+      $[isErr; .tst.cleanDetailText errStr; "(no error thrown)"])];
+  .tst.assertConditionDetail[p; m; "mustthrow"; extras]
   }
 
 asserts[`mustnotthrow]:{[e;c];
@@ -373,7 +470,10 @@ asserts[`mustnotthrow]:{[e;c];
   p:1b;
   if[isErr and not 0 < count pats; m,:"an error. Error thrown: '",errStr,"'";p:0b];
   if[isErr and (0 < count pats) and any (), errStr like/: pats; m,: "the error '",errStr,"'";p:0b];
-  .tst.assertCondition[p;m]
+  extras: $[p; ()!();
+    `expected`actual!($[0 = count pats; "no error"; "not matching: ", ", " sv pats];
+      .tst.cleanDetailText errStr)];
+  .tst.assertConditionDetail[p; m; "mustnotthrow"; extras]
   }
 
 asserts[`mustmatchignoringorder]:{[l;r];
@@ -391,16 +491,25 @@ asserts[`mustmatchignoringorder]:{[l;r];
   l1: norm l;
   r1: norm r;
   m: "Expected value (ignoring order) match failed.";
+  diffText: "";
   if[not l1~r1;
+    diffText: .tst.renderDiffText[r1;l1];
     if[not .tst.diffQuiet[];
       -1 "FAILURE DIFF (Ignoring Order) ------------------------------------";
-      $[(type .tst.diff) in 100 104h;
-        @[{ -1 "\n" sv .tst.diff[x 0; x 1] }; (r1;l1); {[err] -1 "  (diff rendering failed: ", err, ")" }];
+      $[count diffText; -1 diffText;
+        (type .tst.diff) in 100 104h; -1 "  (diff rendering failed)";
         -1 "Diff not available"];
       -1 "----------------------------------------------------------------";
     ];
   ];
-  .tst.assertCondition[l1~r1; m]
+  extras: $[l1~r1; ()!();
+    [d: `expected`actual`expectedType`actualType!(
+        .tst.cleanDetailText .tst.assertValueText r1;
+        .tst.cleanDetailText .tst.assertValueText l1;
+        (string type r1),"h"; (string type l1),"h");
+     if[count diffText; d[`diff]: .tst.cleanDetailText diffText];
+     d]];
+  .tst.assertConditionDetail[l1~r1; m; "mustmatchignoringorder"; extras]
  }
 
 asserts[`mustincludecols]:{[l;r];
@@ -409,39 +518,59 @@ asserts[`mustincludecols]:{[l;r];
   cl: cols l; cr: cols r;
   missing: cr except cl;
   if[0<count missing;
-    .tst.assertCondition[0b; "Missing columns in target: ", ", " sv string missing];
+    .tst.assertConditionDetail[0b; "Missing columns in target: ", ", " sv string missing;
+      "mustincludecols";
+      `expected`actual!(", " sv string cr; ", " sv string cl)];
     :();
   ];
   lSub: cr # l;
   m: "Columns match failed.";
-  if[(not lSub~r) and not .tst.diffQuiet[];
-    -1 "FAILURE DIFF (Included Columns) ------------------------------------";
-    $[(type .tst.diff) in 100 104h;
-      @[{ -1 "\n" sv .tst.diff[x 0; x 1] }; (r;lSub); {[err] -1 "  (diff rendering failed: ", err, ")" }];
-      -1 "Diff not available"];
-    -1 "----------------------------------------------------------------";
+  diffText: "";
+  if[not lSub~r;
+    diffText: .tst.renderDiffText[r;lSub];
+    if[not .tst.diffQuiet[];
+      -1 "FAILURE DIFF (Included Columns) ------------------------------------";
+      $[count diffText; -1 diffText;
+        (type .tst.diff) in 100 104h; -1 "  (diff rendering failed)";
+        -1 "Diff not available"];
+      -1 "----------------------------------------------------------------";
+    ];
   ];
-  .tst.assertCondition[lSub~r; m]
+  extras: $[lSub~r; ()!();
+    [d: `expected`actual`expectedType`actualType!(
+        .tst.cleanDetailText .tst.assertValueText r;
+        .tst.cleanDetailText .tst.assertValueText lSub;
+        (string type r),"h"; (string type lSub),"h");
+     if[count diffText; d[`diff]: .tst.cleanDetailText diffText];
+     d]];
+  .tst.assertConditionDetail[lSub~r; m; "mustincludecols"; extras]
  }
 
 asserts[`mustBeFasterThan]:{[code;limitMs]
   if[not type[code] in 100 104h; '`type];
   res: .tst.benchmark.measure[20; code];
   avgTime: res[`time;`avg];
-  .tst.assertCondition[avgTime <= limitMs; "Execution time ",string[avgTime],"ms > Limit ",string[limitMs],"ms"];
+  .tst.assertConditionDetail[avgTime <= limitMs;
+    "Execution time ",string[avgTime],"ms > Limit ",string[limitMs],"ms";
+    "mustBeFasterThan";
+    {[lim;act;u] `expected`actual!("<= ",string[lim],"ms"; string[act],"ms")}[limitMs;avgTime;]];
  };
 
 asserts[`mustAllocLessThan]:{[code;limitBytes]
   if[not type[code] in 100 104h; '`type];
   res: .tst.benchmark.measure[20; code];
   avgSpace: res[`space;`avg];
-  .tst.assertCondition[avgSpace <= limitBytes; "Allocation ",string[avgSpace]," bytes > Limit ",string[limitBytes]," bytes"];
+  .tst.assertConditionDetail[avgSpace <= limitBytes;
+    "Allocation ",string[avgSpace]," bytes > Limit ",string[limitBytes]," bytes";
+    "mustAllocLessThan";
+    {[lim;act;u] `expected`actual!("<= ",string[lim]," bytes"; string[act]," bytes")}[limitBytes;avgSpace;]];
  };
 
 asserts[`mustHaveBeenCalledWith]:{[name;args]
   fqn: .tst.resolveMockTarget name;
   if[not fqn in key .tst.spyLog.calls;
-    .tst.assertCondition[0b; "Function ", (.tst.toString name), " is not spied on."];
+    .tst.assertConditionDetail[0b; "Function ", (.tst.toString name), " is not spied on.";
+      "mustHaveBeenCalledWith"; ()!()];
     :();
   ];
   calls: .tst.spyLog.calls[fqn];
@@ -449,7 +578,10 @@ asserts[`mustHaveBeenCalledWith]:{[name;args]
   found: any { x ~ y }[args] each calls;
   msg: "Expected ", (.tst.toString name), " to have been called with ",.tst.assertValueText args;
   if[not found; msg,: ". Actual calls: ", $[0 = count calls; "(none)";.tst.assertValueText calls]];
-  .tst.assertCondition[found; msg];
+  .tst.assertConditionDetail[found; msg; "mustHaveBeenCalledWith";
+    {[exp;cls;u] `expected`actual!(
+      .tst.cleanDetailText .tst.assertValueText exp;
+      $[0=count cls; "(none)"; .tst.cleanDetailText .tst.assertValueText cls])}[args;calls;]];
  };
 
 / Additive camelCase aliases (compat surface). Assigned AFTER their targets

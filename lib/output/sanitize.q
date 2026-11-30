@@ -268,6 +268,13 @@
         qstate:out`quarantine;
         if[(not 99h=type qstate) or 0=count qstate;
             out:(key[out] except enlist `quarantine)#out]];
+    if[not `failureDetails in key out;out[`failureDetails]:()];
+    if[not (type out`failureDetails) in 0 98h;out[`failureDetails]:()];
+    if[not `errorDetail in key out;out[`errorDetail]:()!()];
+    if[not 99h=type out`errorDetail;out[`errorDetail]:()!()];
+    sreason:$[`skipReason in key out;.tst.toString out`skipReason;""];
+    out[`skipReason]:$[(0<count sreason) and (`$lower .tst.toString out`status) in `skip`pending;
+        .tst.stripAnsi sreason;""];
     out[`output]:.tst.stripAnsi .tst.renderReportMessage $[`output in key out;out`output;""];
     out
  };
@@ -325,7 +332,7 @@
     exLine: $[`line in key ex; "i"$ex`line; 0Ni];
     exStarted:$[`startedAt in key ex;ex`startedAt;(::)];
     exFinished:$[`finishedAt in key ex;ex`finishedAt;(::)];
-    `suite`description`status`message`time`startedAt`finishedAt`failures`assertsRun`file`line`namespace`tags`output!(
+    row:`suite`description`status`message`time`startedAt`finishedAt`failures`assertsRun`file`line`namespace`tags`output!(
         suite;
         exDesc;
         exResult;
@@ -339,7 +346,12 @@
         exLine;
         ns;
         tags;
-        exOutput)
+        exOutput);
+    if[`failureDetails in key ex; row[`failureDetails]: ex`failureDetails];
+    if[`errorDetail in key ex; row[`errorDetail]: ex`errorDetail];
+    if[(exResult in `skip`pending) and `skipReason in key ex;
+        row[`skipReason]: .tst.stripAnsi .tst.toString ex`skipReason];
+    row
  };
 
 .tst.sanitizeSpec:{[spec]
@@ -672,19 +684,25 @@
                 $[`maxTime in key perfOpts;"f"$perfOpts`maxTime;0nf];
                 $[`maxSpace in key perfOpts;"f"$perfOpts`maxSpace;0nf]);
             workload;samples;()!())];
-    `testId`caseId`kind`parameters`attempts`retried`flaky`attemptHistory`parameterCases`property`diagnostics`snapshots`benchmark`quarantine!(
+    fDetails:$[`failureDetails in key e;e`failureDetails;()];
+    eDetail:$[`errorDetail in key e;$[99h=type e`errorDetail;e`errorDetail;()!()];()!()];
+    sReason:$[(.tst.normalizeResultStatus e`result) in `skip`pending;
+        $[`skipReason in key e;.tst.stripAnsi .tst.toString e`skipReason;""];""];
+    `testId`caseId`kind`parameters`attempts`retried`flaky`attemptHistory`parameterCases`property`diagnostics`snapshots`benchmark`quarantine`failureDetails`errorDetail`skipReason!(
         testId;caseId;$[`type in key e;e`type;`test];
         $[`case~$[`type in key e;e`type;`test];e`parameters;()!()];attempts;
         $[`retried in key e;1b~e`retried;attempts>1];
         $[`flaky in key e;1b~e`flaky;(attempts>1) and `pass~.tst.normalizeResultStatus e`result];
-        history;cases;prop;.tst.expectationDiagnostics e;snaps;bench;()!())
+        history;cases;prop;.tst.expectationDiagnostics e;snaps;bench;()!();fDetails;eDetail;sReason)
  };
 
 .tst.completeResultRow:{[row]
     fields:`suite`description`status`message`time`startedAt`finishedAt`failures`assertsRun`file`line`namespace`tags`output,
-        `testId`caseId`kind`parameters`attempts`retried`flaky`attemptHistory`parameterCases`property`diagnostics`snapshots`benchmark`quarantine;
+        `testId`caseId`kind`parameters`attempts`retried`flaky`attemptHistory`parameterCases`property`diagnostics`snapshots`benchmark`quarantine,
+        `failureDetails`errorDetail`skipReason;
     defaults:fields!(`;`;`pass;"";0Nn;(::);(::);();0i;"";0Ni;"";`symbol$();"";
-        "";"";`test;()!();1i;0b;0b;();();()!();();();()!();()!());
+        "";"";`test;()!();1i;0b;0b;();();()!();();();()!();()!();
+        ();()!();"");
     if[99h=type row;defaults[key row]:value row];
     / Keep the grouping key atomic even when embedded callers supply a q string.
     / Mixed symbol/string suite columns make `=` interpret a multi-character
@@ -741,7 +759,8 @@
 
 .tst.emptyResultTable:{[]
     columns:`suite`description`status`message`time`startedAt`finishedAt`failures`assertsRun`file`line`namespace`tags`output,
-        `testId`caseId`kind`parameters`attempts`retried`flaky`attemptHistory`parameterCases`property`diagnostics`snapshots`benchmark`quarantine;
+        `testId`caseId`kind`parameters`attempts`retried`flaky`attemptHistory`parameterCases`property`diagnostics`snapshots`benchmark`quarantine,
+        `failureDetails`errorDetail`skipReason;
     flip columns!(
         ();
         ();
@@ -764,6 +783,9 @@
         `int$();
         `boolean$();
         `boolean$();
+        ();
+        ();
+        ();
         ();
         ();
         ();

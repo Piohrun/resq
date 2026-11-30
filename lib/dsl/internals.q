@@ -116,7 +116,7 @@ if[not `report in key `.resq; .resq.report: {[x]}];
 
 / ============================================================================
 
-.tst.defaultAssertState:.tst.assertState:``failures`assertsRun!(::;();0);
+.tst.defaultAssertState:.tst.assertState:``failures`failureDetails`assertsRun!(::;();();0);
 .tst.tstPath: `;
 / When true, failing assertions skip the per-call FAILURE DIFF banner.
 / The fuzz runner flips this on inside its iteration + shrink loops so

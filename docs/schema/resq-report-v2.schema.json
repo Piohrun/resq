@@ -392,8 +392,62 @@
             {"type": "object", "maxProperties": 0},
             {"$ref": "#/$defs/quarantine"}
           ]
-        }
+        },
+        "failureDetails": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/failureDetail"}
+        },
+        "errorDetail": {
+          "oneOf": [
+            {"type": "object", "maxProperties": 0},
+            {"$ref": "#/$defs/errorDetail"}
+          ]
+        },
+        "skipReason": {"type": "string"}
       }
+    },
+    "failureDetail": {
+      "type": "object",
+      "required": ["assertion", "ordinal", "summary"],
+      "properties": {
+        "assertion": {"type": "string", "minLength": 1},
+        "ordinal": {"type": "integer", "minimum": 1},
+        "summary": {"type": "string"},
+        "expected": {"type": "string"},
+        "actual": {"type": "string"},
+        "expectedType": {"type": "string"},
+        "actualType": {"type": "string"},
+        "diff": {"type": "string"}
+      },
+      "additionalProperties": true
+    },
+    "backtraceFrame": {
+      "type": "object",
+      "required": ["index", "file", "line", "function", "code", "raw"],
+      "properties": {
+        "index": {"type": ["integer", "null"], "minimum": 0},
+        "file": {"type": "string"},
+        "line": {"type": ["integer", "null"], "minimum": 0},
+        "function": {"type": "string"},
+        "code": {"type": "string"},
+        "raw": {"type": "string"}
+      },
+      "additionalProperties": true
+    },
+    "errorDetail": {
+      "type": "object",
+      "required": ["signal", "phase", "file", "suite", "test", "frames", "omittedRunnerFrames", "omittedMiddleFrames"],
+      "properties": {
+        "signal": {"type": "string"},
+        "phase": {"type": "string"},
+        "file": {"type": "string"},
+        "suite": {"type": "string"},
+        "test": {"type": "string"},
+        "frames": {"type": "array", "items": {"$ref": "#/$defs/backtraceFrame"}},
+        "omittedRunnerFrames": {"type": "integer", "minimum": 0},
+        "omittedMiddleFrames": {"type": "integer", "minimum": 0}
+      },
+      "additionalProperties": true
     },
     "quarantine": {
       "type": "object",

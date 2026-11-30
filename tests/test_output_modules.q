@@ -808,3 +808,103 @@
   };
  };
 
+.tst.desc["Structured failureDetails, errorDetail, and skipReason in JSON reports #slow"]{
+  should["emit structured failure diffs, parsed backtrace frames, and skipReason consistently in normal, isolated, and telemetry modes"]{
+    if[not .tst.testState.junitNames.canRun; :must[1b; "q unavailable"]];
+    dir: .resq.util.tempRoot[], "/resq_structured_json_", string[.z.i], "_", string `long$.z.p;
+    .resq.util.ensureDir dir;
+    .tst.registerCleanup[{[d] @[system; "rm -rf -- ", .resq.util.shellQuote d; {}]}; enlist dir];
+    (hsym `$dir, "/test_structured.q") 0: (
+        ".sd.boom:{[] '\"structured_boom\"};";
+        ".tst.desc[\"structured\"]{";
+        "  should[\"passes cleanly\"]{ 1 musteq 1; };";
+        "  should[\"fails with multiple assertions\"]{";
+        "    1 musteq 2;";
+        "    10 mustlt 5;";
+        "    must[0b; \"plain must\"];";
+        "  };";
+        "  should[\"throws nested runtime error\"]{ .sd.boom[]; };";
+        "  skip[\"not yet implemented\"]{ 1 musteq 1; };";
+        "  pending[\"waiting on schema\"];";
+        "};");
+    runMode:{[dir;outName;extra]
+        cmd: "cd ", .resq.util.shellQuote[dir], " && ", .resq.util.shellQuote[.resq.HOME, "/bin/resq"],
+            " test test_structured.q -json ", extra, " -outDir ", outName,
+            " -state-file ", outName, "/s.json -flake-history ", outName, "/f.json",
+            " -flake-proposal-file ", outName, "/p.json > ", outName, ".log 2>&1; echo $?";
+        code: "J"$last @[system; "sh -c ", .resq.util.shellQuote cmd; {[e] enlist "-1"}];
+        repPath: dir, "/", outName, "/test-results.json";
+        valCmd: "python3 ", .resq.util.shellQuote[.resq.HOME, "/tools/validate_report.py"], " ",
+            .resq.util.shellQuote[repPath], " 2>&1; echo $?";
+        valOut: @[system; "sh -c ", .resq.util.shellQuote valCmd; {[e] enlist "-1"}];
+        (code; "J"$last valOut; "\n" sv -1 _ valOut; .j.k "\n" sv read0 hsym `$repPath)
+      }[dir];
+
+    checkFull:{[label;res]
+        (res 0) musteq 1;
+        must[0 = res 1; label, " validate_report failed: ", res 2];
+        doc: res 3;
+        byDesc: {[rows;d] first rows where {x~y}[d;] each rows[;`description]}[doc`tests;];
+
+        pRow: byDesc "passes cleanly";
+        (count pRow`failureDetails) musteq 0;
+        (count pRow`errorDetail) musteq 0;
+        pRow[`skipReason] musteq "";
+
+        fRow: byDesc "fails with multiple assertions";
+        (count fRow`errorDetail) musteq 0;
+        fRow[`skipReason] musteq "";
+        fds: fRow`failureDetails;
+        (count fds) musteq 3;
+        fd0: fds 0;
+        fd0[`assertion] musteq "musteq";
+        ("j"$fd0`ordinal) musteq 1j;
+        fd0[`expected] musteq enlist "2";
+        fd0[`actual] musteq enlist "1";
+        fd0[`expectedType] musteq "-7h";
+        fd0[`actualType] musteq "-7h";
+        must[0 = count ss[fd0`summary; "--- diff ---"]; label, ": failureDetail.summary must not embed diff block"];
+        must[(`diff in key fd0) and 0 < count fd0`diff; label, ": musteq failureDetail must carry structured diff"];
+        fd1: fds 1;
+        fd1[`assertion] musteq "mustlt";
+        ("j"$fd1`ordinal) musteq 2j;
+        fd1[`expected] musteq enlist "5";
+        fd1[`actual] musteq "10";
+        fd2: fds 2;
+        fd2[`assertion] musteq "must";
+        ("j"$fd2`ordinal) musteq 3j;
+        fd2[`summary] musteq "plain must";
+
+        eRow: byDesc "throws nested runtime error";
+        (count eRow`failureDetails) musteq 0;
+        ed: eRow`errorDetail;
+        ed[`signal] musteq "structured_boom";
+        ed[`phase] musteq "test";
+        ed[`file] musteq "test_structured.q";
+        ed[`suite] musteq "structured";
+        ed[`test] musteq "throws nested runtime error";
+        must[0 < count ed`frames; label, ": errorDetail must parse stack frames"];
+        must[any {[f] (f[`function] ~ ".sd.boom") or 0 < count ss[f`raw; ".sd.boom"]} each ed`frames;
+            label, ": parsed frames must contain .sd.boom"];
+        must[0 < "j"$ed`omittedRunnerFrames; label, ": runner frames must be counted in omittedRunnerFrames"];
+
+        sRow: byDesc "SKIP: not yet implemented";
+        sRow[`skipReason] musteq "not yet implemented";
+        pendRow: byDesc "PENDING: waiting on schema";
+        pendRow[`skipReason] musteq "waiting on schema";
+        / All test rows keep a uniform key set so .j.k decodes tests as a q table (98h).
+        (type doc`tests) musteq 98h;
+      };
+
+    checkFull["normal"; runMode["out_normal"; ""]];
+    checkFull["isolate"; runMode["out_iso"; "-isolate"]];
+
+    tel: runMode["out_tel"; "-report-profile telemetry"];
+    (tel 0) musteq 1;
+    must[0 = tel 1; "telemetry validate_report failed: ", tel 2];
+    telTests: (tel 3)`tests;
+    must[all {[r] not any `failureDetails`errorDetail`skipReason in key r} each telTests;
+        "telemetry profile must omit structured failure/error/skip fields"];
+  };
+ };
+

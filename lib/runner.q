@@ -293,9 +293,12 @@
 .tst.runHook:{[h]
     if[not (type h) within 100 104h; :`ok];
     seen: count .tst.assertState.failures;
+    seenDetails: count $[`failureDetails in key .tst.assertState; .tst.assertState`failureDetails; ()];
     res: @[{x[]; `ok}; h; {[e] (`failed; e)}];
     added: .tst.toString each seen _ .tst.assertState.failures;
     .tst.assertState.failures: seen # .tst.assertState.failures;
+    if[`failureDetails in key .tst.assertState;
+        .tst.assertState[`failureDetails]: seenDetails # .tst.assertState`failureDetails];
     if[(`ok ~ res) and count added;
         res: (`failed; "assertion failed: ", "; " sv added)];
     res
@@ -895,6 +898,7 @@
     .tst.halt: 0b;
     .tst.assertState: .tst.defaultAssertState;
     .tst.pendingBacktrace: "";
+    .tst.pendingErrorDetail: ()!();
     .tst.suppressAssertionDiff: 1b ~ @[get; `.tst.app.passOnly; 0b];
     if[`testDeps in key `.resq; .resq.testDeps: ()!()];
 
