@@ -97,6 +97,29 @@ A loader defined in a watched file is found without configuration. A loader defi
 
 `.tst.watch.loaders` accepts the same names from a plugin file (`-plugin`).
 
+### Directories to leave out
+
+Watch mode scans every watched directory for `.q` files once a second. A
+directory with many files that are not code, such as the date partitions of
+an HDB or a vendored tree, can be left out:
+
+```json
+{
+  "watchExclude": ["hdb", "node_modules", "data/archive", "202*"]
+}
+```
+
+- An entry without a slash is a directory name, at any depth. It may hold one
+  `*` (`"202*"`), `?` or a character class, as q's `like` reads them.
+- An entry with a slash is a path below a watched directory:
+  `"data/archive"` leaves out `src/data/archive` when `src` is watched, and
+  not a directory called `archive` elsewhere.
+- Absolute paths, `..`, an empty entry and a pattern `like` cannot read are
+  rejected when the configuration is loaded.
+
+Directories whose name starts with a dot and linked directories are never
+scanned. `.tst.watch.excludeDirs` accepts the same entries from a plugin file.
+
 ### Limits
 
 Watch selection is a convenience for the edit loop, not a guarantee. Run the full suite before you rely on a result. It cannot see:
@@ -138,6 +161,8 @@ Watch mode runs without a TTY — it works under redirected stdin and in CI envi
 |---|---|---|
 | `watchLoaders` | `resq.json` | Names of loader functions defined outside the watched directories |
 | `.tst.watch.loaders` | plugin file | The same, set from q |
+| `watchExclude` | `resq.json` | Directory names, globs or relative paths the scan leaves out |
+| `.tst.watch.excludeDirs` | plugin file | The same, set from q |
 | `.tst.watch.interval` | plugin file | Poll interval in seconds |
 | `testFilePatterns` | `resq.json` | Which basenames are test files |
 

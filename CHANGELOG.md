@@ -4,7 +4,84 @@ All notable changes to the **resQ** project will be documented in this file.
 
 ## [Unreleased]
 
-No unreleased changes.
+### Added
+
+- `watchExclude` in `resq.json` (and `.tst.watch.excludeDirs` from a plugin
+  file) names directories `resq watch` leaves out of its scan: a name or a
+  glob at any depth (`"hdb"`, `"202*"`), or a path below a watched directory
+  (`"data/archive"`). The date partitions of an HDB or a vendored tree are
+  then not walked once a second. See [watch mode](docs/WATCH.md#directories-to-leave-out).
+- `.resq.run` accepts `rootLoad`, as `-root-load` on the command line. What a
+  test file defines at its top is then defined in the host's root namespace
+  and stays there after the run.
+- A load written as `system["l ", path]`, or without a closing semicolon, is
+  rewritten for coverage as `system "l ", path;` was.
+
+### Changed
+
+- Test discovery finds the symbolic links under a directory with one `find`
+  instead of one check for each directory: 400 directories are discovered in
+  about half the time. Results are the same; when `find` cannot run, the
+  check for each directory is used.
+- `.tst.sleep` yields the CPU for a wait of 20 ms or more instead of spinning
+  for all of it. It honours a fraction of a millisecond and ends when it was
+  asked to.
+- A coverage record is kept by the global its wrapper went into, so the same
+  bare name loaded into two namespaces has two records.
+- Spy records are kept by the resolved name of the target, so `` `f `` and
+  `` `..f `` share one log. `.tst.calledWith` compares the arguments with
+  match.
+
+### Fixed
+
+- A test file that loads a database at its top (`\l db`) can query it in its
+  own tests, in the default mode and under `-root-load`. Every test file is
+  loaded before any suite runs and the working directory is put back after
+  each, so the partitions could not be read; the partition metadata was the
+  last loaded database's; and the `sym` file was in the file's namespace,
+  where q does not look for it. The directory, the metadata and the
+  database's variables are kept for the file and entered for each of its
+  suites, with its symbol lists lent to root. Two files can each load a
+  database of their own.
+- A test file whose load is cut short leaves nothing for the files after
+  it. The mocks it had made, the fixtures and cleanup tasks it had registered
+  and the database it had loaded stayed, and its cleanup tasks ran in another
+  file's first test. They are undone when the load is given up.
+- Statement and branch probes reach a function too long for them. A probe
+  adds two constants to the function it is written into and q allows 239, so
+  a function of about a hundred statements kept its entry probe only and
+  made `-cov-lines-min` refuse the run. Such a function gets compact probes
+  that share their constants. A function with more than about 220 constants
+  of its own still cannot be probed, and the run says so.
+- A source file loaded through a linked directory, or a link to the file, is
+  counted as the file it is. It was a second file, the one under `--source`
+  kept 0 hits, and 2 of 2 functions read as 50% (2/4).
+- `name::{...}` as a statement of its own (a view, which q keeps in root) and
+  `f:{...}` inside a table or dictionary literal (a column) are not listed as
+  functions. Each was reported as never defined and counted as not covered.
+- `-last-failed` forgets a failure whose file was deleted at the first run
+  that finds the file gone. A run with `-last-failed`, `-only` or a tag
+  filter kept the entry, and every later `-last-failed` run announced a
+  failure it could not find.
+- A child killed from outside a moment before its `-isolateTimeout` is
+  reported as killed. About one such run in four called it a timeout.
+- A `watchExclude` pattern that q's `like` refuses (`"a[b"`) is rejected when
+  the configuration is loaded; it ended `resq watch` with a q error.
+- A computed load whose line ends inside a string is left as written.
+- The state lock is reclaimed when its `pid` file is empty: a writer killed
+  right after creating it left a lock that made every run wait five seconds
+  and write no history.
+- Switching from one directory fixture to another gives root back the symbol
+  lists the first one replaced, and a fixture is recognised by its path, not
+  by the name of its directory.
+- A run setting that a test defines where none was set is removed after the
+  test, as one it changes is put back.
+- `.tst.callCount` and `.tst.lastCall` for a function that was never spied on
+  no longer answer with another spy's calls.
+- More forms of self-recursion keep their statement probes (`.z.s x`,
+  ``.z.s `sym``, `.z.s -1`, `.z.s . args`, `.z.s neg x`).
+- After an embedded run that could not finish its own teardown, every session
+  setting is put back, not only the timer.
 
 ## [2.5.1] - 2026-11-30 - Fixtures, Process State and Probes
 

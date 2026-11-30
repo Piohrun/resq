@@ -1050,9 +1050,12 @@ q's database metadata (`.Q.pf`, `.Q.pv` and the rest) that were there.
   working directory back after every test. Call `fixture` in each test that
   queries the database. A repeated call for the loaded fixture does not load
   it again.
-- A database that a test file loads itself with `\l` or `system "l ..."` is
-  not a fixture: its `sym` file stays in the file's namespace. Load such a
-  database as a fixture, or run with `-root-load`.
+- A database that a test file loads itself at its top, with `\l db` or
+  `system "l db"`, is that file's database: each of the file's suites runs
+  in the database's directory with its partition metadata, and with its
+  symbol lists in root, and the files loaded after it do not see it. The
+  tests of such a file can query it as they would under plain q. A fixture
+  is still the way to load a database for one suite.
 
 ---
 
@@ -1609,7 +1612,7 @@ Full guide with worked examples: [`ASYNC.md`](ASYNC.md).
 | `.tst.wait` | `cond; timeoutMs; intervalMs` | As `until` with explicit timings |
 | `.tst.waitEx` | `cond; timeoutMs; intervalMs; heartbeat` | `heartbeat=1b` fires `.z.ts` each interval |
 | `.tst.eventually` | `cond; timeoutMs; intervalMs` | A **throwing** condition counts as "not yet". `0N` → 5000/100 |
-| `.tst.sleep` | `ms` | Busy-wait — spins, does not yield |
+| `.tst.sleep` | `ms` | Wait `ms` milliseconds (a fraction is honoured). Under 20 ms it spins; a longer wait yields the CPU for all but its last few milliseconds |
 | `.tst.callbackSpy` | `name` → function | One-arg callback recording `(timestamp; args)`, returns args |
 | `.tst.getCallbackCalls` | `name` → list | Recorded calls; `()` if never spied |
 | `.tst.clearCallbackLogs` | `[]` | Logs are global and persist across tests — clear them |
@@ -1872,7 +1875,10 @@ Convert any value to string safely.
 .tst.sleep[ms]
 ```
 
-Busy-wait sleep for specified milliseconds.
+Wait for the given number of milliseconds; a fraction of one is honoured.
+A wait under 20 ms spins. A longer one hands all but its last few
+milliseconds to the host `sleep`, so it does not hold a core, and ends when
+it was asked to.
 
 ---
 
@@ -2197,6 +2203,7 @@ directory, while command-line paths stay relative to the start directory.
     "exit": true,
     "testFilePatterns": ["test_*.q", "*_test.q"],
     "watchLoaders": [],
+    "watchExclude": [],
     "diffLargeTableThreshold": 1000,
     "diffHugeTableThreshold": 10000
 }
@@ -2258,6 +2265,7 @@ directory, while command-line paths stay relative to the start directory.
 | `qspecCompat` | `false` | Use qspec comparison semantics for `musteq` / `mustne` |
 | `rootLoad` | `false` | Load test files into the root namespace instead of a per-file sandbox |
 | `watchLoaders` | none | Watch mode: names of loader functions defined outside the watched directories, e.g. `[".lib.load"]`. See [WATCH.md](WATCH.md) |
+| `watchExclude` | none | Watch mode: directory names, globs or relative paths the scan leaves out, e.g. `["hdb", "data/archive"]`. See [WATCH.md](WATCH.md#directories-to-leave-out) |
 | `finalDiffs` | `false` | Repeat structural diffs in the final human failure listing |
 | `finalDiffLimit` | `4000` | Total character budget for final repeated diffs |
 | `covStatements` | `false` | Enable measured statement/line instrumentation |

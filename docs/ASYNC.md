@@ -35,7 +35,7 @@ Everything lives in `.tst` and is loaded by default — no `require` needed.
 | `.tst.wait[cond; timeoutMs; intervalMs]` | Poll with explicit timings |
 | `.tst.waitEx[cond; timeoutMs; intervalMs; heartbeat]` | As above, optionally firing `.z.ts` |
 | `.tst.eventually[cond; timeoutMs; intervalMs]` | Poll, treating a *throwing* condition as "not yet" |
-| `.tst.sleep[ms]` | Busy-wait for `ms` milliseconds |
+| `.tst.sleep[ms]` | Wait `ms` milliseconds, to the fraction: spins under 20 ms, yields the CPU for longer waits |
 | `.tst.callbackSpy[name]` | A callback that records every invocation |
 | `.tst.getCallbackCalls[name]` | Recorded invocations as `(timestamp; args)` pairs |
 | `.tst.clearCallbackLogs[]` | Drop all recorded invocations |

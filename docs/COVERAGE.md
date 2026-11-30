@@ -87,6 +87,13 @@ there is no statement to hold it to.
 A definition is found and probed however it is laid out: with a parameter
 list that closes on a later line than it opens, with the lambda opening on
 the line below its name, and with statements that start with a string.
+`name::{...}` as a statement of its own defines a view, and `f:{...}` inside
+a table or dictionary literal names a column: neither is listed as a
+function.
+
+A source file is one file by whatever path it is loaded. A test that loads
+`srclink/calc.q` through a linked directory, or a link to the file, adds to
+the counts of `src/calc.q`.
 
 ### Coverage lifecycle and watch mode
 
@@ -138,8 +145,9 @@ cannot reproduce the original file and line for such a frame. Its entries are
 counted through a wrapper that calls the original object. It carries no
 statement or branch probes and, like a projection, is left out of the
 statement-instrumentation counts. Recursion is not such a use, whether direct
-(`.z.s[x-1]`) or through an iterator (`.z.s each x`, `.z.s'[x;y]`); those
-functions are measured in full.
+(`.z.s[x-1]`, `.z.s x`, ``.z.s `sym``, `.z.s -1`), applied (`.z.s . args`,
+`.z.s @ x`), through an iterator (`.z.s each x`, `.z.s'[x;y]`) or on the
+result of a keyword (`.z.s neg x`); those functions are measured in full.
 
 A test file may stub a function of the source it loaded (`.app.send:{[x]
 `stubbed}` after `\l src/app.q`), and an application may bind its handlers
@@ -559,11 +567,17 @@ site instrumentation; there is deliberately no branch equivalent of
   Calls to a factory that returns a function, ambiguous data indexing, and
   compiled operators such as `+/` fall outside this source inventory.
   Derived callables have function-entry coverage only.
-- **Very long functions** keep their entry probe and get no statement or
-  branch probes. q allows 239 constants and 110 globals in one function, and
-  a statement probe adds up to two constants, so a function of roughly a
-  hundred statements or more does not compile with its probes. The run names
-  each such function; splitting it makes it measurable.
+- **Functions with very many constants** keep their entry probe and get no
+  statement or branch probes. q allows 239 constants and 110 globals in one
+  function. A probe normally adds two constants of its own; a function too
+  long for that gets compact probes, which share a handful, so its length
+  does not matter. One that holds more than about 220 constants of its own
+  has no room for either kind. The run names each such function.
+- **A function bound to two names at once** (`f:g:{...}`) is measured under
+  the inner name. Calls through the outer one run the same code without its
+  probe and are not counted.
+- **A function that compares `.z.s` with its own name** gets a different
+  answer under coverage: the name holds the wrapper, `.z.s` the function.
 - **Multi-threaded `peach` (`-s N`)** — kdb+ forbids updating globals from secondary threads (`'noupdate`). When `system "s"` is positive, resQ automatically switches its coverage probes to thread-safe mode so `peach` workloads run without crashing, while skipping probe counter updates on secondary threads. Main-thread hits remain accurate; run `resq cover` without `-s` (single-threaded) for complete hit accounting across `peach` bodies.
 - **Branch coverage is conditional-edge coverage** — no path or MC/DC records.
   Eligible anonymous-lambda conditions are included under their enclosing

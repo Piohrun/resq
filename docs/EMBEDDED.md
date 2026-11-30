@@ -44,6 +44,7 @@ that does not exist is a run/discovery failure in the returned result.
 | `testFilePatterns` | Nonempty filename pattern(s), e.g. `enlist "*.q"`. |
 | `maxTestTime`, `fuzzLimit` | Nonnegative integers; existing runner semantics. Time checks do not interrupt arbitrary blocking q code. |
 | `randomOrder`, `seed` | Boolean and nonnegative seed for reproducible ordering. |
+| `rootLoad` | Boolean; default `0b`. Loads test files into the root namespace, as `-root-load` does. What a test file defines at its top is then defined in the host's root and stays there after the run. |
 | `runCoverage` | Boolean; default `0b`. Requires an explicit `outDir`. |
 | `coverageSources`, `covStatements`, `covBranches` | Existing coverage source/boolean options; require `runCoverage:1b`. |
 | `outDir` | Nonempty path string or symbol. Coverage artifacts go here. |
