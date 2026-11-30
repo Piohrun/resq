@@ -308,7 +308,9 @@ following checked-in contracts; the final release gate invokes all of them:
 - [x] Declare each run setting once (`lib/settings.q`) and read the config
   applier, the embedded API, the child arguments and the report from it.
 - [x] Run the q suite in CI without a licence (peachq, advisory).
-- [ ] Complete the clean-clone v2.5.0 release qualification.
+- [x] Complete the clean-clone v2.5.0 release qualification and archive the
+  exact candidate evidence; the certification commit is requalified before the
+  annotated tag is pushed.
 - [ ] Give partitioned-database fixtures the test's namespace: in the default,
   sandboxed mode a filter by `sym` fails and a second test cannot reuse the
   fixture.
