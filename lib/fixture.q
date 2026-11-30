@@ -466,55 +466,63 @@ undoFileLoad:{[ns;rootLoad;before]
 
 fileContextKey:{[path] `$.tst.canonicalPath .resq.util.pathToString path};
 
-/ After a load that completed: when the file left the working directory in a
-/ database it loaded, keep what its suites need to read it. The names are the
-/ mapped tables, the partition variable and the files of the database root
-/ that the load turned into variables.
+/ After a load that completed: keep any top-level mocks the file installed
+/ (and undo them now so later files load cleanly), and when the file left the
+/ working directory in a database it loaded, keep what its suites need to read
+/ it. Both are entered for each of this file's suites and restored afterwards.
 rememberFileContext:{[path;ns;before;cwdBefore]
+    fileMocks: .tst.captureMocksSince[before`mockNames; before`mockRemovals];
+    if[count fileMocks; .tst.restoreMocksSince[before`mockNames; before`mockRemovals]];
     cwdNow: system "cd";
     dbMetaNow: (.tst.fixtureDbKeys inter key `.Q)#get `.Q;
     after: @[get; ns; {[e] ()!()}];
     names: (key after) except `;
     old: before`names;
     touched: names where {[old;after;n] $[n in key old; not old[n] ~ after n; 1b]}[old;after] each names;
+    hasDb: 0b;
+    dbNames: `symbol$();
+    dbVals: ();
     if[cwdNow ~ cwdBefore;
         if[not dbMetaNow ~ before`dbMetadata;
             if[ns ~ `.;
                 pt: @[get; `.Q.pt; {[e] `symbol$()}];
                 pf: @[get; `.Q.pf; {[e] `symbol$()}];
                 .tst.restoreNamespaceKeys[`.; old; touched inter distinct pt, pf]];
-            .tst.restoreDbMetadata before`dbMetadata];
-        :()];
-    mapped: touched where {[after;n] v: after n; $[98h = type v; -1h = type .Q.qp v; 0b]}[after] each touched;
-    files: @[{[d] key hsym `$d}; cwdNow; {[e] `symbol$()}];
-    field: @[get; `.Q.pf; {[e] `symbol$()}];
-    if[0 = count mapped;
-        / Reloading a database whose tables already stood in the namespace leaves
-        / identical mapped descriptors, so `touched` can be empty.
-        pt: @[get; `.Q.pt; {[e] `symbol$()}];
-        cand: names inter distinct files, pt;
-        mapped: cand where {[after;n] v: after n; $[98h = type v; -1h = type .Q.qp v; 0b]}[after] each cand];
-    if[0 = count mapped;
-        if[not dbMetaNow ~ before`dbMetadata; .tst.restoreDbMetadata before`dbMetadata];
-        :()];
-    dirDomains: (names inter files) where {[after;n] 11h = type after n}[after] each names inter files;
-    dbNames: distinct (touched inter distinct mapped, files, field), mapped, (names inter field), dirDomains;
-    if[not `fileContexts in key `.tst.app; .tst.app.fileContexts: ()!()];
-    .tst.app.fileContexts[.tst.fileContextKey path]: `cwd`ns`names`values`dbMetadata!(
-        cwdNow; ns; dbNames; after dbNames; dbMetaNow);
-    / Under -root-load the database's tables and symbol lists went into root,
-    / which every file shares. Put root back now so later files do not see this
-    / file's database while loading or running; enterFileContext brings it back
-    / for this file's suites.
-    if[ns ~ `.; .tst.restoreNamespaceKeys[`.; old; dbNames]];
-    / The metadata is the process's. The files loaded after this one, and
-    / the suites of files with no database, get it as it was.
-    .tst.restoreDbMetadata before`dbMetadata;
+            .tst.restoreDbMetadata before`dbMetadata]];
+    if[not cwdNow ~ cwdBefore;
+        mapped: touched where {[after;n] v: after n; $[98h = type v; -1h = type .Q.qp v; 0b]}[after] each touched;
+        files: @[{[d] key hsym `$d}; cwdNow; {[e] `symbol$()}];
+        field: @[get; `.Q.pf; {[e] `symbol$()}];
+        if[0 = count mapped;
+            / Reloading a database whose tables already stood in the namespace leaves
+            / identical mapped descriptors, so `touched` can be empty.
+            pt: @[get; `.Q.pt; {[e] `symbol$()}];
+            cand: names inter distinct files, pt;
+            mapped: cand where {[after;n] v: after n; $[98h = type v; -1h = type .Q.qp v; 0b]}[after] each cand];
+        if[0 = count mapped;
+            if[not dbMetaNow ~ before`dbMetadata; .tst.restoreDbMetadata before`dbMetadata]];
+        if[0 < count mapped;
+            hasDb: 1b;
+            dirDomains: (names inter files) where {[after;n] 11h = type after n}[after] each names inter files;
+            dbNames: distinct (touched inter distinct mapped, files, field), mapped, (names inter field), dirDomains;
+            dbVals: after dbNames;
+            / Under -root-load the database's tables and symbol lists went into root,
+            / which every file shares. Put root back now so later files do not see this
+            / file's database while loading or running; enterFileContext brings it back
+            / for this file's suites.
+            if[ns ~ `.; .tst.restoreNamespaceKeys[`.; old; dbNames]];
+            / The metadata is the process's. The files loaded after this one, and
+            / the suites of files with no database, get it as it was.
+            .tst.restoreDbMetadata before`dbMetadata]];
+    if[hasDb or 0 < count fileMocks;
+        if[not `fileContexts in key `.tst.app; .tst.app.fileContexts: ()!()];
+        .tst.app.fileContexts[.tst.fileContextKey path]: `hasDb`cwd`ns`names`values`dbMetadata`mocks!(
+            hasDb; cwdNow; ns; dbNames; dbVals; dbMetaNow; fileMocks)];
  };
 
 / Before a suite of such a file runs: its database's directory, metadata and
-/ variables, and in root the symbol lists its enumerations are resolved by.
-/ What was there is kept for leaveFileContext.
+/ variables (with its symbol lists lent to root), and any top-level mocks the
+/ file installed. What was there is kept for leaveFileContext / releaseSuiteMocks.
 enterFileContext:{[spec]
     .tst.app.activeFileContext: ();
     if[not `tstPath in key spec; :()];
@@ -523,19 +531,24 @@ enterFileContext:{[spec]
     k: .tst.fileContextKey spec`tstPath;
     if[not k in key contexts; :()];
     c: contexts k;
-    ns: c`ns; names: c`names; vals: c`values;
-    domains: $[ns ~ `.; `symbol$(); names where 11h = type each vals];
-    held: names inter key ns;
-    rootHeld: domains inter key `.;
-    .tst.app.activeFileContext: `ns`names`held`heldValues`domains`rootHeld`rootValues`dbMetadata!(
-        ns; names; held; get each .tst.dirQualify[ns;held];
-        domains; rootHeld; get each .tst.dirQualify[`.;rootHeld];
-        (.tst.fixtureDbKeys inter key `.Q)#get `.Q);
-    (.tst.dirQualify[ns;names]) set' vals;
-    (.tst.dirQualify[`.;domains]) set' vals names?domains;
-    .tst.restoreDbMetadata c`dbMetadata;
-    system "cd ", c`cwd;
-    .tst.cwdAfterRestore: c`cwd;
+    if[1b ~ $[`hasDb in key c; c`hasDb; 1b];
+        ns: c`ns; names: c`names; vals: c`values;
+        domains: $[ns ~ `.; `symbol$(); names where 11h = type each vals];
+        held: names inter key ns;
+        rootHeld: domains inter key `.;
+        .tst.app.activeFileContext: `ns`names`held`heldValues`domains`rootHeld`rootValues`dbMetadata!(
+            ns; names; held; get each .tst.dirQualify[ns;held];
+            domains; rootHeld; get each .tst.dirQualify[`.;rootHeld];
+            (.tst.fixtureDbKeys inter key `.Q)#get `.Q);
+        (.tst.dirQualify[ns;names]) set' vals;
+        (.tst.dirQualify[`.;domains]) set' vals names?domains;
+        .tst.restoreDbMetadata c`dbMetadata;
+        system "cd ", c`cwd;
+        .tst.cwdAfterRestore: c`cwd];
+    if[`mocks in key c;
+        if[(99h = type c`mocks) and 0 < count c`mocks;
+            .tst.applySavedMocks c`mocks;
+            .tst.captureSuiteMocks[]]];
  };
 
 / After the suite: what enterFileContext replaced. The working directory is

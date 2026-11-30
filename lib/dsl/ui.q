@@ -396,6 +396,8 @@ uiRuntimeCode: (.tst.fixture;.tst.fixtureAs;.tst.mock)
   specObj[`context]: specObj[`namespace]: system "d";
 
  oldDir: system "d";
+ preMockNames: key .tst.mockState.store;
+ preMockRemovals: .tst.mockState.removeList;
  bodyOutcome: @[
    {[fn] fn[]; (0b;::)};
    expectations;
@@ -442,7 +444,10 @@ uiRuntimeCode: (.tst.fixture;.tst.fixtureAs;.tst.mock)
   / Note: Don't add spec to expecList - it causes type conflicts when tests
   / call should[] while expecList contains specs (different column structure).
   / The descLoaded callback handles spec collection via .tst.app.allSpecs.
-  .tst.restore[];
+  / Restore only mocks created during this desc declaration body so top-level
+  / file mocks (scoped to the file's suites by rememberFileContext) and mocks
+  / from an enclosing test are preserved.
+  .tst.restoreMocksSince[preMockNames; preMockRemovals];
   .tst.callbacks.descLoaded specObj;
   specObj
  }

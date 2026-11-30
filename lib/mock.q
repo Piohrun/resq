@@ -240,10 +240,43 @@
     .tst.seqs: ()!();
  }
 
+/ Snapshot the mocks/spies/sequences installed since a point (`names` from
+/ mockState.store, `removals` from mockState.removeList) so a file's top-level
+/ mocks can be undone after loading and re-applied for each of that file's suites.
+.tst.captureMocksSince:{[names;removals]
+    addedStore: ((key .tst.mockState.store) except names) except `;
+    addedRemovals: .tst.mockState.removeList except removals;
+    mocked: distinct addedStore, addedRemovals;
+    if[0 = count mocked; :()!()];
+    implKeys: mocked inter key .tst.spyLog.impls;
+    seqKeys: mocked inter key .tst.seqs;
+    `names`values`impls`seqs!(
+        mocked;
+        {@[get; x; {[e] ::}]} each mocked;
+        $[count implKeys; implKeys!.tst.spyLog.impls implKeys; ()!()];
+        $[count seqKeys; seqKeys!.tst.seqs seqKeys; ()!()])
+ };
+
+/ Re-apply mocks/spies/sequences captured by captureMocksSince.
+.tst.applySavedMocks:{[saved]
+    if[(not 99h = type saved) or 0 = count saved; :()];
+    names: saved`names;
+    vals: saved`values;
+    if[0 = count names; :()];
+    .tst.mock'[names; vals];
+    impls: saved`impls;
+    if[(99h = type impls) and 0 < count impls;
+        .tst.spyLog.impls: .tst.spyLog.impls, impls;
+        spied: key impls;
+        .tst.spyLog.calls: .tst.spyLog.calls, spied!(count spied)#enlist ()];
+    seqs: saved`seqs;
+    if[(99h = type seqs) and 0 < count seqs;
+        .tst.seqs: .tst.seqs, seqs];
+ };
+
 / Undo the mocks made since a point, given the names the store held then and
 / the removal list as it was, and leave the earlier ones in place. For a test
-/ file whose load was cut short: its suites are gone, and a mock it made
-/ while loading stayed for the files after it.
+/ file whose load was cut short, or after capturing a file's top-level mocks.
 .tst.restoreMocksSince:{[names;removals]
     mockSet: {[n;v] $[not (string n) like ".*"; @[`.;n;:;v]; n set v] };
     created: .tst.mockState.removeList except removals;
@@ -255,6 +288,11 @@
       }[mockSet] each reverse added;
     if[count added; .tst.mockState.store: added _ .tst.mockState.store];
     .tst.mockState.removeList: .tst.mockState.removeList except created;
+    undone: distinct (added except `), created;
+    if[count undone;
+        if[count undone inter key .tst.spyLog.impls; .tst.spyLog.impls: (undone inter key .tst.spyLog.impls) _ .tst.spyLog.impls];
+        if[count undone inter key .tst.spyLog.calls; .tst.spyLog.calls: (undone inter key .tst.spyLog.calls) _ .tst.spyLog.calls];
+        if[count undone inter key .tst.seqs; .tst.seqs: (undone inter key .tst.seqs) _ .tst.seqs]];
  };
 
 / Helper to properly delete a variable by symbol

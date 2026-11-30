@@ -161,4 +161,43 @@
     must[4=aborted 0;"\n" sv aborted 1];
     must[.tst.testState.loadCtx.said[aborted 1;"1 passed, 0 failed, 1 error"];"\n" sv aborted 1];
   };
+
+  should["scope a mock made at the top of a test file to that file's suites"]{
+    if[not .tst.testState.loadCtx.canRun; :must[1b; "q or timeout unavailable"]];
+    dir:.tst.testState.loadCtx.project[];
+    (hsym `$dir,"/app_mock.q") 0: enlist "if[not `fn in key `.topmock; .topmock.fn: {[x] `real}];";
+    (hsym `$dir,"/test_1_mocked.q") 0: (
+        "\\l app_mock.q";
+        "`.topmock.fn mock {[x] `fromFileTop};";
+        "`.topmock.created mock 99;";
+        ".tst.desc[\"first suite with top mock\"]{";
+        "  should[\"see top mock in test 1\"]{ .topmock.fn[1] musteq `fromFileTop; .topmock.created musteq 99; };";
+        "  should[\"still see top mock in test 2 after test 1 overrides it\"]{";
+        "    .topmock.fn[1] musteq `fromFileTop;";
+        "    `.topmock.fn mock {[x] `fromTest2};";
+        "    .topmock.fn[1] musteq `fromTest2;";
+        "  };";
+        "  should[\"restore top mock for test 3\"]{ .topmock.fn[1] musteq `fromFileTop; };";
+        " };";
+        ".tst.desc[\"second suite in same file\"]{";
+        "  beforeAll{ `.topmock.extra mock 7; };";
+        "  should[\"see both top mock and beforeAll mock\"]{ .topmock.fn[1] musteq `fromFileTop; .topmock.extra musteq 7; };";
+        " };");
+    (hsym `$dir,"/test_2_unmocked.q") 0: (
+        "\\l app_mock.q";
+        ".unmocked.atLoad: .topmock.fn[1];";
+        ".tst.desc[\"next file has no top mock from file 1\"]{";
+        "  should[\"see real value at load and at run time\"]{";
+        "    .unmocked.atLoad musteq `real;";
+        "    .topmock.fn[1] musteq `real;";
+        "    (`created in key `.topmock) musteq 0b;";
+        "  };";
+        " };");
+    {[dir;mode]
+        got:.tst.testState.loadCtx.run[dir;"test_1_mocked.q test_2_unmocked.q ",mode];
+        shown:"[",mode,"]\n","\n" sv got 1;
+        must[0=got 0;shown];
+        must[.tst.testState.loadCtx.said[got 1;"5 total (5 passed"];shown];
+    }[dir] each ("";"-root-load";"-random-order -seed 11");
+  };
  };
