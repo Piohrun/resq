@@ -190,6 +190,13 @@
     (count masked) musteq count "\n" sv lines;
     must[0 < count ss[masked; "retry: 5"]; "code after system command must stay unmasked"];
   };
+  should["leave a load whose line ends inside a string as it is written"]{
+    / Balanced and without a semicolon, it was wrapped in parentheses with
+    / the closing one inside the string.
+    (.tst.rewriteSystemLoad "system \"l \", \"src/a") mustmatch "system \"l \", \"src/a";
+    (.tst.rewriteSystemLoad "system[\"l \", root, \"/a]") mustmatch "system[\"l \", root, \"/a]";
+    (.tst.rewriteSystemLoad "system \"l \", root, \"/a.q\"") mustmatch ".tst.sysl (root, \"/a.q\")";
+  };
   should["not inject line-tag bytes into compound description expressions"]{
     expr: .tst.annotateExpectationLine[12; "should[\" \" sv (\"adds\"; \"numbers\")]{ 1 musteq 1 }"];
     must[0 = count ss[expr; "\\001"]; "compound description must not be line-tagged inside string"];

@@ -750,6 +750,11 @@
     depth: sums (masked in "([{") - masked in ")]}";
     if[(any depth < 0) or 0 <> last 0, depth; :""];
     if[any (masked = ";") and depth = 0; :""];
+    / The text must be an expression q can read on its own. A line that ends
+    / inside a string (the path goes on below) is balanced and has no
+    / semicolon, and wrapped in parentheses it put the closing one inside
+    / the string.
+    if[`resqUnreadable ~ @[{[text] parse text; `ok}; trimmed; {[e] `resqUnreadable}]; :""];
     trimmed
  };
 
