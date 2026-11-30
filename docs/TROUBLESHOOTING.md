@@ -1060,4 +1060,4 @@ resq test tests/ -debug
 
 ---
 
-*Generated for resQ v2.5.1*
+*Generated for resQ v2.6.0*

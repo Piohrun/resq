@@ -110,6 +110,18 @@ REQUIRED_CONTRACT_TESTS = {
     "put a bare-named function back where the test file loaded it, across runs",
     "find every member as it was",
     "leave the dictionary whole after the mock that signalled",
+    # 2.6.0
+    "let a file read the database it loads at its top, whatever loads after it",
+    "leave root as it was after the suites of a file with a database",
+    "leave nothing of a file whose load was cut short for the next file",
+    "probe every statement of a function too long for direct probes",
+    "count a source once when it is loaded through a linked directory or a linked file",
+    "count a call through either name of a function bound to two at once",
+    "not list a view or a column of a table literal as a function",
+    "forget the failure at the first run that finds its file gone",
+    "drop a failure whose file is gone, also on a run that selected tests",
+    "leave a load whose line ends inside a string as it is written",
+    "skip excluded directories during watch scanning",
 }
 
 

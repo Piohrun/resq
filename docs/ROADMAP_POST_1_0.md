@@ -335,13 +335,32 @@ following checked-in contracts; the final release gate invokes all of them:
 - [x] Complete the clean-clone v2.5.1 release qualification and archive the
   exact candidate evidence; the certification commit is requalified before the
   annotated tag is pushed.
-- [ ] Give a statement probe one constant, or probe a long function in
+- [x] Give a statement probe one constant, or probe a long function in
   parts: q allows 239 constants in one function, so a function of about a
-  hundred statements gets no statement probes.
-- [ ] Recognise one source file reached through two paths (a symlinked
-  directory) as one file in coverage.
-- [ ] Undo what a test file defined before it failed to load: mocks,
-  registered fixtures and cleanup tasks, a loaded database.
+  hundred statements gets no statement probes (in 2.6.0).
+- [x] Recognise one source file reached through two paths (a symlinked
+  directory) as one file in coverage (in 2.6.0).
+- [x] Undo what a test file defined before it failed to load: mocks,
+  registered fixtures and cleanup tasks, a loaded database (in 2.6.0).
+
+## 2.6.0 — file databases, compact probes and watch exclusions
+
+- [x] Keep the database a test file loads at its top for that file's suites:
+  its directory, its partition metadata, its symbol lists in root.
+- [x] Undo what a test file did before its load was cut short.
+- [x] Fall back to probes that share their constants for a function too long
+  for direct ones.
+- [x] Count a source once when it is loaded through a link, and a call
+  through either name of a chained assignment; leave views and table columns
+  out of the function inventory.
+- [x] `watchExclude` for watch mode; `rootLoad` for `.resq.run`.
+- [x] Forget a `-last-failed` entry whose file is gone; tell a kill just
+  before the deadline from a timeout.
+- [ ] Complete the clean-clone v2.6.0 release qualification.
+- [ ] Find out why the release gate's signal-cleanup step timed out once: it
+  passed in every one of more than two hundred later attempts.
+- [ ] Undo a mock made at the top of a test file when that file's suites are
+  done instead of before they run, or refuse it with a message.
 
 ## Post-2.0 ecosystem ideas — not implemented
 

@@ -4,6 +4,16 @@ All notable changes to the **resQ** project will be documented in this file.
 
 ## [Unreleased]
 
+No unreleased changes.
+
+## [2.6.0] - 2026-11-30 - File Databases, Compact Probes and Watch Exclusions
+
+resQ 2.6.0 lets a test file use the database it loads at its top, gives a
+function of any length its statement probes, counts a source once however
+it is reached, and adds `watchExclude` for watch mode and `rootLoad` for
+embedded runs. It adds no report field and keeps the 2.x DSL, the report-v2
+contract and identity v3. See the [release notes](docs/RELEASE_NOTES_2_6_0.md).
+
 ### Added
 
 - `watchExclude` in `resq.json` (and `.tst.watch.excludeDirs` from a plugin

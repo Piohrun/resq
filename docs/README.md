@@ -44,6 +44,7 @@
 - [resQ 2.5.0 production audit](PRODUCTION_AUDIT_2_5_0.md) — Clean-clone certification and supported claim
 - [resQ 2.4.1 production audit](PRODUCTION_AUDIT_2_4_1.md) — Clean-clone certification and supported claim
 - [resQ 2.4.0 production audit](PRODUCTION_AUDIT_2_4_0.md) — Clean-clone certification and supported claim
+- [resQ 2.6.0 release notes](RELEASE_NOTES_2_6_0.md) — a test file's own database, probes for functions of any length, sources loaded through links, `watchExclude`
 - [resQ 2.5.1 release notes](RELEASE_NOTES_2_5_1.md) — partitioned-database fixtures, process state restored after a suite, statement probes for more functions, coverage runs that no longer fail on a replaced function
 - [resQ 2.5.0 release notes](RELEASE_NOTES_2_5_0.md) — coverage as q loads source, runs that cannot pass unchecked, one settings table, the q suite in CI
 - [resQ 2.4.1 release notes](RELEASE_NOTES_2_4_1.md) — loader and process fixes: multi-line strings, mutate pool and k) lines, interrupts, last-failed
@@ -113,6 +114,7 @@
 | `PRODUCTION_AUDIT_2_5_0.md` | Users / maintainers | resQ 2.5.0 clean-clone production evidence and limits |
 | `PRODUCTION_AUDIT_2_4_1.md` | Users / maintainers | resQ 2.4.1 clean-clone production evidence and limits |
 | `PRODUCTION_AUDIT_2_4_0.md` | Users / maintainers | resQ 2.4.0 clean-clone production evidence and limits |
+| `RELEASE_NOTES_2_6_0.md` | Users / maintainers | resQ 2.6.0 release notes: file databases, compact probes, watch exclusions |
 | `RELEASE_NOTES_2_5_1.md` | Users / maintainers | resQ 2.5.1 release notes: the limits 2.5.0 listed, fixed |
 | `RELEASE_NOTES_2_5_0.md` | Users / maintainers | resQ 2.5.0 release notes: coverage, verdict and settings fixes |
 | `RELEASE_NOTES_2_4_1.md` | Users / maintainers | resQ 2.4.1 loader and process fixes release notes |

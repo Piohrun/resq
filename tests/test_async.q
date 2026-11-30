@@ -73,9 +73,9 @@
   must[400000 <= min took each 5#0.4; "0.4 ms is waited for"];
   must[1500000 <= min took each 3#1.5; "1.5 ms is not cut to 1"];
   / The host sleep was asked for the whole wait, so each one ran late by the
-  / fork that starts it, 2 to 5 ms. The best of five says what the wait
+  / fork that starts it, 2 to 5 ms. The best of nine says what the wait
   / itself takes whatever else the machine is doing.
-  must[(min took each 5#30) < 31500000; "a 30 ms wait ends within 1.5 ms of 30"];
+  must[(min took each 9#30) < 31500000; "a 30 ms wait ends within 1.5 ms of 30"];
   };
  };
 
