@@ -82,6 +82,7 @@ if[not `coverageParseFailed in key `.tst;.tst.coverageParseFailed:0b];
     ".tst.recordCoverageLifecycle";".tst.coverageBinding";".tst.coverageInstallOriginal";".tst.coverageInstallProblem";".tst.coverageBlockName";
     ".tst.covBindingName";".tst.coverageBindingNamespace";".tst.installCoverageWrapper";".tst.restoreCoverageOne";".tst.restoreCoverageOwners";".tst.coverageAncestorReplaced";".tst.coverageReplaced";
     ".tst.coverageRecordBinding";".tst.coverageBindingsFor";".tst.coverageCanonicalPath";".tst.coverageWrapAliases";
+    ".tst.coverageExcludeMatches";".tst.coverageIsOwnLib";".tst.coverageRealLookup";
     ".tst.ensureCoverageContext";".tst.coverageCurrentContext";".tst.coverageContextMeta";
     ".tst.recordExecutionFast";".tst.recordExecutionSafe";
     ".tst.covLFast";".tst.covLSafe";".tst.covSFast";".tst.covSSafe";
@@ -135,6 +136,7 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
     .tst.coverageInstalledFunctions::()!();
     .tst.coverageFileBindings::()!();
     .tst.coverageAliases::(`symbol$())!();
+    .tst.coverageRealIndex::(`symbol$())!`symbol$();
     / Site records of this session; the numbering goes on, so a body that
     / outlives it finds no record instead of another function's.
     .tst.covCompactSites::(`long$())!();
@@ -683,13 +685,44 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
 / compared with the known files, once and in one subprocess, and is counted
 / as the one it is.
 if[not `coverageAliases in key `.tst;.tst.coverageAliases:(`symbol$())!()];
+if[not `coverageRealIndex in key `.tst;.tst.coverageRealIndex:(`symbol$())!`symbol$()];
+
+.tst.coverageExcludeMatches:{[absPath]
+    excludes: @[get; `.tst.app.coverageExclude; {()}];
+    (0 < count excludes) and any absPath like/: excludes
+ };
+
+.tst.coverageIsOwnLib:{[absPath]
+    includes: @[get; `.tst.app.coverageInclude; {()}];
+    if[0 < count includes; :0b];
+    home: @[get; `.resq.HOME; {""}];
+    (0 < count home) and absPath like home,"/lib/*"
+ };
+
+.tst.coverageRealLookup:{[realPath]
+    known: key .tst.coverageData;
+    if[0 = count known; :""];
+    realSym: `$realPath;
+    if[realSym in known; :realPath];
+    missing: known except key .tst.coverageRealIndex;
+    if[count missing;
+        resolved: .tst.static.realPaths string missing;
+        if[count[resolved] = count missing;
+            .tst.coverageRealIndex[missing]: `$resolved]];
+    vals: value .tst.coverageRealIndex;
+    knownKeys: key .tst.coverageRealIndex;
+    at: vals ? realSym;
+    $[at < count knownKeys; string knownKeys at; ""]
+ };
+
 .tst.coverageCanonicalPath:{[absPath]
     asked:`$absPath;
     known:key .tst.coverageData;
     if[asked in known;:absPath];
     if[asked in key .tst.coverageAliases;:.tst.coverageAliases asked];
-    found:.tst.static.firstSameFile[absPath;string known];
-    resolved:$[count found;found;absPath];
+    real:.tst.static.realPath absPath;
+    found:.tst.coverageRealLookup real;
+    resolved:$[count found;found;count real;real;absPath];
     .tst.coverageAliases[asked]:resolved;
     resolved
  };
@@ -700,10 +733,16 @@ if[not `coverageAliases in key `.tst;.tst.coverageAliases:(`symbol$())!()];
     .tst.coverageRewrapDisplaced[];
 
     absPath: .tst.resolvePath pathStr;
-    
-    if[not .tst.coveragePathIncluded[absPath;0b]; :()];
-    / After the check above: resQ's own files and excluded ones cost nothing.
-    absPath: .tst.coverageCanonicalPath absPath;
+    if[.tst.coverageExcludeMatches absPath; :()];
+    if[.tst.coverageIsOwnLib absPath; :()];
+
+    canonPath: .tst.coverageCanonicalPath absPath;
+    if[(not canonPath ~ absPath) and .tst.coverageExcludeMatches canonPath; :()];
+    if[(not canonPath ~ absPath) and .tst.coverageIsOwnLib canonPath; :()];
+    includes: @[get; `.tst.app.coverageInclude; {()}];
+    if[count includes;
+        if[not (any absPath like/: includes) or any canonPath like/: includes; :()]];
+    absPath: canonPath;
 
 
     fileSym: `$absPath;

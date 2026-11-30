@@ -280,6 +280,26 @@
     fns:got 1;
     (fns[`.calc.add`.calc.sub`.fees.flat`.othercalc.twice;`hits]) mustmatch 4#1f;
     ((got 2)`functionsFound`functionsHit) mustmatch 4 4f;
+    / A symlink cannot bypass -cov-exclude, and -cov-include matches through one.
+    .utl.ensureDir dir,"/src/vendor";
+    (hsym `$dir,"/src/vendor/dep.q") 0: enlist ".vend.skip:{[x] x + 9};";
+    (hsym `$dir,"/tests/test_links.q") 0: (
+        "\\l srclink/calc.q";"\\l srclink/vendor/dep.q";
+        ".tst.desc[\"links\"]{should[\"call\"]{ .calc.add[1;2] musteq 3; .vend.skip[1] musteq 10; }};");
+    exclGot:.tst.testState.sourceText.cover[dir;"-cov-exclude '*/src/vendor/*'"];
+    must[0=exclGot 0;"\n" sv read0 hsym `$dir,"/output"];
+    exclDoc:.j.k raze read0 hsym `$dir,"/out/coverage.json";
+    exclPaths:asc {x`path} each exclDoc`files;
+    must[all not exclPaths like "*vendor*";"linked vendor file must respect -cov-exclude: ",.Q.s1 exclPaths];
+    / Without --source, -cov-include still matches a source loaded through a symlink.
+    incCmd:"cd ",.utl.shellQuote[dir]," && ",.utl.shellQuote[.resq.HOME,"/bin/resq"],
+        " cover tests -cov-include '*/src/*' -cov-exclude '*/src/vendor/*' -outDir out_inc",
+        " -state-file out_inc/s.json -flake-history out_inc/f.json -flake-proposal-file out_inc/p.json > output_inc 2>&1; echo $?";
+    incCode:"J"$last system "sh -c ",.utl.shellQuote incCmd;
+    must[0=incCode;"\n" sv read0 hsym `$dir,"/output_inc"];
+    incDoc:.j.k raze read0 hsym `$dir,"/out_inc/coverage.json";
+    incPaths:asc {x`path} each incDoc`files;
+    (incPaths) mustmatch enlist "src/calc.q";
   };
 
   should["probe every statement of a function too long for direct probes"]{

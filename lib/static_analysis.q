@@ -330,15 +330,49 @@
     (enlist "yes")~@[system; cmd; {[e] ()}]
  };
 
-/ The first of `targets` that is the same file as `origin`, or "": one
-/ subprocess for the whole list.
+/ Resolve symbolic links in a list of absolute paths to canonical physical
+/ paths, preserving 1-to-1 order. Uses POSIX `cd -P` / `readlink` in batches so
+/ spaces/metacharacters are safe and large source inventories stay bounded.
+.tst.static.realPaths:{[paths]
+    if[0 = count paths; :()];
+    script: "for orig in \"$@\"; do ",
+        "s=$orig; i=0; ok=1; ",
+        "while [ -h \"$s\" ] && [ $i -lt 40 ]; do ",
+        "d=$(cd -P -- \"$(dirname -- \"$s\")\" 2>/dev/null && pwd -P) || { ok=0; break; }; ",
+        "t=$(readlink -- \"$s\" 2>/dev/null) || { ok=0; break; }; ",
+        "case \"$t\" in /*) s=$t ;; *) s=$d/$t ;; esac; i=$((i+1)); done; ",
+        "if [ $ok = 1 ] && d=$(cd -P -- \"$(dirname -- \"$s\")\" 2>/dev/null && pwd -P); then ",
+        "b=$(basename -- \"$s\"); ",
+        "case \"$d\" in /) printf '/%s\\n' \"$b\" ;; *) printf '%s/%s\\n' \"$d\" \"$b\" ;; esac; ",
+        "else printf '%s\\n' \"$orig\"; fi; done";
+    chunks: 200 cut paths;
+    raze {[script;chunk]
+        cmd: "sh -c ", .resq.util.shellQuote[script], " _ ", " " sv .resq.util.shellQuote each chunk;
+        out: @[system; cmd; {[e] ()}];
+        $[count[out] = count chunk; out; chunk]
+      }[script] each chunks
+ };
+
+.tst.static.realPath:{[p]
+    if[(not 10h=type p) or 0=count p; :""];
+    if[not "/"=first p; :p];
+    first .tst.static.realPaths enlist p
+ };
+
+/ The first of `targets` that is the same file as `origin`, or "": bounded
+/ batches so huge source trees never exceed shell argument limits.
 .tst.static.firstSameFile:{[origin;targets]
     if[(0=count targets) or (not 10h=type origin) or 0=count origin; :""];
-    / In parentheses: q's system gives the output of the last command of a list.
-    cmd: "(for t in ",(" " sv .resq.util.shellQuote each targets),"; do if test ",
-        .resq.util.shellQuote[origin]," -ef \"$t\"; then printf '%s\\n' \"$t\"; break; fi; done; true)";
-    found: @[system; cmd; {[e] ()}];
-    $[count found; first found; ""]
+    chunks: 200 cut targets;
+    i: 0;
+    while[i < count chunks;
+        / In parentheses: q's system gives the output of the last command of a list.
+        cmd: "(for t in ",(" " sv .resq.util.shellQuote each chunks i),"; do if test ",
+            .resq.util.shellQuote[origin]," -ef \"$t\"; then printf '%s\\n' \"$t\"; break; fi; done; true)";
+        found: @[system; cmd; {[e] ()}];
+        if[count found; :first found];
+        i+: 1];
+    ""
  };
 
 / Whether q loaded this lambda from that file. Two files can hold one text.
