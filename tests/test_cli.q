@@ -93,11 +93,43 @@
         r[`options; `only] mustmatch "single*";
     };
 
-    should["give the last duplicate value precedence across dash spellings"]{
-        r: .tst.parseCLI ("test"; "-only"; "first*"; "--only"; "last*"; "suite.q");
+    should["give the last duplicate scalar value precedence across dash spellings"]{
+        r: .tst.parseCLI ("test"; "-outDir"; "first"; "--outDir"; "last";
+            "-maxTestTime"; "10"; "--maxTestTime"; "25"; "suite.q");
         r[`ok] musteq 1b;
-        r[`options; `only] mustmatch "last*";
+        r[`options; `outDir] mustmatch "last";
+        r[`options; `maxTestTime] musteq 25;
         r[`args] mustmatch enlist "suite.q";
+    };
+
+    should["accumulate repeated list options across dash spellings"]{
+        r: .tst.parseCLI ("cover";
+            "--source"; "src"; "-source"; "shared,extra";
+            "-only"; "first*"; "--only"; "last*";
+            "-exclude"; "slow*"; "--exclude=flaky*";
+            "-tag"; "fast"; "--tag"; "smoke,unit";
+            "-exclude-tag"; "wip"; "--exclude-tag"; "manual";
+            "-cov-include"; "src/*"; "--cov-include"; "shared/*";
+            "-cov-exclude"; "vendor/*"; "--cov-exclude"; "gen/*";
+            "-plugin"; "one.q"; "--plugins"; "two.q";
+            "suite.q");
+        r[`ok] musteq 1b;
+        r[`options; `coverageSources] mustmatch "src,shared,extra";
+        r[`options; `only] mustmatch "first*,last*";
+        r[`options; `exclude] mustmatch "slow*,flaky*";
+        r[`options; `tag] mustmatch "fast,smoke,unit";
+        r[`options; `excludeTag] mustmatch "wip,manual";
+        r[`options; `coverageInclude] mustmatch "src/*,shared/*";
+        r[`options; `coverageExclude] mustmatch "vendor/*,gen/*";
+        r[`options; `pluginFiles] mustmatch "one.q,two.q";
+        r[`args] mustmatch enlist "suite.q";
+
+        rm: .tst.parseCLI ("mutate"; "src/a.q";
+            "-tests"; "tests/unit"; "--mutation-tests"; "tests/it";
+            "-mutators"; "arithmetic"; "--mutators"; "comparison,statement");
+        rm[`ok] musteq 1b;
+        rm[`options; `mutationTests] mustmatch "tests/unit,tests/it";
+        rm[`options; `mutators] mustmatch "arithmetic,comparison,statement";
     };
 
     should["support both spellings for flags and aliases"]{

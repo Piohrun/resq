@@ -193,6 +193,7 @@
 .tst.cli.specNames:.tst.cli.spec`name;
 .tst.cli.flagNames:exec name from .tst.cli.spec where kind in `flag`disable;
 .tst.cli.numericNames:exec name from .tst.cli.spec where kind in `integer`positive`percent;
+.tst.cli.listNames:(exec name from .tst.cli.spec where kind in `csv`tags),`mutators;
 .tst.cli.enumSpecs:select from .tst.cli.spec where kind=`enum;
 .tst.cli.assignments:select from .tst.cli.spec where not null target;
 
@@ -240,11 +241,14 @@ if[(count .tst.cli.optionTokens)<>count distinct .tst.cli.optionTokens;'"duplica
  };
 
 / Resolve one canonical option from its occurrences. Flags normalize to a
-/ boolean; value options use the last occurrence (last duplicate wins).
+/ boolean; list options accumulate across occurrences; scalar options use the
+/ last occurrence (last duplicate wins).
 .tst.cli.resolveOption:{[occNames; occPositions; valuePositions; values; numericPositions; numericValues; name]
     matches: where occNames = name;
     if[name in .tst.cli.flagNames; :0 < count matches];
     if[0 = count matches; :""];
+    if[name in .tst.cli.listNames;
+        :"," sv {(),x} each values valuePositions ? occPositions matches];
     chosenPosition: occPositions last matches;
     if[chosenPosition in numericPositions;
         :numericValues numericPositions ? chosenPosition];
