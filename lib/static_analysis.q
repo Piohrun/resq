@@ -229,6 +229,16 @@
         rest:rest where not rest in " \t\r";
         if[(0=count rest) or (first rest) in ";])";
             binding:.tst.static.lambdaBinding prefix;
+            / `name::{...}` as a statement of its own defines a view, and a view
+            / lives in root whatever \d is in effect: there is no function of
+            / that name where the file's namespace says. `name:{...}` among
+            / the columns or keys of a table or dictionary literal
+            / (`([] a:1 2; f:{x})`) names a column. Listed as functions, both
+            / were reported as never defined and counted as not covered.
+            if[count binding;
+                if[(last binding) and (0=depth op) and "::"~-2#.tst.qlex.rstrip prefix; binding:()]];
+            if[count binding;
+                if[.tst.static.inTableLiteral[code;op]; binding:()]];
             if[count binding;
                 ns:nsAtIndex changes[`pos] bin op;
                 name:.tst.static.qualified[ns;`$first binding];
@@ -245,6 +255,22 @@
 / that opens a statement included.
 .tst.static.maskKeepingQuotes:{[inputLines]
     .tst.qlex.maskLines[inputLines; 1b; 0b; 1b]
+ };
+
+/ Whether the position is among the columns or keys of a table or dictionary
+/ literal: the bracket that encloses it is the "(" of "([" or the "[" that
+/ follows one.
+.tst.static.inTableLiteral:{[code;at]
+    before:at#code;
+    if[0=count before; :0b];
+    level:sums (before in "([{")-before in ")]}";
+    / An opener still open at `at`: the depth never falls below its own again.
+    open:where (before in "([{") and level=reverse mins reverse level;
+    if[0=count open; :0b];
+    opener:last open;
+    $["("=before opener; "["=first (.tst.qlex.lstrip (opener+1) _ before),"x";
+      "["=before opener; "("=last "x",.tst.qlex.rstrip opener#before;
+      0b]
  };
 
 / The text q keeps for a definition it loads from a script: q changes a tab

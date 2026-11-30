@@ -176,18 +176,46 @@
         (hsym `$path) 0:lines;
         source:.tst.static.sourceFile path;
         found:source`lambdas;
-        found[`name] mustmatch `.sharedinv.f`.sharedinv.g`.sharedinv.f`.sharedinv.installed`.sharedinv.guarded;
-        found[`mutable] mustmatch 11100b;
+        / Line 3 defines a view, which q keeps in root: .sharedinv.f is still
+        / the lambda of line 2.
+        found[`name] mustmatch `.sharedinv.f`.sharedinv.g`.sharedinv.installed`.sharedinv.guarded;
+        found[`mutable] mustmatch 1100b;
         (found[`col] 1) musteq 12;
         (found[`text] 1) mustmatch "{x+2}";
         (found[`endCol] 1) musteq 16;
         candidates:.tst.mutate.functionsIn path;
-        candidates[`name] mustmatch 3#found`name;
-        candidates[`text] mustmatch 3#found`text;
+        candidates[`name] mustmatch 2#found`name;
+        candidates[`text] mustmatch 2#found`text;
         coverage:.tst.static.coverageRows[source;`symbol$()];
-        coverage[`name] mustmatch `.sharedinv.g`.sharedinv.f`.sharedinv.installed`.sharedinv.guarded`.sharedinv.projected;
-        (coverage[`line] 1) musteq 3;
+        coverage[`name] mustmatch `.sharedinv.f`.sharedinv.g`.sharedinv.installed`.sharedinv.guarded`.sharedinv.projected;
+        (coverage[`line] 0 1) mustmatch 2 2;
         ((.tst.static.exploreFile path)`srcFile) mustmatch 4#`$path;
+    };
+
+    should["not list a view or a column of a table literal as a function"]{
+        / `name::{...}` as a statement defines a view, in root whatever \d says,
+        / and `f:{...}` inside ([] ...) or ([...] ...) names a column or a key.
+        / Listed, each was a function that is never defined: 0 hits for ever.
+        lines:("\\d .inv";
+            "plain:{[x] x};";
+            "aView::{[x] x+1};";
+            "t:([] a:1 2; col:{[x] x});";
+            "kt:([id:1 2] col2:{[x] x});";
+            "d:([key1:{[x] x}] v:1);";
+            "/ Assignments in a list, an argument or a condition are assignments.";
+            "lst:(inList:{[x] x};1);";
+            "if[1b; inIf:{[x] x}];";
+            ".inv.call[1; inArg:{[x] x}];";
+            "/ Inside a function :: assigns a global; the lambda is not a definition of the file.";
+            "outer:{[x] inner::{[y] y}; x};";
+            "\\d .");
+        found:(.tst.static.sourceInventory lines)`lambdas;
+        found[`name] mustmatch `.inv.plain`.inv.inList`.inv.inIf`.inv.inArg`.inv.outer;
+        (.tst.static.inTableLiteral["t:([] a:1 2; f:";15]) musteq 1b;
+        (.tst.static.inTableLiteral["d:([k:";6]) musteq 1b;
+        (.tst.static.inTableLiteral["l:(f:";5]) musteq 0b;
+        (.tst.static.inTableLiteral["g[1; f:";7]) musteq 0b;
+        (.tst.static.inTableLiteral["f:";2]) musteq 0b;
     };
 
     should["find a lambda that opens on the line below its name"]{
