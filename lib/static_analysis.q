@@ -378,22 +378,6 @@
     first .tst.static.realPaths enlist p
  };
 
-/ The first of `targets` that is the same file as `origin`, or "": bounded
-/ batches so huge source trees never exceed shell argument limits.
-.tst.static.firstSameFile:{[origin;targets]
-    if[(0=count targets) or (not 10h=type origin) or 0=count origin; :""];
-    chunks: 200 cut targets;
-    i: 0;
-    while[i < count chunks;
-        / In parentheses: q's system gives the output of the last command of a list.
-        cmd: "(for t in ",(" " sv .resq.util.shellQuote each chunks i),"; do if test ",
-            .resq.util.shellQuote[origin]," -ef \"$t\"; then printf '%s\\n' \"$t\"; break; fi; done; true)";
-        found: @[system; cmd; {[e] ()}];
-        if[count found; :first found];
-        i+: 1];
-    ""
- };
-
 / Whether q loaded this lambda from that file. Two files can hold one text.
 .tst.static.loadedFrom:{[fn;file]
     if[not 100h=type fn; :0b];

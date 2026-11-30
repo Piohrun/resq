@@ -402,12 +402,9 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
 / that is authoritative and may intentionally include resQ's own lib directory.
 .tst.coveragePathIncluded:{[absPath;explicit]
     includes: @[get; `.tst.app.coverageInclude; {()}];
-    excludes: @[get; `.tst.app.coverageExclude; {()}];
     if[count includes; if[not any absPath like/: includes; :0b]];
-    if[count excludes; if[any absPath like/: excludes; :0b]];
-    if[(not explicit) and 0=count includes;
-        home: @[get; `.resq.HOME; {""}];
-        if[(0<count home) and absPath like home,"/lib/*"; :0b]];
+    if[.tst.coverageExcludeMatches absPath; :0b];
+    if[(not explicit) and .tst.coverageIsOwnLib absPath; :0b];
     1b
  };
 
@@ -682,8 +679,9 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
 / directory, or a link to the file itself. Counted under the path it was
 / loaded by it became a second file, and the one under --source kept 0 hits
 / for functions the tests had run. A path that is not a known source is
-/ compared with the known files, once and in one subprocess, and is counted
-/ as the one it is.
+/ resolved to the file it is, and is counted as the known source that is
+/ the same file. The exclusions and the inclusions are asked of both paths:
+/ a link is not a way round -cov-exclude.
 if[not `coverageAliases in key `.tst;.tst.coverageAliases:(`symbol$())!()];
 if[not `coverageRealIndex in key `.tst;.tst.coverageRealIndex:(`symbol$())!`symbol$()];
 
