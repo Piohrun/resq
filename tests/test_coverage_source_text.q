@@ -253,6 +253,33 @@
         "the conflict names the binding"];
   };
 
+  should["name a source a link brings in from outside the project by the project's path"]{
+    dir:.tst.testState.sourceText.project[];
+    / A shared directory beside the project, linked into it. The file is
+    / outside the project, and a report names such a file by its absolute
+    / path: lib/calc.q was listed under the shared directory's path on the
+    / machine that ran it.
+    shared:first system "mktemp -d ",.utl.shellQuote[.utl.tempRoot[],"/resq-shared-XXXXXXXX"];
+    .tst.registerCleanup[{system "rm -rf -- ",.utl.shellQuote x};enlist shared];
+    (hsym `$shared,"/calc.q") 0: (".calc.add:{[a;b] a + b};";".calc.sub:{[a;b] a - b};");
+    system "ln -s ",.utl.shellQuote[shared]," ",.utl.shellQuote dir,"/lib";
+    / A second way to the same directory is the same files.
+    system "ln -s ",.utl.shellQuote[shared]," ",.utl.shellQuote dir,"/lib2";
+    (hsym `$dir,"/src/app.q") 0: enlist ".app.one:{[x] x + 1};";
+    (hsym `$dir,"/tests/test_shared.q") 0: (
+        "\\l src/app.q";"\\l lib/calc.q";"\\l lib2/calc.q";
+        ".tst.desc[\"shared\"]{should[\"call each\"]{";
+        "  .app.one[1] musteq 2; .calc.add[1;2] musteq 3; .calc.sub[3;1] musteq 2;";
+        " }};");
+    got:.tst.testState.sourceText.cover[dir;"-cov-min 100"];
+    must[0=got 0;"\n" sv read0 hsym `$dir,"/output"];
+    doc:.j.k raze read0 hsym `$dir,"/out/coverage.json";
+    paths:asc {x`path} each doc`files;
+    paths mustmatch ("lib/calc.q";"src/app.q");
+    (((got 1)`.app.one`.calc.add`.calc.sub)[;`hits]) mustmatch 3#1f;
+    ((got 2)`functionsFound`functionsHit) mustmatch 3 3f;
+  };
+
   should["count a source once when it is loaded through a linked directory or a linked file"]{
     dir:.tst.testState.sourceText.project[];
     / The file under --source and the path a test loads it by are one file.

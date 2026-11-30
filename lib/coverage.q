@@ -82,7 +82,7 @@ if[not `coverageParseFailed in key `.tst;.tst.coverageParseFailed:0b];
     ".tst.recordCoverageLifecycle";".tst.coverageBinding";".tst.coverageInstallOriginal";".tst.coverageInstallProblem";".tst.coverageBlockName";
     ".tst.covBindingName";".tst.coverageBindingNamespace";".tst.installCoverageWrapper";".tst.restoreCoverageOne";".tst.restoreCoverageOwners";".tst.coverageAncestorReplaced";".tst.coverageReplaced";
     ".tst.coverageRecordBinding";".tst.coverageBindingsFor";".tst.coverageCanonicalPath";".tst.coverageWrapAliases";
-    ".tst.coverageExcludeMatches";".tst.coverageIsOwnLib";".tst.coverageRealLookup";
+    ".tst.coverageExcludeMatches";".tst.coverageIsOwnLib";".tst.coverageRealLookup";".tst.coverageInProject";
     ".tst.ensureCoverageContext";".tst.coverageCurrentContext";".tst.coverageContextMeta";
     ".tst.recordExecutionFast";".tst.recordExecutionSafe";
     ".tst.covLFast";".tst.covLSafe";".tst.covSFast";".tst.covSSafe";
@@ -722,9 +722,25 @@ if[not `coverageRealIndex in key `.tst;.tst.coverageRealIndex:(`symbol$())!`symb
     if[asked in key .tst.coverageAliases;:.tst.coverageAliases asked];
     real:.tst.static.realPath absPath;
     found:.tst.coverageRealLookup real;
-    resolved:$[count found;found;count real;real;absPath];
+    / A file no known one is: named by where it is, which is one name however
+    / it was reached. A link that leads out of the project is the exception.
+    / The file is then outside it, and a report names such a file by its
+    / absolute path: src/calc.q, with src a link to a shared directory, was
+    / listed under that directory's path on the machine that ran it. It
+    / keeps the path the project has for it.
+    resolved:$[count found;found;
+               0=count real;absPath;
+               .tst.coverageInProject[absPath] and not .tst.coverageInProject real;absPath;
+               real];
     .tst.coverageAliases[asked]:resolved;
     resolved
+ };
+
+/ Whether the path is below the project directory, the one reports name
+/ paths from.
+.tst.coverageInProject:{[path]
+    prefix:(.resq.util.normalizePath @[get;`.tst.app.baseDir;{system "cd"}]),"/";
+    ((count path)>count prefix) and prefix~(count prefix)#path
  };
 
 .tst.instrumentFile:{[pathStr]
