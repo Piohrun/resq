@@ -30,7 +30,7 @@ All notable changes to the **resQ** project will be documented in this file.
   #4). Until a licensed runner is enabled it is the only job that runs q
   code. It is advisory: `continue-on-error` keeps a difference between the
   engines from failing the commit, and `.github/peachq-quarantine.json`
-  lists the 18 tests that differ under peachq today, with the reason for
+  lists the 19 tests that differ under peachq today, with the reason for
   each. See [CI](docs/CI.md#the-q-suite-without-a-licence-the-peachq-job).
 - `tests/contracts/quickstart-coverage.json` also records the hits of every
   function of the bundled quickstart and its mutation outcomes. The suite
