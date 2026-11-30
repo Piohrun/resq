@@ -22,10 +22,11 @@
 .tst.desc["coverage names the functions it could not measure #slow"]{
   should["warn with the reason for each function of a loaded file that has no probe"]{
     dir:.tst.testState.unmeasured.project[];
-    / q allows 239 constants in one function and a statement probe adds up to
-    / two: a function of 130 statements keeps its entry probe only.
+    / q allows 239 constants in one function. A long function gets probes
+    / that share theirs, but one that holds 225 constants of its own has no
+    / room for even those: it keeps its entry probe only.
     long:(enlist ".app.long:{[x]"),(enlist "    acc: 0;"),
-        ({"    acc: acc + x * ",string[x],";"} each til 130),("    acc";" };");
+        ({"    acc: acc + x * ",string[1000+x],";"} each til 225),("    acc";" };");
     (hsym `$dir,"/src/app.q") 0: (
         ".app.price:{[x] x * 2};";
         ".app.overridden:{[x] x + 1};";
@@ -39,7 +40,7 @@
         "teamLoad \"src/app.q\";";
         ".app.overridden:{[x] x + 100};";
         ".tst.desc[\"app\"]{should[\"call\"]{";
-        "  .app.price[2] musteq 4; .app.overridden[1] musteq 101; .app.long[1] musteq sum til 130;";
+        "  .app.price[2] musteq 4; .app.overridden[1] musteq 101; .app.long[1] musteq sum 1000+til 225;";
         " }};");
     got:.tst.testState.unmeasured.cover[dir;"-cov-statements"];
     / A warning: the gates decide whether the run fails.
@@ -51,7 +52,7 @@
         "*src/app.q:2 .app.overridden has no entry probe and counts as not covered: the function in memory is not the one the file defines*";
         "*src/app.q:3 .app.registry has no entry probe and counts as not covered: the name holds a value that is not a function";
         "*src/app.q:5 .app.long has no statement probes; its lines are not counted: the body with probes does not compile: it would hold more constants than q allows in one function*";
-        "*src/app.q:139 .app.never has no entry probe and counts as not covered: the name is not defined after the file loaded");
+        "*src/app.q:234 .app.never has no entry probe and counts as not covered: the name is not defined after the file loaded");
     {[out;pattern] must[any out like pattern;"missing from the warning: ",pattern]}[out;] each expected;
     must[not any out like "*.app.price has no*";"a measured function is not listed"];
 

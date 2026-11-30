@@ -338,6 +338,18 @@
   (`$"layout_", string layout; .tst.testState.cdiff.layouts[layout] .tst.testState.cdiff.layoutBase)
  } each key .tst.testState.cdiff.layouts;
 
+/ A function too long for direct probes. q allows 239 constants in one
+/ function and a direct probe adds two of its own, so these kept their entry
+/ probe only; they now get compact probes, which must count the same and
+/ leave the result alone. With a guard, a conditional and a nested lambda.
+.tst.testState.cdiff.longFunction:{[n]
+  (enlist ".cdiffgen.f:{[x]"), (enlist "    acc: 0;"),
+    ({"    acc: acc + x * ", string[x mod 7], ";"} each til n),
+    ("    if[x > 2;"; "        acc: acc + 1"; "    ];"; "    acc: acc + $[x > 0; 3; 4];";
+     "    g: {[y] $[y > 5; y + 1; y - 1]};"; "    acc: g acc;"; "    acc"; " };")
+ };
+.tst.testState.cdiff.corpus,: {[n] (`$"longFunction", string n; .tst.testState.cdiff.longFunction n)} each 130 300;
+
 .tst.testState.cdiff.runCorpus:{[]
   {[e] (e 0; .tst.testState.cdiff.checkSource[string e 0; e 1])}
     each .tst.testState.cdiff.corpus

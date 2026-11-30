@@ -282,6 +282,43 @@
     ((got 2)`functionsFound`functionsHit) mustmatch 4 4f;
   };
 
+  should["probe every statement of a function too long for direct probes"]{
+    dir:.tst.testState.sourceText.project[];
+    / 150 statements, a guard, a conditional and a nested lambda. A direct
+    / probe adds two constants to the function it is written into and q allows
+    / 239, so such a function was listed as having no statement probes and
+    / made -cov-lines-min refuse the run.
+    body:{"    acc: acc + x * ",string[x mod 5],";"} each til 150;
+    (hsym `$dir,"/src/long.q") 0: (enlist ".long.f:{[x]"),(enlist "    acc: 0;"),body,(
+        "    if[x > 2;";"        acc: acc + 1";"    ];";
+        "    acc: acc + $[x > 0; 3; 4];";
+        "    g: {[y] $[y > 5; y + 1; y - 1]};";
+        "    acc: g acc;";"    acc";" };";
+        ".long.short:{[x] x + 1};");
+    (hsym `$dir,"/tests/test_long.q") 0: (
+        "\\l src/long.q";
+        ".tst.desc[\"long\"]{should[\"call\"]{";
+        "  .long.f[1] musteq 1 + 3 + sum (til 150) mod 5;";
+        "  .long.f[3] musteq 1 + 1 + 3 + 3 * sum (til 150) mod 5;";
+        "  .long.f[0] musteq 3;";
+        "  .long.short[1] musteq 2;";
+        " }};");
+    got:.tst.testState.sourceText.cover[dir;"-cov-statements -cov-branches -cov-min 100 -cov-lines-min 100"];
+    must[0=got 0;"\n" sv read0 hsym `$dir,"/output"];
+    must[not any (read0 hsym `$dir,"/output") like "*could not measure*";"the long function is measured"];
+    fn:(got 1)`.long.f;
+    (fn`hits`statementInstrumented) mustmatch (3f;1b);
+    / The assignments, the guard and its body, the conditional, the lambda
+    / and its body, the call and the result: each counted as often as it ran.
+    hits:{x`hits} each fn`statements;
+    (count hits) musteq 157;
+    (150#1 _ hits) mustmatch 150#3f;
+    (min hits) musteq 1f;
+    / Both edges of each of the three conditions.
+    (fn`branchFound`branchHit) mustmatch 6 6f;
+    ((got 2)`statementInstrumentationPercent) musteq 100f;
+  };
+
   should["probe a conditional that has comments between its arguments"]{
     dir:.tst.testState.sourceText.project[];
     (hsym `$dir,"/src/grade.q") 0: (

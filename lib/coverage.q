@@ -86,6 +86,7 @@ if[not `coverageParseFailed in key `.tst;.tst.coverageParseFailed:0b];
     ".tst.recordExecutionFast";".tst.recordExecutionSafe";
     ".tst.covLFast";".tst.covLSafe";".tst.covSFast";".tst.covSSafe";
     ".tst.covCFast";".tst.covCSafe";".tst.covIgnoreNoUpdate";".tst.selectCoverageProbes";
+    ".tst.covSI";".tst.covCI";".tst.covCompactProbe";
     ".tst.covFuncArity";".resq.util.funcArity";".tst.covFunctionContext";".tst.covSameSource";
     ".tst.covEpochGuard";".tst.covNeedsOriginalFrame";".tst.covCompileIn";".tst.covCompileRefusal";".tst.covLambdaWrapper";".tst.covDerivedWrapper";".tst.covDispatch";".tst.wrapCoverageBody";".tst.coverageBeginAttempt";".tst.coverageEndAttempt";
     ".tst.coverageMarkEntryOnly";".tst.coverageIsEntryOnly";".tst.coverageRewrapDisplaced";".tst.coverageFunctionsForFile";
@@ -134,6 +135,9 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
     .tst.coverageInstalledFunctions::()!();
     .tst.coverageFileBindings::()!();
     .tst.coverageAliases::(`symbol$())!();
+    / Site records of this session; the numbering goes on, so a body that
+    / outlives it finds no record instead of another function's.
+    .tst.covCompactSites::(`long$())!();
     .tst.coverageEntryOnly::()!();
     .tst.coverageUnmeasured::([] file:`symbol$();name:`symbol$();reason:());
     .tst.coverageStillBlocked::`symbol$();
@@ -1066,6 +1070,52 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
     @[{[a] .tst.covSFast[a 0; a 1; a 2]}; (siteId; f; n); .tst.covIgnoreNoUpdate]
  };
 
+/ ---- Compact probes ----------------------------------------------------------
+/ A direct probe names its site in its own text: a symbol and a line number,
+/ two constants of the function it is written into. q allows 239 constants in
+/ one function, so a long one cannot carry direct probes. A compact probe is
+/ `.tst.cs.s64x2[17;5]`: the dispatcher's name carries the high part of the
+/ site's index (2 * 64), the first argument the low part and the second the
+/ function. A function with any number of sites then needs `size` small
+/ integers, one number of its own and one global for each `size` sites. The
+/ dispatcher looks the site up and calls the direct probe, so everything
+/ behind the probe is the same. Slower by a lookup and a call, it is used
+/ only for a function whose direct probes do not compile.
+if[not `covCompactSites in key `.tst;.tst.covCompactSites:(`long$())!()];
+if[not `covCompactNext in key `.tst;.tst.covCompactNext:0j];
+if[not `covCompactPlan in key `.tst;.tst.covCompactPlan:()];
+/ Fewer constants first; then fewer still, at the price of more globals.
+.tst.covCompactSizes:64 16j;
+
+.tst.covSI:{[f;i]
+    if[not f in key .tst.covCompactSites; :()];
+    site:.tst.covCompactSites[f] i;
+    .tst.covS[site 0;site 1;site 2]
+ };
+
+/ A probed body can outlive its session (a callback kept by the application):
+/ the condition is returned as it is when the site is no longer on record.
+.tst.covCI:{[f;i;condition]
+    if[not f in key .tst.covCompactSites; :condition];
+    site:.tst.covCompactSites[f] i;
+    .tst.covC[site 0;site 1;site 2;condition]
+ };
+
+/ The text of a compact probe up to its last argument: "s" for a statement
+/ (complete but for the closing bracket), "b" for a condition (the condition
+/ follows). Defines the dispatcher it names when it is new.
+.tst.covCompactProbe:{[kind;plan;index]
+    size:plan`size;
+    bucket:index div size;
+    name:".tst.cs.",kind,string[size],"x",string bucket;
+    if[not (`$kind,string[size],"x",string bucket) in key `.tst.cs;
+        (`$name) set value $[kind~"s";
+            "{[c;f] .tst.covSI[f;c+",string[size*bucket],"]}";
+            "{[c;f;x] .tst.covCI[f;c+",string[size*bucket],";x]}"]];
+    name,"[",string[index mod size],";",string plan`fid
+ };
+.tst.cs.init:0;
+
 / Record one condition evaluation and return the value byte-for-byte. q control
 / forms accept numeric truthy/falsy atoms as well as booleans, so classification
 / uses q's own conditional semantics. Invalid conditions are trapped only for
@@ -1555,11 +1605,20 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
     functionTxt:.tst.toString functionName;
     functionTxt:ssr[ssr[functionTxt;"\\";"\\\\"];"\"";"\\\""];
     guard:.tst.covEpochGuard[];
-    probeFor:{[p;guard;site]
-        probe:".tst.covS[`",(.tst.toString site`siteId),";`$\"",p,
-            "\";",string[site`line],"]";
+    / Compact probes, for a function whose direct ones do not fit: see
+    / covCompactProbe. Statements take the first indexes, conditions the rest.
+    compact:@[get;`.tst.covCompactPlan;{()}];
+    isCompact:99h=type compact;
+    if[isCompact;
+        .tst.covCompactSites[compact`fid]:
+            ({[fs;site](site`siteId;fs;site`line)}[fileSym] each eligibleStatements),
+            {[fs;fn;site](site`siteId;fs;fn)}[fileSym;functionName] each eligibleSites];
+    probeFor:{[p;guard;compact;isCompact;index;site]
+        probe:$[isCompact;.tst.covCompactProbe["s";compact;index],"]";
+            ".tst.covS[`",(.tst.toString site`siteId),";`$\"",p,
+            "\";",string[site`line],"]"];
         $[site`anonymous;"if[",guard,";",probe,"];";probe,";"]
-    }[pathTxt;guard;];
+    }[pathTxt;guard;compact;isCompact;;];
     bounds:.tst.covLambdaBounds seg;
     if[0=count bounds; :(::)];
     flat:sum[bounds]#"\n" sv {(),x} each seg;
@@ -1568,15 +1627,17 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
     insertText:();
     if[count eligibleStatements;
         insertAt,:"j"$eligibleStatements`rewriteAt;
-        insertText,:{[probe;sites;index]probe[sites index]}[
+        insertText,:{[probe;sites;index]probe[index;sites index]}[
             probeFor;eligibleStatements;] each til count eligibleStatements];
     if[count eligibleSites;
         insertAt,:"j"${x`rewriteStart} each eligibleSites;
-        insertText,:{[p;fn;guard;site]
-            probe:".tst.covC[`",(.tst.toString site`siteId),";`$\"",p,
-                "\";`$\"",fn,"\";";
+        insertText,:{[p;fn;guard;compact;isCompact;base;sites;k]
+            site:sites k;
+            probe:$[isCompact;.tst.covCompactProbe["b";compact;base+k],";";
+                ".tst.covC[`",(.tst.toString site`siteId),";`$\"",p,
+                "\";`$\"",fn,"\";"];
             $[site`anonymous;"($[",guard,";",probe,"];(::)])[";
-                probe]}[pathTxt;functionTxt;guard;] each eligibleSites;
+                probe]}[pathTxt;functionTxt;guard;compact;isCompact;count eligibleStatements;eligibleSites;] each til count eligibleSites;
         insertAt,:"j"${x`rewriteEnd} each eligibleSites;
         / A one-character q literal is a char atom. Double-enlist it so each
         / site contributes one independent one-character STRING; otherwise
@@ -1635,6 +1696,7 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
     header:1 3 sublist v;
     globals:header 2;
     globals:globals except `.tst.covL`.tst.covS`.tst.covC;
+    globals:globals where not (string globals) like ".tst.cs.*";
     if[count globals;globals:1 _ globals];
     header[2]:globals;
     nested:();
@@ -1680,6 +1742,26 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
     bounds:.tst.covLambdaBounds "\n" vs newSrc;
     if[0=count bounds; :.tst.covRefuse "the body with probes is not one lambda"];
     now:.tst.covCompileIn[evalNs;bounds sublist newSrc];
+    / q allows 239 constants in one function, and a direct probe adds up to two
+    / of its own, so a function of about a hundred statements did not compile
+    / with its probes and kept its entry probe only. Compact probes share
+    / their constants; try them before giving up.
+    sizes:$["limit"~.tst.covLastCompileError;.tst.covCompactSizes;`long$()];
+    attempt:0;
+    while[(not 100h=type now) and attempt<count sizes;
+        fid:.tst.covCompactNext;
+        .tst.covCompactNext+:1;
+        .tst.covCompactPlan:`fid`size!(fid;sizes attempt);
+        again:@[.tst.covRewriteFunctionForName[srcLines;startLine;endLine;fileSym;];name;{[e](::)}];
+        .tst.covCompactPlan:();
+        if[4=count again;
+            if[10h=type again 0;
+                span:.tst.covLambdaBounds "\n" vs again 0;
+                if[count span;
+                    now:.tst.covCompileIn[evalNs;span sublist again 0];
+                    if[100h=type now; rw:again; newSrc:again 0]]]];
+        if[not 100h=type now; .tst.covCompactSites _: fid];
+        attempt+:1];
     if[not 100h=type now; :.tst.covRefuse .tst.covCompileRefusal[]];
     if[not origShape~.tst.covBindingShape now;
         :.tst.covRefuse "the body with probes binds its names differently"];
