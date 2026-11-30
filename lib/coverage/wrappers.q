@@ -60,20 +60,30 @@
 .tst.covNeedsOriginalFrame:{[fn]
     source:last value fn;
     if[0=count ss[source;".z.s"]; :0b];
-    code:"\n" sv .tst.static.maskLines "\n" vs source;
+    code:"\n" sv .tst.static.maskKeepingQuotes "\n" vs source;
     sites:ss[code;".z.s"];
     sites:sites where .tst.qlex.wholeIdentAt[code;;".z.s"] each sites;
     locals:raze (value fn)1 2;
-    any {[code;locals;site]
-        tail:ltrim (site+4) _ code;
-        / Self recursion can use its new frame, also through an iterator
-        / (.z.s each x, .z.s'[x;y]). A value that escapes or inspects that
+    globals:1 _ (value fn) 3;
+    prefixWords:`each`peach`over`scan`prior`neg`not`abs`first`last`count`reverse,
+        `enlist`til`raze`distinct`asc`desc`floor`ceiling`sum`prd`string`type`null,
+        `prev`next`deltas`ratios`differ`sums`prds`mins`maxs`where`group`flip`cols`meta`tables`views;
+    any {[code;locals;globals;prefixWords;site]
+        rawTail:(site+4) _ code;
+        tail:(sum mins rawTail in " \t") _ rawTail;
+        if[0=count tail; :1b];
+        / Self recursion can use its new frame, including literals (`sym, "str", -1),
+        / iterators (.z.s each x, .z.s'[x;y]), apply (.z.s . args, .z.s @ x),
+        / and local/global/unary arguments. A value that escapes or inspects that
         / frame needs the original function's native metadata.
-        if[(first tail) in "[(0123456789'/\\"; :0b];
+        c:first tail;
+        if[c in "[(0123456789'\"`/\\@"; :0b];
+        if[("-"=c) and (1<count tail) and (tail 1) in "0123456789."; :0b];
+        if[("."=c) and (1<count tail) and (tail 1) in " \t([",.Q.a,.Q.A,"."; :0b];
         word:(sum mins tail in .tst.qlex.identChars)#tail;
-        if[(`$word) in `each`peach`over`scan`prior; :0b];
-        not ((0<count word) and (`$word) in locals)
-    }[code;locals;] each sites
+        if[(`$word) in prefixWords; :0b];
+        not ((0<count word) and (`$word) in locals,globals)
+    }[code;locals;globals;prefixWords;] each sites
  };
 
 .tst.covLambdaWrapper:{[name;file;original;body]

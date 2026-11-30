@@ -117,6 +117,12 @@
         ".self.walk:{[x] $[0h = type x; .z.s each x; x + 1]};";
         ".self.pairs:{[x;y] $[0h = type x; .z.s'[x;y]; x + y]};";
         ".self.countdown:{[x] $[x > 0; .z.s[x - 1]; x]};";
+        ".self.bySym:{[s] $[s ~ `done; 1; .z.s `done]};";
+        ".self.byStr:{[s] $[s ~ \"done\"; 1; .z.s \"done\"]};";
+        ".self.byNeg:{[n] $[n < 0; 0; 1 + .z.s -1]};";
+        ".self.byDot:{[a;b] $[a <= 0; b; .z.s . (a - 1; b + 1)]};";
+        ".self.target: 0;";
+        ".self.byGlobal:{[n] $[n <= 0; 0; 1 + .z.s .self.target]};";
         ".self.origin:{[x] (x; first -3#value .z.s)};");
     (hsym `$dir,"/tests/test_self.q") 0: (
         "\\l src/self.q";
@@ -124,13 +130,18 @@
         "  .self.walk[(1;(2;3))] mustmatch (2;(3;4));";
         "  .self.pairs[(1;2);(10;20)] mustmatch 11 22;";
         "  .self.countdown[3] musteq 0;";
+        "  .self.bySym[`go] musteq 1;";
+        "  .self.byStr[\"go\"] musteq 1;";
+        "  .self.byNeg[2] musteq 1;";
+        "  .self.byDot[2;10] musteq 12;";
+        "  .self.byGlobal[2] musteq 1;";
         "  must[(last .self.origin 7) like \"*self.q\"; \"the frame still names its source file\"];";
         " }};");
     got:.tst.testState.sourceText.cover[dir;"-cov-statements -cov-min 100 -cov-lines-min 100"];
     (got 0) musteq 0;
     fns:got 1;
-    recursive:`.self.walk`.self.pairs`.self.countdown;
-    must[all 0<fns[recursive;`hits];"recursion through an iterator is recursion"];
+    recursive:`.self.walk`.self.pairs`.self.countdown`.self.bySym`.self.byStr`.self.byNeg`.self.byDot`.self.byGlobal;
+    must[all 0<fns[recursive;`hits];"recursion through iterators, literals, apply, and globals is recursion"];
     must[all fns[recursive;`statementInstrumented];"and leaves the function open to statement probes"];
     / Recompiling this one would lose the file and line of its frame. It is
     / called through a wrapper that keeps the original object.
@@ -264,5 +275,38 @@
     (fn`branchFound`branchHit) mustmatch 4 3f;
     / Each site starts at its condition, not at the comment before it.
     (asc {x`line} each fn`branches) mustmatch 2 3f;
+  };
+
+  should["restore every namespace's wrapper, scope replacement, and rewrap displaced bare functions"]{
+    dir:.tst.testState.sourceText.project[];
+    (hsym `$dir,"/src/feed.q") 0: enlist "init:{[x] x + 1};";
+    (hsym `$dir,"/src/rdb.q") 0: enlist "init:{[x] x * 2};";
+    (hsym `$dir,"/src/mod.q") 0: enlist "work:{[x] x + 10};";
+    (hsym `$dir,"/probe_ns.q") 0: (
+        "system \"l \", (getenv `RESQ_HOME), \"/lib/init.q\";";
+        "system \"l \", (getenv `RESQ_HOME), \"/lib/coverage.q\";";
+        ".probe.dir: system \"cd\";";
+        ".tst.initCoverage enlist .probe.dir,\"/src\";";
+        "system \"d .nsFeed\"; .tst.loadSource .probe.dir,\"/src/feed.q\";";
+        ".probe.origFeed: .tst.coverageOwners[`.nsFeed.init;`original];";
+        "system \"d .nsRdb\"; .tst.loadSource .probe.dir,\"/src/rdb.q\";";
+        "system \"d .nsMod\"; .tst.loadSource .probe.dir,\"/src/mod.q\";";
+        "system \"l \",.probe.dir,\"/src/mod.q\";";
+        "system \"d .\";";
+        "rewrapped: .tst.coverageRewrapDisplaced[];";
+        "if[0=count rewrapped; -2 \"FAIL: displaced bare function was not rewrapped\"; exit 1];";
+        "if[not .nsMod.work ~ .tst.coverageOwners[`.nsMod.work;`wrapper]; -2 \"FAIL: .nsMod.work not wrapped\"; exit 1];";
+        ".nsRdb.init: {[x] 999};";
+        "unm: .tst.coverageUnmeasuredRows[];";
+        "repFiles: exec file from unm where missing=`replaced;";
+        "if[not repFiles ~ enlist `$.probe.dir,\"/src/rdb.q\"; -2 \"FAIL: wrong replaced files\"; exit 1];";
+        ".tst.stopCoverage[];";
+        "if[not .nsFeed.init ~ .probe.origFeed; -2 \"FAIL: .nsFeed.init was not restored\"; exit 1];";
+        "if[not 0=count .tst.coverageOwners; -2 \"FAIL: coverageOwners not empty\"; exit 1];";
+        "exit 0");
+    cmd:"cd ",.utl.shellQuote[dir]," && RESQ_HOME=",.utl.shellQuote[.resq.HOME],
+        " q probe_ns.q -q > probe_ns.log 2>&1; echo $?";
+    code:"J"$last system "sh -c ",.utl.shellQuote cmd;
+    must[0=code;"\n" sv read0 hsym `$dir,"/probe_ns.log"];
   };
  };

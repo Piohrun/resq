@@ -31,6 +31,7 @@ if[not `coverageOwners in key `.tst;
     }[]];
 if[not `coverageData in key `.tst;.tst.coverageData:()!()]; / file -> func -> count
 if[not `coverageInstalledFunctions in key `.tst;.tst.coverageInstalledFunctions:()!()];
+if[not `coverageFileBindings in key `.tst;.tst.coverageFileBindings:()!()];
 if[not `coverageEntryOnly in key `.tst;.tst.coverageEntryOnly:()!()]; / file -> names
 if[not `coverageUnmeasured in key `.tst;
     .tst.coverageUnmeasured:([] file:`symbol$();name:`symbol$();reason:())];
@@ -79,7 +80,8 @@ if[not `coverageParseFailed in key `.tst;.tst.coverageParseFailed:0b];
     ".tst.recordCoverageContextMetric";".tst.recordCoverageContextMetricKey";
     ".tst.coverageMetricKey";".tst.coverageAssign";".tst.nativeCoverageAssign";".tst.safeValue";
     ".tst.recordCoverageLifecycle";".tst.coverageBinding";".tst.coverageInstallOriginal";".tst.coverageInstallProblem";".tst.coverageBlockName";
-    ".tst.covBindingName";".tst.installCoverageWrapper";".tst.restoreCoverageOne";".tst.restoreCoverageOwners";".tst.coverageAncestorReplaced";".tst.coverageReplaced";
+    ".tst.covBindingName";".tst.coverageBindingNamespace";".tst.installCoverageWrapper";".tst.restoreCoverageOne";".tst.restoreCoverageOwners";".tst.coverageAncestorReplaced";".tst.coverageReplaced";
+    ".tst.coverageRecordBinding";".tst.coverageBindingsFor";
     ".tst.ensureCoverageContext";".tst.coverageCurrentContext";".tst.coverageContextMeta";
     ".tst.recordExecutionFast";".tst.recordExecutionSafe";
     ".tst.covLFast";".tst.covLSafe";".tst.covSFast";".tst.covSSafe";
@@ -130,6 +132,7 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
     .tst.trackedFiles::`symbol$();
     .tst.coverageData::()!();
     .tst.coverageInstalledFunctions::()!();
+    .tst.coverageFileBindings::()!();
     .tst.coverageEntryOnly::()!();
     .tst.coverageUnmeasured::([] file:`symbol$();name:`symbol$();reason:());
     .tst.coverageStillBlocked::`symbol$();
@@ -579,8 +582,23 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
         .tst.coverageNoteUnmeasured[file;name;"the name could not be assigned"];
         :0b];
     .tst.coverageInstalledFunctions[file]:distinct (.tst.coverageFunctionsForFile file),name;
+    .tst.coverageRecordBinding[file;name;.tst.covBindingName name];
     .tst.coverageClearUnmeasured[file;name];
     1b
+ };
+
+.tst.coverageRecordBinding:{[file;name;bound]
+    cur:$[file in key .tst.coverageFileBindings;.tst.coverageFileBindings file;([] name:`symbol$();binding:`symbol$())];
+    if[not any (cur[`name]=name) and cur[`binding]=bound;
+        .tst.coverageFileBindings[file]:cur,enlist `name`binding!(name;bound)];
+    ::
+ };
+
+.tst.coverageBindingsFor:{[file;fnName]
+    if[not file in key .tst.coverageFileBindings;:enlist .tst.covBindingName fnName];
+    cur:.tst.coverageFileBindings file;
+    found:cur[`binding] where cur[`name]=fnName;
+    $[count found;found;enlist .tst.covBindingName fnName]
  };
 
 / Why a function of a loaded file carries no probe, kept for the warning a
@@ -602,20 +620,21 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
 / coverageInstallOriginal gives nothing for a name that is already wrapped,
 / which is the measured case, and for names it cannot or must not wrap.
 .tst.coverageNoteMissing:{[file;name]
-    binding:.tst.coverageBinding name;
+    bound:.tst.covBindingName name;
+    binding:.tst.coverageBinding bound;
     if[not first binding;
         .tst.coverageNoteUnmeasured[file;name;"the name is not defined after the file loaded"];
         :()];
-    if[name in key .tst.coverageOwners;
-        if[(last binding)~.tst.coverageOwners[name;`wrapper];
+    if[bound in key .tst.coverageOwners;
+        if[(last binding)~.tst.coverageOwners[bound;`wrapper];
             / Wrapped already. It is this file's unless another one owns the name.
             if[not name in .tst.coverageFunctionsForFile file;
                 .tst.coverageNoteUnmeasured[file;name;
                     "another source file defines this name and holds its probe"]];
             :()]];
-    .tst.coverageNoteUnmeasured[file;name;$[name in .tst.coverageSkipNames;
+    .tst.coverageNoteUnmeasured[file;name;$[(name in .tst.coverageSkipNames) or bound in .tst.coverageSkipNames;
         "resQ does not measure its own coverage helpers";
-        name in .tst.coverageStillBlocked;
+        bound in .tst.coverageStillBlocked;
         "a value assigned in its place during an earlier run still holds the name";
         "another definition took this name while it was being measured"]];
  };
@@ -639,7 +658,7 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
         raze {[stmtMode;file;installed;measured;reasons;row]
             name:row`name;
             missing:$[not name in installed;`entry;
-                .tst.coverageReplaced name;`replaced;
+                any .tst.coverageReplaced each .tst.coverageBindingsFor[file;name];`replaced;
                 stmtMode and (not .tst.coverageIsEntryOnly[file;name]) and not name in measured;`statements;
                 `];
             if[null missing;:()];
@@ -687,25 +706,41 @@ if[not `coverageRewrapping in key `.tst;.tst.coverageRewrapping:0b];
 .tst.coverageRewrapDisplaced:{[]
     if[.tst.coverageRewrapping;:`symbol$()];
     files:@[get;`.tst.coverageLoadedFiles;{`symbol$()}];
-    displaced:files where {[file]
+    targets:raze {[file]
         names:.tst.coverageFunctionsForFile file;
-        names:names where names in key .tst.coverageOwners;
-        any {[file;name]
-            binding:.tst.coverageBinding name;
-            if[not first binding;:0b];
-            owner:.tst.coverageOwners name;
-            live:last binding;
-            if[live~owner`wrapper;:0b];
-            if[not .tst.covSameSource[live;owner`original];:0b];
-            $[100h=type live;.tst.static.loadedFrom[live;string file];1b]
+        raze {[file;name]
+            bounds:.tst.coverageBindingsFor[file;name];
+            bounds:bounds where bounds in key .tst.coverageOwners;
+            hit:bounds where {[file;bound]
+                binding:.tst.coverageBinding bound;
+                if[not first binding;:0b];
+                owner:.tst.coverageOwners bound;
+                live:last binding;
+                if[live~owner`wrapper;:0b];
+                if[not .tst.covSameSource[live;owner`original];:0b];
+                $[100h=type live;.tst.static.loadedFrom[live;string file];1b]
+              }[file] each bounds;
+            {[file;name;bound]
+                ns:$[name~bound;"";.tst.coverageBindingNamespace bound];
+                (file;ns)
+              }[file;name] each hit
           }[file] each names
       } each files;
-    if[0=count displaced;:displaced];
+    targets:distinct targets;
+    if[0=count targets;:`symbol$()];
     .tst.coverageRewrapping:1b;
-    {[file] @[.tst.instrumentFile;string file;{[p;e]
-        -1 "Coverage: could not instrument ",p,": ",.tst.toString e}[string file]]} each displaced;
+    prevNs:system "d";
+    {[prevNs;pair]
+        file:pair 0; ns:pair 1;
+        .[{[file;ns]
+            if[count ns; system "d ",ns];
+            .tst.instrumentFile string file
+          };(file;ns);{[p;e]
+            -1 "Coverage: could not instrument ",p,": ",.tst.toString e}[string file]];
+        system "d ",string prevNs;
+      }[prevNs] each targets;
     .tst.coverageRewrapping:0b;
-    displaced
+    distinct targets[;0]
  };
 
 / Match a saved parse tree against the live closure, without evaluating code
@@ -718,9 +753,10 @@ if[not `coverageRewrapping in key `.tst;.tst.coverageRewrapping:0b];
         bodies:.tst.coverageSourceBodies;
         if[name in key bodies;if[0=count bodies name;:0b]];
         live:.tst.safeValue name;
-        if[(name in key .tst.coverageOwners) and live~.tst.coverageOwners[name;`wrapper];
+        bound:.tst.covBindingName name;
+        if[(bound in key .tst.coverageOwners) and live~.tst.coverageOwners[bound;`wrapper];
             if[actual~live;:1b];
-            live:.tst.coverageOwners[name;`original]];
+            live:.tst.coverageOwners[bound;`original]];
         if[not live~actual;:0b];
         if[(100h=type live) and name in key bodies;
             :bodies[name]~.tst.static.loadedText last value live];
