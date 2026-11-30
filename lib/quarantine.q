@@ -981,9 +981,9 @@
     rows:.tst.resultRows .resq.state.results;
     states:{[row]
         qstate:$[`quarantine in key row;row`quarantine;()!()];
-        $[.tst.flakeEligibleRow[row] and ((not 99h=type qstate) or not `state in key qstate);"insufficient";
-          not 99h=type qstate;"unclassified";
-          not `state in key qstate;"unclassified";
+        hasState:$[99h=type qstate;`state in key qstate;0b];
+        $[.tst.flakeEligibleRow[row] and not hasState;"insufficient";
+          not hasState;"unclassified";
           .tst.toString qstate`state]
       } each rows;
     historyState:@[get;`.tst.app.flakeHistory;{.tst.emptyFlakeHistory `missing}];

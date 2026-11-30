@@ -2140,7 +2140,7 @@ if[not `branchInstrumented in key `.tst;.tst.branchInstrumented:()!()];
 .tst.coverageReportModel:{[]
     if[not .tst.coverageEnabled;'"Coverage not enabled"];
     model:.tst.lastCoverageModel;
-    if[not ((99h=type model) and `files in key model);model:.tst.coverageModel[]];
+    if[not $[99h=type model;`files in key model;0b];model:.tst.coverageModel[]];
     $[all `runId`frameworkVersion`contextMeasurement in key model;model;
         .tst.coverageReportMetadata model]
  };

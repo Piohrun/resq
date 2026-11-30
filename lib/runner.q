@@ -1457,29 +1457,30 @@
     if[gateDecision`measurable;
         headline: "Coverage: ", string[gateDecision`percent], "% functions (",
             string[gateDecision`hit], "/", string[gateDecision`found], ")";
-        if[(99h = type summary) and (`linesFound in key summary) and 0 < summary`linesFound;
+        summaryIsDict: 99h = type summary;
+        hasLinesFound: $[summaryIsDict; $[`linesFound in key summary; 0 < summary`linesFound; 0b]; 0b];
+        if[hasLinesFound;
             headline,: "; measured lines ", string[summary`linePercent], "% (",
                 string[summary`linesHit], "/", string[summary`linesFound], ")"];
         -1 headline;
-        if[1b~$[`statementMode in key summary;summary`statementMode;0b];
+        if[1b~$[summaryIsDict; $[`statementMode in key summary;summary`statementMode;0b]; 0b];
             -1 "  Statement instrumentation completeness: ",
                 string[summary`statementInstrumentationPercent],"% (",
                 string[summary`statementFunctionsInstrumented],"/",
                 string[summary`statementFunctionsEligible]," functions)."];
-        if[1b~$[`branchMode in key summary;summary`branchMode;0b];
+        hasBranchMode: 1b~$[summaryIsDict; $[`branchMode in key summary;summary`branchMode;0b]; 0b];
+        if[hasBranchMode;
             -1 "  Branch coverage: ",string[summary`branchPercent],"% (",
                 string[summary`branchesHit],"/",string[summary`branchesFound],
                 " edges); instrumentation completeness ",
                 string[summary`branchInstrumentationPercent],"% (",
                 string[summary`branchSitesInstrumented],"/",
                 string[summary`branchSitesEligible]," sites)."];
-        if[((not `linesFound in key summary) or 0 = summary`linesFound) and
-           not 1b~$[`branchMode in key summary;summary`branchMode;0b];
+        if[(not hasLinesFound) and not hasBranchMode;
             -1 "  (function-level: a function counts as covered once entered.",
                " Statement/branch execution is NOT measured -- add",
                " -cov-statements and/or -cov-branches.)"];
-        if[(0 < summary`linesFound) and
-           (0 < evaluation`effectiveFunctionMinimum);
+        if[hasLinesFound and (0 < evaluation`effectiveFunctionMinimum);
             -1 "  (-cov-min gates on complete function coverage; measured lines are diagnostic.)"];
     ];
     if[count unmeasured;

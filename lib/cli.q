@@ -442,7 +442,7 @@ if[(count .tst.cli.optionTokens)<>count distinct .tst.cli.optionTokens;'"duplica
                  {[tbl; idx] tbl idx}[specs] each til count specs;
                  specs];
     / Keep only genuine spec dicts (skip any synthetic/empty entries).
-    specsList: specsList where {[s] (99h = type s) and `title in key s} each specsList;
+    specsList: specsList where {[s] $[99h = type s; `title in key s; 0b]} each specsList;
     nSuites: count specsList;
     nTests: sum {[s] $[`expectations in key s; count s`expectations; 0]} each specsList;
     -1 "";
@@ -454,7 +454,7 @@ if[(count .tst.cli.optionTokens)<>count distinct .tst.cli.optionTokens;'"duplica
         exsList: $[98h = type exs;
                    {[tbl; idx] tbl idx}[exs] each til count exs;
                    exs];
-        {[e] if[(99h = type e) and `desc in key e; -1 "      - ", .tst.toString e`desc]} each exsList;
+        {[e] if[$[99h = type e; `desc in key e; 0b]; -1 "      - ", .tst.toString e`desc]} each exsList;
     } each specsList;
     -1 "----------------------------------------------------------------------";
     / Nothing ran, so there is no report to write. Asked for one, the run

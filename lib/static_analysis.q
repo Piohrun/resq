@@ -2,6 +2,7 @@
 / ============================================================================
 
 .resq.require .resq.PKGLOADING,"/qlex.q"
+.resq.require .resq.PKGLOADING,"/loader.q"
 
 .tst.static.toStr:{[x] $[10h=type x; x; string x] }
 

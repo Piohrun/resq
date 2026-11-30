@@ -406,9 +406,10 @@ if[not `cleanupErrors in key `.tst.app; .tst.app.cleanupErrors: ()];
 / teardown failed and later cleanup steps still get a chance to run.
 recordCleanupError:{[scope;err]
     ctx: @[get; `.tst.currentContext; {()!()}];
-    sourcePath: $[(99h = type ctx) and `file in key ctx; .tst.toString ctx`file; ""];
-    suiteName: $[(99h = type ctx) and `suite in key ctx; .tst.toString ctx`suite; ""];
-    testName: $[(99h = type ctx) and `test in key ctx; .tst.toString ctx`test; ""];
+    isDict: 99h = type ctx;
+    sourcePath: $[isDict; $[`file in key ctx; .tst.toString ctx`file; ""]; ""];
+    suiteName: $[isDict; $[`suite in key ctx; .tst.toString ctx`suite; ""]; ""];
+    testName: $[isDict; $[`test in key ctx; .tst.toString ctx`test; ""]; ""];
     messageText: .tst.toString err;
     .tst.app.cleanupErrors,: enlist `scope`file`suite`test`message!(
         scope;sourcePath;suiteName;testName;messageText);

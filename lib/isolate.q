@@ -412,7 +412,7 @@
         "\n" sv raw;
         {[e] `ok`value!(0b; ()!())}];
     report: attempt`value;
-    valid: (1b ~ attempt`ok) and (99h = type report) and `tests in key report;
+    valid: $[1b ~ attempt`ok; $[99h = type report; `tests in key report; 0b]; 0b];
     error: $[valid; ""; $[1b ~ attempt`ok; "JSON report missing tests"; "malformed JSON report"]];
     `valid`report`error!(valid; report; error)
  };

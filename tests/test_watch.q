@@ -713,5 +713,12 @@
     gotResq mustmatch enlist other;
     gotUtl mustmatch enlist other;
   };
+  should["not treat identifiers ending in set as infix set declarations"]{
+    tf: .tst.tempFile ".q";
+    (hsym `$tf) 0: ("`asset {[x] x}"; "`reset {[x] x}"; "`realFn set {[x] x + 1}");
+    lx: first .tst.loadGraph.lexFile[tf; ()];
+    decls: .tst.watch.declarations lx;
+    (decls`name) mustmatch enlist `realFn;
+  };
  };
 

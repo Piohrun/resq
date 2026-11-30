@@ -214,6 +214,21 @@
         found[`mutable] mustmatch 111b;
     };
 
+    should["load static_analysis.q standalone and run coverageRows without preloading loader.q"]{
+        cmd: "q -q -u 1 < /dev/null 2>&1";
+        script: .tst.tempFile ".q";
+        (hsym `$script) 0: (
+            "system \"l \", (getenv `RESQ_HOME), \"/lib/bootstrap.q\";";
+            "system \"l \", (getenv `RESQ_HOME), \"/lib/static_analysis.q\";";
+            "src: .tst.static.sourceInventory enlist \"a:+[1;]; b:+[2;]\";";
+            "rows: .tst.static.coverageRows[src; `symbol$()];";
+            "if[not (rows`name) ~ `a`b; -2 \"FAIL: unexpected rows\"; exit 1];";
+            "exit 0");
+        runCmd: "RESQ_HOME=", .utl.shellQuote[.resq.HOME], " q ", .utl.shellQuote[script], " -q 2>&1; echo exit=$?";
+        out: @[system; "sh -c ", .utl.shellQuote runCmd; {[e] enlist "exit=-1"}];
+        (last out) musteq "exit=0";
+    };
+
     should["exploreFile not follow a namespace switch inside a block"]{
         tf: .tst.tempFile ".q";
         contents: (

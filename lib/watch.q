@@ -380,6 +380,7 @@
         / Also accept a literal symbol on the left of infix set.
         endSet:.tst.loadGraph.lastNot[code;at;" \t"];
         if[not "set"~code[endSet-2 1 0]; :""];
+        if[(endSet<3) or not (code endSet-3) in " \t"; :""];
         endName:.tst.loadGraph.lastNot[code;endSet-2;" \t"];
         startName:0^1+.tst.loadGraph.lastNot[code;endName;.tst.loadGraph.idChars];
         if[not "`"=code startName-1; :""];

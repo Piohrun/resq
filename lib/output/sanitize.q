@@ -627,7 +627,7 @@
         failedInputs:$[`failedFuzz in key e;e`failedFuzz;()];
         prop: `seed`runs`maxFailRate`failRate`passCount`failCount`failedInputs`shrunkInput!(
             $[`seed in key e;e`seed;
-              (`props in key e) and 99h=type e`props;
+              $[`props in key e; 99h=type e`props; 0b];
                 $[`seed in key e`props;e[`props;`seed];0Nj];
               0Nj];
             "j"$$[`runs in key e;e`runs;0];
