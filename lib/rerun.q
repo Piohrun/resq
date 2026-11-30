@@ -321,13 +321,30 @@
 / How many runs a failure with no known file is carried for.
 .tst.RERUN_UNPLACED_RUNS:20j;
 
+/ Whether this run can tell that a recorded file is gone. It finished, it is
+/ not one isolated child, and discovery could read every directory it was
+/ pointed at: an unreadable one makes a file under it look absent.
+.tst.rerunCanSeeFiles:{[]
+    if[not `completed~@[get;`.tst.app.executionState;`notStarted];:0b];
+    if[count .tst.toString @[get;`.tst.app.executionIncompleteReason;""];:0b];
+    if[1b~@[get;`.tst.app.isolateChild;0b];:0b];
+    0=count @[get;`.tst.app.discoveryUnreadable;{()}]
+ };
+
 / The earlier failures (testId; file; complete runs carried) that stay after
 / a run that executed `executedIds`.
 .tst.rerunCarriedFailures:{[previous;executedIds;complete]
     previous:previous where not previous[;0] in executedIds;
-    / A partial collection provides no evidence of removal, even if an
-    / unreadable directory makes a previously recorded file look absent.
-    if[(0=count previous) or not complete;:previous];
+    if[0=count previous;:previous];
+    / A run that selected some of the tests (-last-failed, -only, a tag) says
+    / nothing about the others. A file that no longer exists is another
+    / matter: no test of it is left to fail. Kept, its entry made every
+    / -last-failed run report a failure it could not find, until a run with
+    / no selection cleared it.
+    if[not complete;
+        :$[.tst.rerunCanSeeFiles[];
+            previous where {[entry] (0=count entry 1) or .tst.stateFileExists entry 1} each previous;
+            previous]];
     looked:.tst.runScopeFiles[];
     keep:{[looked;entry]
         file:entry 1;
@@ -358,11 +375,12 @@
     looked:.tst.runScopeFiles[];
     filtered:any 0<count each (@[get;`.tst.app.runSpecs;{()}];@[get;`.tst.app.excludeSpecs;{()}];
         @[get;`.tst.app.tagFilter;{()}];@[get;`.tst.app.excludeTagFilter;{()}]);
-    keep:{[looked;filtered;complete;entry]
+    visible:complete or .tst.rerunCanSeeFiles[];
+    keep:{[looked;filtered;visible;entry]
         file:entry 0;
         if[(any file~/:looked) and not filtered;:0b];
-        $[complete;.tst.stateFileExists file;1b]
-    }[looked;filtered;complete] each earlier;
+        $[visible;.tst.stateFileExists file;1b]
+    }[looked;filtered;visible] each earlier;
     {[entry](entry 0;1+entry 1)} each earlier where keep
  };
 

@@ -242,6 +242,31 @@
     ("id_gone_from_a" in kept[;0]) musteq 1b;
   };
 
+  should["drop a failure whose file is gone, also on a run that selected tests"]{
+    / -last-failed, -only and tags make a run incomplete. It kept the entry of
+    / a deleted file, and every later -last-failed run announced a failure it
+    / could not find.
+    `.tst.app.executionState mock `completed;
+    `.tst.app.executionIncompleteReason mock "";
+    `.tst.app.isolateChild mock 0b;
+    `.tst.app.discoveryUnreadable mock 0#enlist "";
+    kept:.tst.rerunCarriedFailures[earlier;enlist "id_ran";0b];
+    (kept[;0]) mustmatch ("id_elsewhere";"id_gone_from_a";"id_no_file";"id_no_file_old");
+    / It says nothing else about them: the counts stay.
+    (kept[;2]) mustmatch (2j;0j;0j;.tst.RERUN_UNPLACED_RUNS);
+    (.tst.rerunCarriedFiles[(("tests/test_deleted.q";1j);("tests/test_b.q";1j));();0b])[;0] mustmatch enlist "tests/test_b.q";
+    / A directory discovery could not read makes a file under it look absent.
+    `.tst.app.discoveryUnreadable mock enlist .tst.app.baseDir,"/tests/locked";
+    ("id_file_deleted" in (.tst.rerunCarriedFailures[earlier;enlist "id_ran";0b])[;0]) musteq 1b;
+    / A run that was cut short, and one isolated child, say nothing either.
+    `.tst.app.discoveryUnreadable mock 0#enlist "";
+    `.tst.app.executionIncompleteReason mock "interrupted";
+    ("id_file_deleted" in (.tst.rerunCarriedFailures[earlier;enlist "id_ran";0b])[;0]) musteq 1b;
+    `.tst.app.executionIncompleteReason mock "";
+    `.tst.app.isolateChild mock 1b;
+    ("id_file_deleted" in (.tst.rerunCarriedFailures[earlier;enlist "id_ran";0b])[;0]) musteq 1b;
+  };
+
   should["read the files that failed as a whole, and none from an older state"]{
     doc:`schemaVersion`failedTestIds!(2j;enlist "id_one");
     (.tst.rerunFailedFiles doc) mustmatch ();
@@ -459,3 +484,38 @@
  };
 
 ::
+
+.tst.desc["-last-failed after the file of a failure was deleted #slow"]{
+  should["forget the failure at the first run that finds its file gone"]{
+    dir:first system "mktemp -d ",.utl.shellQuote[.utl.tempRoot[],"/resq-rerun-gone-XXXXXXXX"];
+    .tst.registerCleanup[{system "rm -rf -- ",.utl.shellQuote x};enlist dir];
+    (hsym `$dir,"/test_a.q") 0: (".tst.desc[\"a\"]{";"  should[\"fails\"]{ 1 musteq 2; };";" };");
+    (hsym `$dir,"/test_b.q") 0: (".tst.desc[\"b\"]{";"  should[\"passes\"]{ 1 musteq 1; };";" };");
+    run:{[dir;flags]
+        cmd:"cd ",.utl.shellQuote[dir]," && ",.utl.shellQuote[.resq.HOME,"/bin/resq"]," test . ",flags,
+            " -outDir out -state-file state.json > output 2>&1; echo $?";
+        code:"J"$last system "sh -c ",.utl.shellQuote cmd;
+        (code;read0 hsym `$dir,"/output";(.j.k raze read0 hsym `$dir,"/state.json")`failedTests)
+      }[dir];
+    first1:run "";
+    (first1 0) musteq 1;
+    (count first1 2) musteq 1;
+    hdel hsym `$dir,"/test_a.q";
+    / The file is gone. The run says once that it ran everything instead.
+    second:run "-last-failed";
+    (second 0) musteq 0;
+    must[any (second 1) like "*-last-failed*";"the first run says why it ran the whole selection"];
+    (count second 2) musteq 0;
+    third:run "-last-failed";
+    (third 0) musteq 0;
+    must[not any (third 1) like "*is not in this selection*";"the next one has nothing to say"];
+    (count third 2) musteq 0;
+    / The same under -isolate, where the parent keeps the state.
+    (hsym `$dir,"/test_a.q") 0: (".tst.desc[\"a\"]{";"  should[\"fails\"]{ 1 musteq 2; };";" };");
+    (first run "-isolate") musteq 1;
+    hdel hsym `$dir,"/test_a.q";
+    isolated:run "-isolate -last-failed";
+    (isolated 0) musteq 0;
+    (count isolated 2) musteq 0;
+  };
+ };
