@@ -754,5 +754,55 @@
     (count again) musteq 4;
     must[not any again like "*/hdb/*"; "the pattern that can be read still excludes"];
   };
+  should["not walk a linked directory below one that only find would leave out"]{
+    / The search for links is one find, kept out of the excluded trees. Where
+    / find left out a directory the scan goes into, the links below it were
+    / not in the list, and the scan walked them as directories: the sources
+    / behind them a second time, a link to a parent down to the depth limit.
+    root: .resq.util.tempRoot[], "/resq_watch_prune_", string[.z.i], "_", string `long$.z.p;
+    .resq.util.ensureDir each (root, "/src"; root, "/2026/hdb_old"; root, "/2026/keep/hdb_live"; root, "/axbxc"; root, "/xrc");
+    (hsym `$root, "/src/app.q") 0: enlist ".app.f:{x+1};";
+    (hsym `$root, "/2026/hdb_old/part.q") 0: enlist ".hdbold.p:{x};";
+    (hsym `$root, "/2026/keep/hdb_live/live.q") 0: enlist ".live.x:{x};";
+    (hsym `$root, "/axbxc/in.q") 0: enlist ".in.x:{x};";
+    (hsym `$root, "/xrc/out.q") 0: enlist ".out.x:{x};";
+    link: {[root;target;name] @[system; "ln -s ", .resq.util.shellQuote[root, target], " ", .resq.util.shellQuote[root, name]; {}]}[root];
+    link["/src"; "/2026/keep/hdb_live/tosrc"];
+    link[""; "/2026/keep/hdb_live/up"];
+    link["/2026"; "/src/back"];
+    link[""; "/axbxc/up"];
+    .tst.registerCleanup[{[d] @[system; "rm -rf -- ", .resq.util.shellQuote d; {}]}; enlist root];
+    / "*" in find's -path matches "/" as well: "202*/hdb*" is 2026/hdb_old
+    / for the scan, and was 2026/keep/hdb_live too for find.
+    / With a link missing from the list the scan below would not end: checked
+    / first, and the test stops here.
+    missing: {[root;excludes;names]
+        found: .tst.static.symlinksUnderExcluding[root; excludes];
+        if[not first found; :names];
+        names where not {[listed;name] any listed like "*", name}[string last found] each names
+      }[root];
+    unlisted: missing[enlist "202*/hdb*"; ("/2026/keep/hdb_live/tosrc"; "/2026/keep/hdb_live/up"; "/src/back"; "/axbxc/up")];
+    if[count unlisted; :must[0b; "links below directories the scan keeps are not in the list: ", .Q.s1 unlisted]];
+    `.tst.watch.watchDirs mock enlist root;
+    `.resq.config.watchExclude mock enlist "202*/hdb*";
+    `.tst.watch.excludeDirs mock ();
+    tracked: asc string key .tst.watch.scanFiles[];
+    must[not any (tracked like "*/tosrc/*") or (tracked like "*/up/*") or tracked like "*/back/*"; "no source is reached through a link: ", .Q.s1 tracked];
+    (count tracked) musteq 4;
+    must[not any tracked like "*/2026/hdb_old/*"; "the directory the pattern names is left out"];
+    must[any tracked like "*/2026/keep/hdb_live/live.q"; "a deeper directory the pattern does not name is scanned"];
+    / Patterns set in code that find's fnmatch reads otherwise than like:
+    / like refuses "a*b*c", which then excludes nothing, and reads "[!x]rc"
+    / as "!rc" or "xrc". find matched axbxc with the first and src with the
+    / second, and the links in both were walked.
+    unlisted: missing[("a*b*c"; "[!x]rc"); ("/2026/keep/hdb_live/tosrc"; "/2026/keep/hdb_live/up"; "/src/back"; "/axbxc/up")];
+    if[count unlisted; :must[0b; "links below directories the scan keeps are not in the list: ", .Q.s1 unlisted]];
+    `.resq.config.watchExclude mock ();
+    `.tst.watch.excludeDirs mock ("a*b*c"; "[!x]rc");
+    again: asc string key .tst.watch.scanFiles[];
+    must[not any (again like "*/tosrc/*") or (again like "*/up/*") or again like "*/back/*"; "no source is reached through a link: ", .Q.s1 again];
+    (count again) musteq 4;
+    must[any again like "*/axbxc/in.q"; "a pattern like refuses excludes nothing"];
+    must[not any again like "*/xrc/*"; "the class is read as like reads it"];
+  };
  };
-

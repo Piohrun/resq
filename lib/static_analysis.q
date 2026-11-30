@@ -95,17 +95,36 @@
     raze {$[x in "\\*?["; "\\", x; enlist x]} each s
  }
 
-/ Same symlink search, pruning excluded basename and relative-path patterns so
-/ find never walks huge excluded trees (e.g. HDB date partitions or data/hdb).
+/ Whether find reads the pattern as the scan does. The scan matches each
+/ segment with q's like; find matches with fnmatch, where "[" and "\" mean
+/ other things and a pattern like refuses (several "*") still matches.
+.tst.static.findReadsAsLike:{[pattern]
+  segs: "/" vs pattern;
+  (all 0 < count each segs) and (not any pattern in "[\\") and
+    all {[seg] @[{[p] "" like p; 1b}; seg; {[e] 0b}]} each segs
+ }
+
+/ The same search for links, with find kept out of the excluded trees (the
+/ date partitions of an HDB, data/hdb). find may leave out only what the scan
+/ leaves out. A link below a directory find pruned and the scan went into is
+/ not in the list, so the scan took it for a directory and walked it: a
+/ second copy of the sources behind it, and a link to a parent walked to the
+/ depth limit. So find gets only the patterns it reads as like does, and a
+/ pattern with a slash is held to its own depth: "*" in find's -path matches
+/ "/" as well, and "202*/hdb*" pruned 2026/x/hdb_y, which the scan keeps.
 .tst.static.symlinksUnderExcluding:{[p;excludes]
-  baseNames: excludes where not any each "/" =/: excludes;
-  relPaths: excludes where any each "/" =/: excludes;
+  usable: excludes where .tst.static.findReadsAsLike each excludes;
+  baseNames: usable where not any each "/" =/: usable;
+  relPaths: usable where any each "/" =/: usable;
   if[(0 = count baseNames) and 0 = count relPaths; :.tst.static.symlinksUnder p];
   root: .resq.util.pathToString p;
   findRoot: $[0 = count root; "."; (1 < count root) and "/" = last root; -1 _ root; root];
   escapedPrefix: .tst.static.escapeFindGlob[findRoot], $["/" = last findRoot; ""; "/"];
   clauses: ({"-name ", .resq.util.shellQuote x} each baseNames),
-           {[pfx;rel] "-path ", .resq.util.shellQuote[pfx, rel]}[escapedPrefix] each relPaths;
+           {[pfx;rel]
+             deeper: pfx, (raze (count "/" vs rel) # enlist "*/"), "*";
+             "\\( -path ", .resq.util.shellQuote[pfx, rel], " ! -path ", .resq.util.shellQuote[deeper], " \\)"
+           }[escapedPrefix] each relPaths;
   prune: " -o " sv clauses;
   cmd: "find ", .resq.util.shellQuote[findRoot], " -mindepth 1 \\( ", prune, " \\) -prune -o -type l -print 2>/dev/null";
   @[{[c] (1b; `$.tst.static.squeezeSlashes each system c)}; cmd; {[e] (0b; `symbol$())}]
