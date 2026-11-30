@@ -81,7 +81,7 @@ if[not `coverageParseFailed in key `.tst;.tst.coverageParseFailed:0b];
     ".tst.coverageMetricKey";".tst.coverageAssign";".tst.nativeCoverageAssign";".tst.safeValue";
     ".tst.recordCoverageLifecycle";".tst.coverageBinding";".tst.coverageInstallOriginal";".tst.coverageInstallProblem";".tst.coverageBlockName";
     ".tst.covBindingName";".tst.coverageBindingNamespace";".tst.installCoverageWrapper";".tst.restoreCoverageOne";".tst.restoreCoverageOwners";".tst.coverageAncestorReplaced";".tst.coverageReplaced";
-    ".tst.coverageRecordBinding";".tst.coverageBindingsFor";
+    ".tst.coverageRecordBinding";".tst.coverageBindingsFor";".tst.coverageCanonicalPath";
     ".tst.ensureCoverageContext";".tst.coverageCurrentContext";".tst.coverageContextMeta";
     ".tst.recordExecutionFast";".tst.recordExecutionSafe";
     ".tst.covLFast";".tst.covLSafe";".tst.covSFast";".tst.covSSafe";
@@ -133,6 +133,7 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
     .tst.coverageData::()!();
     .tst.coverageInstalledFunctions::()!();
     .tst.coverageFileBindings::()!();
+    .tst.coverageAliases::(`symbol$())!();
     .tst.coverageEntryOnly::()!();
     .tst.coverageUnmeasured::([] file:`symbol$();name:`symbol$();reason:());
     .tst.coverageStillBlocked::`symbol$();
@@ -671,6 +672,24 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
 
 / Instrument a loaded file (analyze and wrap functions)
 / @param pathStr (string) Absolute normalized path
+/ A source file can be reached by more than one path: through a linked
+/ directory, or a link to the file itself. Counted under the path it was
+/ loaded by it became a second file, and the one under --source kept 0 hits
+/ for functions the tests had run. A path that is not a known source is
+/ compared with the known files, once and in one subprocess, and is counted
+/ as the one it is.
+if[not `coverageAliases in key `.tst;.tst.coverageAliases:(`symbol$())!()];
+.tst.coverageCanonicalPath:{[absPath]
+    asked:`$absPath;
+    known:key .tst.coverageData;
+    if[asked in known;:absPath];
+    if[asked in key .tst.coverageAliases;:.tst.coverageAliases asked];
+    found:.tst.static.firstSameFile[absPath;string known];
+    resolved:$[count found;found;absPath];
+    .tst.coverageAliases[asked]:resolved;
+    resolved
+ };
+
 .tst.instrumentFile:{[pathStr]
     if[not .tst.coverageEnabled; :()];
     / The load that brought us here can have loaded other sources on its way.
@@ -679,6 +698,8 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
     absPath: .tst.resolvePath pathStr;
     
     if[not .tst.coveragePathIncluded[absPath;0b]; :()];
+    / After the check above: resQ's own files and excluded ones cost nothing.
+    absPath: .tst.coverageCanonicalPath absPath;
 
 
     fileSym: `$absPath;

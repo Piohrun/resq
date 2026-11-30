@@ -271,6 +271,17 @@
     (enlist "yes")~@[system; cmd; {[e] ()}]
  };
 
+/ The first of `targets` that is the same file as `origin`, or "": one
+/ subprocess for the whole list.
+.tst.static.firstSameFile:{[origin;targets]
+    if[(0=count targets) or (not 10h=type origin) or 0=count origin; :""];
+    / In parentheses: q's system gives the output of the last command of a list.
+    cmd: "(for t in ",(" " sv .resq.util.shellQuote each targets),"; do if test ",
+        .resq.util.shellQuote[origin]," -ef \"$t\"; then printf '%s\\n' \"$t\"; break; fi; done; true)";
+    found: @[system; cmd; {[e] ()}];
+    $[count found; first found; ""]
+ };
+
 / Whether q loaded this lambda from that file. Two files can hold one text.
 .tst.static.loadedFrom:{[fn;file]
     if[not 100h=type fn; :0b];

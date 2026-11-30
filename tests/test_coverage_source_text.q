@@ -253,6 +253,35 @@
         "the conflict names the binding"];
   };
 
+  should["count a source once when it is loaded through a linked directory or a linked file"]{
+    dir:.tst.testState.sourceText.project[];
+    / The file under --source and the path a test loads it by are one file.
+    / Under the loaded path it was a second file: the declared one kept 0
+    / hits, and 2 functions of 2 called read as 50% (2/4).
+    (hsym `$dir,"/src/calc.q") 0: (".calc.add:{[a;b] a + b};";".calc.sub:{[a;b] a - b};");
+    (hsym `$dir,"/src/fees.q") 0: enlist ".fees.flat:{[x] x + 1};";
+    system "ln -s src ",.utl.shellQuote dir,"/srclink";
+    system "ln -s src/fees.q ",.utl.shellQuote dir,"/fees_link.q";
+    / A file of the same name that is another file stays another file.
+    .utl.ensureDir dir,"/other";
+    (hsym `$dir,"/other/calc.q") 0: enlist ".othercalc.twice:{[x] 2 * x};";
+    (hsym `$dir,"/tests/test_links.q") 0: (
+        "\\l srclink/calc.q";"\\l fees_link.q";"\\l other/calc.q";
+        ".tst.desc[\"links\"]{should[\"call each\"]{";
+        "  .calc.add[1;2] musteq 3; .calc.sub[3;1] musteq 2; .fees.flat[1] musteq 2; .othercalc.twice[2] musteq 4;";
+        " }};");
+    got:.tst.testState.sourceText.cover[dir;"-cov-statements -cov-min 100"];
+    must[0=got 0;"\n" sv read0 hsym `$dir,"/output"];
+    doc:.j.k raze read0 hsym `$dir,"/out/coverage.json";
+    paths:asc {x`path} each doc`files;
+    must[all not paths like "*srclink*";"the linked directory is not a file of its own: ",.Q.s1 paths];
+    must[all not paths like "*fees_link*";"nor is the linked file"];
+    (count paths) musteq 3;
+    fns:got 1;
+    (fns[`.calc.add`.calc.sub`.fees.flat`.othercalc.twice;`hits]) mustmatch 4#1f;
+    ((got 2)`functionsFound`functionsHit) mustmatch 4 4f;
+  };
+
   should["probe a conditional that has comments between its arguments"]{
     dir:.tst.testState.sourceText.project[];
     (hsym `$dir,"/src/grade.q") 0: (
