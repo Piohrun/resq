@@ -1034,6 +1034,26 @@ fixture[`sample_data];                / binds to `sample_data
 1. Same directory as test file
 2. `fixtures/` subdirectory of test directory
 
+**Directory fixtures:** a directory is loaded as a database, as `\l dir`
+does, into the namespace the test file runs in. One directory fixture is
+loaded at a time, and it takes the place of a database the suite had loaded
+itself. When the suite ends, or at `.tst.restoreDir[]`, resQ removes what
+the fixture defined and puts back the tables, the partition variables and
+q's database metadata (`.Q.pf`, `.Q.pv` and the rest) that were there.
+
+- q resolves the domain of an enumerated column in root, wherever the
+  database was loaded. resQ therefore also sets the symbol lists a fixture
+  brings (its `sym` file) in root for as long as the fixture is loaded, and
+  gives root back what it held, so ``select from t where sym=`x`` works in
+  the default mode as it does under `-root-load`.
+- q reads a partition relative to the working directory, and resQ puts the
+  working directory back after every test. Call `fixture` in each test that
+  queries the database. A repeated call for the loaded fixture does not load
+  it again.
+- A database that a test file loads itself with `\l` or `system "l ..."` is
+  not a fixture: its `sym` file stays in the file's namespace. Load such a
+  database as a fixture, or run with `-root-load`.
+
 ---
 
 ### registerFixture

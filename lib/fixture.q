@@ -25,6 +25,8 @@ ensureFixtureRegistry:{[]
 testFilePath:{[parts] ` sv (` vs .resq.util.pathToHsym .tst.tstPath)[0],parts};
 
 currentDirFixture: `
+/ Where the loaded directory fixture left q's working directory.
+currentDirFixturePath: ""
 savedDir: ()!()
 
 fixtureAs:{[fixtureName;name]
@@ -145,30 +147,101 @@ loadFixture:{[path;name]
 
 fixture: .tst.fixtureAs[;` ]
 
+/ What a database load defines is found by comparing the namespace before and
+/ after it. q puts the tables, the partition variable and each file of the
+/ database root (the sym file among them) into the namespace that is current
+/ when the load runs, which is the test file's sandbox unless -root-load is
+/ on. The helpers used to look for these names in root only.
+dirNamespace:{[] $[`context in key `.tst; .tst.context; system "d"]};
+
+/ get `.name gives the namespace as a dictionary; its values are references.
+dirNames:{[ns] get ns};
+
+/ A root name is written `..name, so that get and set reach root from any
+/ current namespace.
+dirQualify:{[ns;names] ` sv' ns,'names};
+
+/ q's tables signals 'type for a namespace whose values make one typed
+/ vector. Such a namespace holds no table.
+dirTables:{[ns] @[tables; ns; {[e] `symbol$()}]};
+
+dirDrop:{[ns;names]
+    names: names inter key ns;
+    if[count names; ![ns; (); 0b; names]];
+ };
+
+/ Record what one load did to the namespace: names it created are removed
+/ with the fixture, and the host's value of a name it replaced is kept once,
+/ from before the first fixture touched it.
+dirRecordLoad:{[ns;before]
+    after: .tst.dirNames ns;
+    names: (key after) except `;
+    created: names except key before;
+    kept: names inter key before;
+    changed: kept where not (before kept) ~' after kept;
+    saved: .tst.savedDir;
+    changed: changed except (saved`introduced), key saved`replaced;
+    saved[`introduced]: distinct (saved`introduced), created;
+    saved[`replaced]: (saved`replaced), changed!before changed;
+    .tst.savedDir: saved;
+    created, changed
+ };
+
+/ q resolves the domain of an enumerated column in root, wherever the
+/ database was loaded: `select from t where sym=`x` signals 'sym when the
+/ sym file sits in a sandbox. Give root the symbol lists a load brought in,
+/ as a load from root would, and remember what root held.
+dirMirrorDomains:{[ns]
+    if[ns ~ `.; :()];
+    saved: .tst.savedDir;
+    names: (saved`introduced), key saved`replaced;
+    names: names where {[ns;n] 11h = type @[get; ` sv ns,n; {[e] ::}]}[ns] each names;
+    fresh: names except (saved`rootIntroduced), key saved`rootReplaced;
+    present: fresh inter key `.;
+    saved[`rootReplaced]: (saved`rootReplaced), present!get each .tst.dirQualify[`.;present];
+    saved[`rootIntroduced]: (saved`rootIntroduced), fresh except present;
+    .tst.savedDir: saved;
+    {[ns;n] (` sv `.,n) set get ` sv ns,n}[ns] each names;
+ };
+
 loadFixtureDir:{[f;name]
     / Extract fixture/directory name
     p: .resq.util.pathToString f;
     fixtureName: `$last "/" vs p;
+    origCtx: system "d";
+    ctx: .tst.dirNamespace[];
 
-    if[not fixtureName ~ .tst.currentDirFixture;
-        origCtx: system "d";
-        ctx: $[`context in key `.tst; .tst.context; origCtx];
-        outcome: .[{[ctx;p]
-              / The first load owns one snapshot until the host is restored.
-              $[count .tst.savedDir; .tst.removeDirVars `; .tst.saveDir[]];
-              system "d ", string ctx;
-              tbls: tables[];
-              if[count tbls; ![ctx; (); 0b; tbls]];
-              (0b; .resq.util.loadQFile p)
-            };
-            (ctx;p);
-            {[e](1b;e)}];
-        system "d ", string origCtx;
-        if[first outcome;
-            .tst.restoreDir[];
-            '"Fixture load failed for '", p, "': ", last outcome];
-        .tst.currentDirFixture: fixtureName
-    ];
+    if[(fixtureName ~ .tst.currentDirFixture) and count .tst.savedDir;
+        / Loaded by an earlier test of this suite. The runner puts the
+        / working directory back after every test, and q reads a partition
+        / relative to it; a test's leak check may have taken root's copy of
+        / an enumeration domain.
+        system "cd ", .tst.currentDirFixturePath;
+        .tst.dirMirrorDomains ctx;
+        :fixtureName ^ name];
+
+    / The first load owns one snapshot until the host is restored.
+    prepared: @[{[x] $[count .tst.savedDir; .tst.dirUnload[]; .tst.saveDir[]]; (0b; "")}; (); {[e] (1b; e)}];
+    system "d ", string origCtx;
+    if[first prepared;
+        .tst.restoreDir[];
+        '"Fixture load failed for '", p, "': ", last prepared];
+    before: .tst.dirNames ctx;
+    outcome: .[{[ctx;p]
+          system "d ", string ctx;
+          (0b; .resq.util.loadQFile p)
+        };
+        (ctx;p);
+        {[e](1b;e)}];
+    system "d ", string origCtx;
+    / A failed load can already have defined tables and partition variables.
+    .tst.dirRecordLoad[ctx;before];
+    if[first outcome;
+        .tst.restoreDir[];
+        '"Fixture load failed for '", p, "': ", last outcome];
+    .tst.dirMirrorDomains ctx;
+    .tst.currentDirFixture: fixtureName;
+    .tst.currentDirFixturePath: system "cd";
     / Return the fixture name (like other load functions)
     fixtureName ^ name
  }
@@ -207,22 +280,42 @@ fixtureDbKeys: `d`D`P`PD`PV`PN`pd`pv`pf`pt`pn`u`vp
 
 saveDir:{
   origCtx: system "d";
-  ctx: $[`context in key `.tst; .tst.context; origCtx];
+  ctx: .tst.dirNamespace[];
   system "d ", string ctx;
-  dirVars: .tst.findDirVars[];
+  / The host's partition variables, in the namespace its database was loaded
+  / into and in root.
+  ctxVars: .tst.findDirVarsIn ctx;
+  rootVars: $[ctx~`.; `symbol$(); .tst.findDirVars[]];
   tbls: tables[];
   / Save table values by qualified name. For a splay this retains the table's
   / original mapped path. A partitioned table also requires q's database
   / metadata, which is shared even when the fixture runs in another namespace.
   tblNames: ` sv' ctx,'tbls;
-  dirNames: ` sv' `.,'dirVars;
+  ctxNames: ` sv' ctx,'ctxVars except tbls;
+  rootNames: ` sv' `.,'rootVars;
+  dirNames: distinct ctxNames, rootNames;
   metaKeys:.tst.fixtureDbKeys inter key `.Q;
-  .tst.savedDir:`directory`context`vars`tables`dbMetadata!(
+  .tst.savedDir:`directory`context`vars`tables`dbMetadata`introduced`replaced`rootIntroduced`rootReplaced!(
       system "cd"; ctx;
-      dirNames!get each dirNames;tblNames!get each tblNames;metaKeys#(get `.Q));
+      dirNames!get each dirNames;tblNames!get each tblNames;metaKeys#(get `.Q);
+      `symbol$(); ()!(); `symbol$(); ()!());
   if[count tbls; ![ctx; (); 0b; tbls]];
-  if[count dirVars; .tst.removeDirVars dirVars];
+  .tst.dirDrop[ctx; ctxVars];
+  if[count rootVars; .tst.removeDirVars rootVars];
   system "d ", string origCtx;
+ }
+
+/ Take the loaded fixture out of its namespace before the next one loads:
+/ the names its load created and every table. Names it replaced keep the
+/ fixture's value until the next load or the restore writes them.
+dirUnload:{[]
+  saved: .tst.savedDir;
+  ctx: saved`context;
+  .tst.removeDirVars `;
+  .tst.dirDrop[ctx; saved`introduced];
+  .tst.dirDrop[ctx; .tst.dirTables ctx];
+  / Root's copies of the enumeration domains this fixture brought in.
+  .tst.dirDrop[`.; saved`rootIntroduced];
  }
 
 / Explicit vars win; ` or (::) means "whatever is loaded now" (as in qspec).
@@ -240,18 +333,20 @@ restoreDir:{
   saved:.tst.savedDir;
   if[0=count saved; :()];
   / A failed load can already have installed partition variables.
-  .tst.removeDirVars `;
+  .tst.dirUnload[];
   .tst.currentDirFixture: `;
+  .tst.currentDirFixturePath: "";
   ctx:saved`context;
-  system "d ", string ctx;
-  tbls:tables[];
-  if[count tbls; ![ctx; (); 0b; tbls]];
   / Restore the live table handles and metadata. Opening this directory as
   / a database could load unrelated files when the caller had changed cwd.
   outcome:@[{system "cd ",x;(0b;"")};saved`directory;{[e](1b;e)}];
   metadata:saved`dbMetadata;
   introduced:.tst.fixtureDbKeys except key metadata;
   .Q:(introduced _ .Q),metadata;
+  rootReplaced:saved`rootReplaced;
+  (.tst.dirQualify[`.;key rootReplaced]) set' value rootReplaced;
+  replaced:saved`replaced;
+  (.tst.dirQualify[ctx;key replaced]) set' value replaced;
   vars:saved`vars;
   (key vars) set' value vars;
   originalTables:saved`tables;
@@ -259,6 +354,18 @@ restoreDir:{
   system "d ",string origCtx;
   .tst.savedDir:()!();
   if[first outcome;'last outcome];
+ }
+
+/ The partition variables of a database loaded into a namespace: the
+/ partition field, the partitioned tables and the files of the database root
+/ that the load turned into variables.
+findDirVarsIn:{[ns]
+ $[0<count where -1h = (type .Q.qp get @) each .tst.dirQualify[ns;.tst.dirTables ns];
+  [
+      c: distinct @[get;`.Q.pf;()], @[get;`.Q.pt;()], pvals where not any (pvals:key `:.) like/:(string @[get;`.Q.pv;()]),enlist "par.txt";
+      c where c in key ns
+  ];
+  `symbol$()]
  }
 
 findDirVars:{

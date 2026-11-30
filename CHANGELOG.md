@@ -6,6 +6,27 @@ All notable changes to the **resQ** project will be documented in this file.
 
 ### Fixed
 
+- A partitioned database works as a directory fixture in the default mode,
+  where a test file runs in a namespace of its own. q defines what a
+  database load brings in the namespace that is current and resolves the
+  domain of an enumerated column in root; the fixture helpers looked for
+  these names in root only.
+  - A filter by an enumerated column (``where sym=`x``) signalled `'sym`. The
+    symbol lists a fixture brings are now also set in root while it is
+    loaded, and root gets back what it held.
+  - A second test of the suite that asked for the same fixture could not
+    read its partitions (`./2020.01.01/t/sym. OS reports: No such file or
+    directory`), also under `-root-load`: the database stayed loaded and the
+    working directory had been put back. A repeated `fixture` call returns
+    to the database directory.
+  - A host database the suite had loaded read as empty, without an error,
+    once a fixture had been loaded and restored or had failed to load: its
+    partition variable and `sym` kept the fixture's values. What a load
+    defines or replaces is now found by comparing the namespace before and
+    after it, and is removed or put back with the fixture.
+- A sandbox released at the end of an embedded run keeps the null entry of a
+  namespace. Without it the first variable a later run defined there made
+  the namespace a typed dictionary, for which q's `tables` signals `'type`.
 - What a suite changes in the q process is put back before the next suite,
   for every `.z` name a program may assign and every session setting q
   reports back. The lists were shorter than what q offers: `.z.ac`, `.z.pm`,

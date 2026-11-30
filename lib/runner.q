@@ -1531,7 +1531,10 @@
         full: `$".", string ns;
         / Deleting the last member of a homogeneous dictionary can leave
         / typed empty values, which q cannot traverse as a namespace on reuse.
-        @[{[n] n set (`symbol$())!()};full;{[e] ::}];
+        / Leave what a new namespace holds: the null name with the generic
+        / null. Without it the first member a later run defines makes the
+        / values a typed vector, and q's tables signals 'type for those.
+        @[{[n] n set (enlist `)!enlist (::)};full;{[e] ::}];
     } each registered;
     .tst.app.sandboxNamespaces: `symbol$();
  };
