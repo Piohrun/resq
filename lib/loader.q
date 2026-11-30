@@ -719,8 +719,9 @@
 / functions were reported as 0% covered. Returns "" when the line is not
 / exactly that statement.
 .tst.rewriteLiteralSystemLoad:{[ln;lt]
-    pfx: "system \"l ";
-    if[not lt like pfx, "*"; :""];
+    bracketed: "system[\"l " ~ 10 # lt;
+    pfx: $[bracketed; "system[\"l "; "system \"l "];
+    if[(not bracketed) and not pfx ~ (count pfx) # lt; :""];
     body: (count pfx) _ lt;
     / first quote that is not escaped ends the literal
     escaped: 0b, -1 _ body = "\\";
@@ -728,46 +729,53 @@
     if[closing = count body; :""];
     if[any (closing # body) = "\\"; :""];
     rest: trim (closing + 1) _ body;
-    if[not any rest ~/: ("";enlist ";"); :""];
+    if[bracketed;
+        if[not any rest ~/: (enlist "]"; "];"); :""];
+        rest: $[2 = count rest; enlist ";"; ""]];
+    if[(not bracketed) and not any rest ~/: (""; enlist ";"); :""];
     path: .tst.loadCommandPath closing # body;
     if[0 = count path; :""];
     (((count ln) - count lt) # ln), ".tst.sysl \"", path, "\"", rest
  };
 
-/ Rewrite a runtime `system "l ", <expr>` load (the form real suites use to load
-/ their code-under-test, e.g. `system "l ", root, "/src/x.q"`) into an
-/ equivalent `.tst.sysl (<expr>)` so coverage can instrument it. `system "l "`
-/ runs the load command whose argument (the file path) is everything AFTER the
-/ "l " prefix; here that prefix lives in the leading string literal and the path
-/ is the concatenation that follows the comma, so passing that concatenation to
-/ .tst.sysl loads the same file (and then instruments it). Only the exact
-/ leading token `system "l ", ` is matched so arbitrary `system` calls and
-/ string occurrences mid-line are left untouched; the original line is returned
-/ verbatim when it does not match.
+/ Validate a computed expression for `.tst.sysl (<expr>)`: single balanced
+/ expression with no top-level semicolon and no line comment (wrapping a line
+/ comment in parens would place the closing `)` inside the comment).
+.tst.rewriteComputedSystemExpr:{[expr]
+    trimmed: .tst.rstrip .tst.lstrip expr;
+    if[0 = count trimmed; :""];
+    lx: .tst.qlex.lexLines enlist trimmed;
+    if[any 3 = lx`states; :""];
+    masked: .tst.maskQLine trimmed;
+    depth: sums (masked in "([{") - masked in ")]}";
+    if[(any depth < 0) or 0 <> last 0, depth; :""];
+    if[any (masked = ";") and depth = 0; :""];
+    trimmed
+ };
+
+/ Rewrite runtime `system "l ", <expr>` and `system["l ", <expr>]` loads (with
+/ or without trailing `;`) into `.tst.sysl (<expr>)` so coverage can instrument
+/ them. Ambiguous, multi-statement, commented, or unbalanced lines stay verbatim.
 .tst.rewriteSystemLoad:{[ln]
     lt: .tst.lstrip ln;
     literal: .tst.rewriteLiteralSystemLoad[ln;lt];
     if[count literal; :literal];
-    pfx: "system \"l \", ";
-    if[not lt like pfx, "*"; :ln];
-    rt: .tst.rstrip lt;
-    / Only the clean, single-statement form `... ;` is rewritten. A trailing
-    / line comment, a missing terminator, or extra statements on the line are
-    / left verbatim rather than risk a malformed rewrite - coverage is
-    / best-effort, correctness of the load is not.
-    if[(0 = count rt) or ";" <> last rt; :ln];
-    / A second statement on the line (`system "l ", f; b:2;`) would end up
-    / inside the call. Count semicolons outside strings and brackets.
-    body: .tst.maskQLine -1 _ (count pfx) _ rt;
-    depth: sums (body in "([{") - body in ")]}";
-    if[any (body = ";") and depth = 0; :ln];
-    / Preserve leading indentation so column-sensitive checks elsewhere are
-    / unaffected, then swap the prefix for the .tst.sysl call. Drop the trailing
-    / ";" before wrapping in parens (".tst.sysl (expr;)" would not parse) and
-    / re-add it after so the call still terminates cleanly.
+    bracketed: "system[\"l \"" ~ 11 # lt;
+    pfx: $[bracketed; "system[\"l \""; "system \"l \""];
+    if[(not bracketed) and not pfx ~ (count pfx) # lt; :ln];
+    rt: .tst.rstrip (count pfx) _ lt;
+    after: .tst.lstrip rt;
+    if[(0 = count after) or "," <> first after; :ln];
+    after: 1 _ after;
+    hasSemi: (0 < count after) and ";" = last after;
+    if[hasSemi; after: .tst.rstrip -1 _ after];
+    if[bracketed;
+        if[(0 = count after) or "]" <> last after; :ln];
+        after: -1 _ after];
+    expr: .tst.rewriteComputedSystemExpr after;
+    if[0 = count expr; :ln];
     indent: (count ln) - count lt;
-    rest: -1 _ (count pfx) _ rt;
-    (indent # ln), ".tst.sysl (", rest, ");"
+    (indent # ln), ".tst.sysl (", expr, ")", $[hasSemi; ";"; ""]
  };
 
 / Delegated to unified lib/qlex.q scanner.
