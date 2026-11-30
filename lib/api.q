@@ -117,7 +117,11 @@
     errors,:raze {[n;v]
         .[{[n;v]n set v;()};(n;v);{[e]enlist e}]
       }'[`.tst`.utl`.resq;saved`namespaces];
+    / Only a name that holds something else now is written or removed. \x
+    / signals for a name this q does not know, assigned or not, and the list
+    / is every .z name a program may assign on a current kdb+.
     errors,:raze {[name;entry]
+        if[entry~@[{(1b;get x)};name;{[e](0b;::)}];:()];
         @[{$[first x 1;(x 0) set last x 1;system "x ",string x 0];()};
           (name;entry);{[e]enlist e}]
       }'[saved`callbackNames;saved`callbacks];
