@@ -419,6 +419,15 @@ restoreDbMetadata:{[metadata]
     .Q: (introduced _ .Q), metadata;
  };
 
+restoreNamespaceKeys:{[ns;old;names]
+    if[0 = count names; :()];
+    .tst.dirDrop[ns; names except key old];
+    kept: names inter key old;
+    if[count kept;
+        {[k;v] @[{[n;val] if[not first @[{(1b; view x)}; n; {(0b; x)}]; n set val]}[k]; v; {[e] ::}]}'[
+            .tst.dirQualify[ns; kept]; old kept]];
+ };
+
 / After a load that was cut short. Cleanup tasks the file registered are for
 / what it had created: they run now, not in another file's first test.
 undoFileLoad:{[ns;rootLoad;before]
@@ -441,7 +450,18 @@ undoFileLoad:{[ns;rootLoad;before]
     if[count specTasks; .tst.drainQueue specTasks];
     .tst.restoreDbMetadata before`dbMetadata;
     / What the file defined is in its own namespace, which nothing else uses.
+    / Under -root-load it went into root: undo the names this load changed.
     if[not rootLoad; @[{[n] n set (enlist `)!enlist (::)}; ns; {[e] ::}]];
+    if[rootLoad;
+        after: @[get; `.; {[e] ()!()}];
+        old: before`names;
+        afterNames: (key after) except `;
+        oldNames: (key old) except `;
+        created: afterNames except oldNames;
+        gone: oldNames except afterNames;
+        kept: afterNames inter oldNames;
+        changed: kept where not (old kept) ~' after kept;
+        .tst.restoreNamespaceKeys[`.; old; distinct created, gone, changed]];
  };
 
 fileContextKey:{[path] `$.tst.canonicalPath .resq.util.pathToString path};
@@ -452,19 +472,41 @@ fileContextKey:{[path] `$.tst.canonicalPath .resq.util.pathToString path};
 / that the load turned into variables.
 rememberFileContext:{[path;ns;before;cwdBefore]
     cwdNow: system "cd";
-    if[cwdNow ~ cwdBefore; :()];
+    dbMetaNow: (.tst.fixtureDbKeys inter key `.Q)#get `.Q;
     after: @[get; ns; {[e] ()!()}];
     names: (key after) except `;
     old: before`names;
     touched: names where {[old;after;n] $[n in key old; not old[n] ~ after n; 1b]}[old;after] each names;
+    if[cwdNow ~ cwdBefore;
+        if[not dbMetaNow ~ before`dbMetadata;
+            if[ns ~ `.;
+                pt: @[get; `.Q.pt; {[e] `symbol$()}];
+                pf: @[get; `.Q.pf; {[e] `symbol$()}];
+                .tst.restoreNamespaceKeys[`.; old; touched inter distinct pt, pf]];
+            .tst.restoreDbMetadata before`dbMetadata];
+        :()];
     mapped: touched where {[after;n] v: after n; $[98h = type v; -1h = type .Q.qp v; 0b]}[after] each touched;
-    if[0 = count mapped; :()];
     files: @[{[d] key hsym `$d}; cwdNow; {[e] `symbol$()}];
     field: @[get; `.Q.pf; {[e] `symbol$()}];
-    dbNames: touched inter distinct mapped, files, field;
+    if[0 = count mapped;
+        / Reloading a database whose tables already stood in the namespace leaves
+        / identical mapped descriptors, so `touched` can be empty.
+        pt: @[get; `.Q.pt; {[e] `symbol$()}];
+        cand: names inter distinct files, pt;
+        mapped: cand where {[after;n] v: after n; $[98h = type v; -1h = type .Q.qp v; 0b]}[after] each cand];
+    if[0 = count mapped;
+        if[not dbMetaNow ~ before`dbMetadata; .tst.restoreDbMetadata before`dbMetadata];
+        :()];
+    dirDomains: (names inter files) where {[after;n] 11h = type after n}[after] each names inter files;
+    dbNames: distinct (touched inter distinct mapped, files, field), mapped, (names inter field), dirDomains;
     if[not `fileContexts in key `.tst.app; .tst.app.fileContexts: ()!()];
     .tst.app.fileContexts[.tst.fileContextKey path]: `cwd`ns`names`values`dbMetadata!(
-        cwdNow; ns; dbNames; after dbNames; (.tst.fixtureDbKeys inter key `.Q)#get `.Q);
+        cwdNow; ns; dbNames; after dbNames; dbMetaNow);
+    / Under -root-load the database's tables and symbol lists went into root,
+    / which every file shares. Put root back now so later files do not see this
+    / file's database while loading or running; enterFileContext brings it back
+    / for this file's suites.
+    if[ns ~ `.; .tst.restoreNamespaceKeys[`.; old; dbNames]];
     / The metadata is the process's. The files loaded after this one, and
     / the suites of files with no database, get it as it was.
     .tst.restoreDbMetadata before`dbMetadata;

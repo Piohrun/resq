@@ -119,4 +119,46 @@
     must[0=got 0;"\n" sv got 1];
     must[.tst.testState.loadCtx.said[got 1;"2 total (2 passed"];"\n" sv got 1];
   };
+
+  should["isolate two files loading the same database under -root-load and restore metadata after cd back"]{
+    if[not .tst.testState.loadCtx.canRun; :must[1b; "q or timeout unavailable"]];
+    dir:.tst.testState.loadCtx.project[];
+    (hsym `$dir,"/test_1_same.q") 0: (
+        "\\l hostdb";
+        ".tst.desc[\"first same-db file\"]{";
+        "  should[\"query hostdb\"]{ (count select from h where date=2021.01.02, sym=`c) musteq 1; };";
+        " };");
+    (hsym `$dir,"/test_2_same.q") 0: (
+        "\\l hostdb";
+        ".tst.desc[\"second same-db file\"]{";
+        "  should[\"query hostdb too\"]{ (count select from h where date=2021.01.02, sym=`c) musteq 1; };";
+        " };");
+    (hsym `$dir,"/test_3_cdback.q") 0: (
+        ".cdback.orig: system \"cd\";";
+        "\\l hostdb";
+        "system \"cd \", .cdback.orig;";
+        ".tst.desc[\"cd back after load\"]{";
+        "  should[\"pass\"]{ 1 musteq 1; };";
+        " };");
+    (hsym `$dir,"/test_4_plain.q") 0: (
+        ".tst.desc[\"plain file after root-load dbs\"]{";
+        "  should[\"see no leaked tables or partition metadata\"]{";
+        "    (`h in key `.) musteq 0b;";
+        "    (@[get;`.Q.pf;`none]) musteq `none;";
+        "  };";
+        " };");
+    {[dir;mode]
+        got:.tst.testState.loadCtx.run[dir;". ",mode];
+        shown:"[",mode,"]\n","\n" sv got 1;
+        must[0=got 0;shown];
+        must[.tst.testState.loadCtx.said[got 1;"4 total (4 passed"];shown];
+    }[dir] each ("";"-root-load");
+    / An aborted -root-load file also removes the database tables it put into root.
+    (hsym `$dir,"/test_0_aborted.q") 0: (
+        "\\l hostdb";
+        "broken: 1 +;;; ]");
+    aborted:.tst.testState.loadCtx.run[dir;"test_0_aborted.q test_4_plain.q -root-load"];
+    must[4=aborted 0;"\n" sv aborted 1];
+    must[.tst.testState.loadCtx.said[aborted 1;"1 passed, 0 failed, 1 error"];"\n" sv aborted 1];
+  };
  };
