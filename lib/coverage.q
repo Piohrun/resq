@@ -86,7 +86,7 @@ if[not `coverageParseFailed in key `.tst;.tst.coverageParseFailed:0b];
     ".tst.recordExecutionFast";".tst.recordExecutionSafe";
     ".tst.covLFast";".tst.covLSafe";".tst.covSFast";".tst.covSSafe";
     ".tst.covCFast";".tst.covCSafe";".tst.covIgnoreNoUpdate";".tst.selectCoverageProbes";
-    ".tst.covFuncArity";".tst.covFunctionContext";".tst.covSameSource";
+    ".tst.covFuncArity";".resq.util.funcArity";".tst.covFunctionContext";".tst.covSameSource";
     ".tst.covEpochGuard";".tst.covNeedsOriginalFrame";".tst.covCompileIn";".tst.covCompileRefusal";".tst.covLambdaWrapper";".tst.covDerivedWrapper";".tst.covDispatch";".tst.wrapCoverageBody";".tst.coverageBeginAttempt";".tst.coverageEndAttempt";
     ".tst.coverageMarkEntryOnly";".tst.coverageIsEntryOnly";".tst.coverageRewrapDisplaced";".tst.coverageFunctionsForFile";
     ".tst.coverageNoteUnmeasured";".tst.coverageClearUnmeasured";".tst.coverageNoteMissing";".tst.covRefuse";".tst.coverageUnmeasuredRows");

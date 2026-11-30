@@ -390,23 +390,25 @@
 .tst.watch.declarations:{[lx]
     cx:.tst.loadGraph.context lx;
     code:cx`code;
+    starts:lx`starts;
     opens:where code="{";
-    names:{[cx;code;at]
-        name:.tst.loadGraph.definedName[cx;at];
-        if[count name; :name];
-        / Also accept a literal symbol on the left of infix set.
-        endSet:.tst.loadGraph.lastNot[code;at;" \t"];
-        if[not "set"~code[endSet-2 1 0]; :""];
-        if[(endSet<3) or not (code endSet-3) in " \t"; :""];
-        endName:.tst.loadGraph.lastNot[code;endSet-2;" \t"];
-        startName:0^1+.tst.loadGraph.lastNot[code;endName;.tst.loadGraph.idChars];
-        if[not "`"=code startName-1; :""];
-        name:code startName+til 1+endName-startName;
-        if[not .tst.static.validFunctionName name; :""];
-        ns:.tst.loadGraph.nsAt[cx;startName];
+    names:{[cx;code;starts;at]
+        ln:starts bin at;
+        prefix:(starts ln;at-starts ln) sublist code;
+        / Support a lambda opening on an indented continuation line below its name.
+        if[(ln>0) and (0=count prefix except " \t") and (code starts ln) in " \t";
+            prevStarts:ln#starts;
+            opensStmt:{[code;s] not (code s) in " \t\r\n"}[code] each prevStarts;
+            if[any opensStmt;
+                from:prevStarts last where opensStmt;
+                prefix:ssr[(from;at-from) sublist code;"\n";" "]]];
+        binding:.tst.static.lambdaBinding prefix;
+        if[0=count binding; :""];
+        name:first binding;
+        ns:.tst.loadGraph.nsAt[cx;at];
         $[("."=first name) or 0=count ns; name; ns,".",name]
-    }[cx;code;] each opens;
-    lines:1+lx[`starts] bin opens;
+    }[cx;code;starts;] each opens;
+    lines:1+starts bin opens;
     / q records a source line but no binding name for a literal infix set.
     / If two lambdas start on the same line it cannot distinguish them by line.
     duplicateLines:lines where not differ lines;

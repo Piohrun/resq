@@ -168,18 +168,7 @@
     value "{[a0;a1;a2;a3;a4;a5;a6;a7] .tst.spyLogCallback[",nameStr,"; (a0;a1;a2;a3;a4;a5;a6;a7)]; .tst.spyLog.impls[",nameStr,"] . (a0;a1;a2;a3;a4;a5;a6;a7)}"
  };
 
-.tst.mockFuncArity:{[fn]
-    t: type fn;
-    $[100h = t; "j"$count (value fn) 1;
-      101h = t; 1j;
-      102h = t; 2j;
-      104h = t;
-        [p: value fn;
-         ba: .z.s first p;
-         $[null ba; 0Nj; 1j | ba - "j"$sum not (1 _ p)~\:(::)]];
-      105h = t; .z.s last value fn;
-      0Nj]
- };
+.tst.mockFuncArity: .resq.util.funcArity;
 
 .tst.spy:{[name;impl]
     fqn: .tst.resolveMockTarget name;

@@ -180,10 +180,6 @@
         enlist $[`output in key rowMeta; .tst.toString rowMeta`output; ""])
  };
 
-.tst.isolate.row:{[suite; dsc; status; message; tm; failures; asserts]
-    .tst.isolate.rowWithMeta[suite;dsc;status;message;tm;failures;asserts;()!()]
- };
-
 .tst.isolate.errorRow:{[suiteSym; file; msg]
     stamp:.tst.isoTimestamp .z.p;
     timingMeta:`startedAt`finishedAt!(stamp;stamp);

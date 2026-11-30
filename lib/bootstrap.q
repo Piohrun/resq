@@ -324,6 +324,22 @@ $[.resq.hasQutil; .utl.require: .resq.requireOrQutil; .resq.offerUtl[`require; .
 
 .tst.die: {[x] exit x};
 
+/ Remaining positional arity of a q callable (lambda, primitive, projection,
+/ or composition), or 0Nj when it cannot be determined safely. Shared by
+/ mocking (lib/mock.q) and coverage (lib/coverage/wrappers.q).
+.resq.util.funcArity:{[fn]
+    t: type fn;
+    $[100h = t; "j"$count (value fn) 1;
+      101h = t; 1j;
+      102h = t; 2j;
+      104h = t;
+        [p: value fn;
+         ba: .z.s first p;
+         $[null ba; 0Nj; 1j | ba - "j"$sum not (1 _ p)~\:(::)]];
+      105h = t; .z.s last value fn;
+      0Nj]
+ };
+
 / Guard root-namespace DSL aliases so embedded host processes can opt out
 / via `.resq.noRootExports: 1b` or `RESQ_NO_ROOT_EXPORTS=1` without losing
 / `.tst.*` / `.tst.dsl.*` bindings.

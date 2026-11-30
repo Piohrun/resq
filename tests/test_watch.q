@@ -715,10 +715,10 @@
   };
   should["not treat identifiers ending in set as infix set declarations"]{
     tf: .tst.tempFile ".q";
-    (hsym `$tf) 0: ("`asset {[x] x}"; "`reset {[x] x}"; "`realFn set {[x] x + 1}");
+    (hsym `$tf) 0: ("`asset {[x] x}"; "`reset {[x] x}"; "`realFn set {[x] x + 1}"; "multiFn:"; "  {[x] x + 2}");
     lx: first .tst.loadGraph.lexFile[tf; ()];
     decls: .tst.watch.declarations lx;
-    (decls`name) mustmatch enlist `realFn;
+    (decls`name) mustmatch `realFn`multiFn;
   };
   should["skip excluded directories during watch scanning"]{
     root: .resq.util.tempRoot[], "/resq_watch_excl_", string[.z.i], "_", string `long$.z.p;
