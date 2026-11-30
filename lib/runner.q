@@ -242,13 +242,23 @@
     names:.tst.settingGlobals;
     held:{[name] @[{[n] (1b;get n)};name;{[e] (0b;::)}]} each names;
     defined:where first each held;
+    absent:where not first each held;
     .tst.app.runSettings:(names defined)!last each held defined;
+    .tst.app.runSettingsAbsent:names absent;
  };
 
 .tst.restoreRunSettings:{[]
     if[not `runSettings in key `.tst.app; :()];
     pinned:.tst.app.runSettings;
-    {[name;held] if[not held~@[get;name;{[e] ::}]; name set held]}'[key pinned;value pinned];
+    {[name;held]
+        live:@[{[n] (1b;get n)};name;{[e] (0b;::)}];
+        if[(not first live) or not held~last live; name set held]
+      }'[key pinned;value pinned];
+    absent:@[get;`.tst.app.runSettingsAbsent;{`symbol$()}];
+    {[name]
+        if[first @[{[n] (1b;get n)};name;{[e] (0b;::)}];
+            .tst.deleteVar name]
+      } each absent;
  };
 
 / Restore the persistence paths captured before test loading. Configuration
@@ -259,6 +269,7 @@
     / The next run in this process (watch mode) pins its own settings.
     .tst.restoreRunSettings[];
     if[`runSettings in key `.tst.app; ![`.tst.app;();0b;enlist `runSettings]];
+    if[`runSettingsAbsent in key `.tst.app; ![`.tst.app;();0b;enlist `runSettingsAbsent]];
     if[`runStateFile in key `.tst.app;
         .tst.app.stateFile:.tst.app.runStateFile];
     if[`runFlakeHistoryFile in key `.tst.app;

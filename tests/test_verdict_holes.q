@@ -99,6 +99,26 @@
     (first .tst.testState.holes.run[dir;"test tests -strict -isolate"]) musteq 1;
   };
 
+  should["unset setting globals that started undefined when a test assigns them"]{
+    dir:.tst.testState.holes.project[];
+    (hsym `$dir,"/tests/test_undef_setting.q") 0: (
+        ".tst.desc[\"suite1\"]{";
+        "  should[\"defines an unset setting global\"]{";
+        "    must[not first @[{[n] (1b;get n)};`.tst.app.tagFilter;{[e] (0b;::)}];\"tagFilter starts unset\"];";
+        "    .tst.app.tagFilter: enlist `nevermatches;";
+        "    1 musteq 1;";
+        "  };";
+        " };";
+        ".tst.desc[\"suite2\"]{";
+        "  should[\"still runs and sees tagFilter unset\"]{";
+        "    must[not first @[{[n] (1b;get n)};`.tst.app.tagFilter;{[e] (0b;::)}];\"tagFilter must not outlive the previous test\"];";
+        "  };";
+        " };");
+    got:.tst.testState.holes.run[dir;"test tests"];
+    must[0=got 0;"\n" sv got 1];
+    must[.tst.testState.holes.lineWith[got 1;("Tests:";"2 total (2 passed")];"\n" sv got 1];
+  };
+
   should["refuse an option the command does not read"]{
     dir:.tst.testState.holes.project[];
     (hsym `$dir,"/tests/test_ok.q") 0: .tst.testState.holes.passing;
