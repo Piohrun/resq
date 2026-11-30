@@ -8,6 +8,7 @@ defaultConfig:`fmt`outDir`describeOnly`xmlOutput`runPerformance`excludeSpecs`run
 defaultConfig:defaultConfig,`finalDiffs`finalDiffLimit!(0b;4000);
 defaultConfig:defaultConfig,enlist[`rootLoad]!enlist 0b;
 defaultConfig:defaultConfig,enlist[`watchLoaders]!enlist ();
+defaultConfig:defaultConfig,enlist[`watchExclude]!enlist ();
 
 .tst.LABEL_MAX_COUNT:32j;
 .tst.LABEL_MAX_KEY:64j;
@@ -503,6 +504,34 @@ loadConfig:{[path]
         (not first[n] in .Q.n,"_") and not n like "*..*"} each names
  };
 
+/ Watch-mode excluded directory names/globs or relative paths. Empty list
+/ excludes nothing beyond dot-directories and symlinked directories.
+.tst.normalizeWatchExclude:{[items]
+    raw:$[10h=type items;enlist items;
+          -11h=type items;enlist string items;
+          11h=type items;string each items;
+          0h=type items;{$[10h=type x;x;-11h=type x;string x;""]} each items;
+          ()];
+    {[s]
+        while[(2<=count s) and "./"~2#s; s:2_s];
+        while[(0<count s) and "/"=last s; s:-1_s];
+        s
+      } each raw
+ };
+
+.tst.validWatchExclude:{[items]
+    if[not (type items) in 0 10 11 -11h; :0b];
+    if[(0h=type items) and not all (type each items) in 10 -11h; :0b];
+    names:.tst.normalizeWatchExclude items;
+    if[0=count names; :1b];
+    all {[n]
+        if[(0=count n) or ("/"=first n) or ("\\" in n); :0b];
+        if[any ("i"$n)<32; :0b];
+        segs:"/" vs n;
+        all {[seg] (0<count seg) and (not seg ~ enlist ".") and (not seg ~ "..") and 1>=sum seg="*"} each segs
+      } each names
+ };
+
 / Coverage source roots accept one path or a list of string/symbol paths. Keep
 / them as strings so filesystem discovery never interns user-controlled text.
 .tst.validCoverageSources:{[sources]
@@ -642,6 +671,9 @@ loadConfig:{[path]
     if[`watchLoaders in key cfg;
         if[not .tst.validWatchLoaders cfg`watchLoaders;
             issues,:.tst.configIssue[`watchLoaders;"watchLoaders must be a q function name or a list of function names"]]];
+    if[`watchExclude in key cfg;
+        if[not .tst.validWatchExclude cfg`watchExclude;
+            issues,:.tst.configIssue[`watchExclude;"watchExclude must be a relative directory name/glob or list of them"]]];
     issues
  };
 
@@ -730,6 +762,7 @@ configHandlers[`coverageSources]:{[v] .tst.app.coverageSources:.tst.normalizeCov
 configHandlers[`qNamespaceExports]:{[v] if[`setQNamespaceExports in key `.tst;.tst.setQNamespaceExports v];}
 configHandlers[`testFilePatterns]:{[v] .resq.config.testFilePatterns:.tst.normalizeTestFilePatterns v;}
 configHandlers[`watchLoaders]:{[v] .resq.config.watchLoaders:.tst.normalizeWatchLoaders v;}
+configHandlers[`watchExclude]:{[v] .resq.config.watchExclude:.tst.normalizeWatchExclude v;}
 
 / Apply exactly the values checked by configAssessment. Where each one goes
 / is the `global` column of lib/settings.q.

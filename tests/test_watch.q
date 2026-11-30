@@ -720,5 +720,23 @@
     decls: .tst.watch.declarations lx;
     (decls`name) mustmatch enlist `realFn;
   };
+  should["skip excluded directories during watch scanning"]{
+    root: .resq.util.tempRoot[], "/resq_watch_excl_", string[.z.i], "_", string `long$.z.p;
+    .resq.util.ensureDir each (root, "/src"; root, "/hdb/2026.01.01"; root, "/data/archive"; root, "/data/live");
+    (hsym `$root, "/src/app.q") 0: enlist ".app.f:{x+1};";
+    (hsym `$root, "/hdb/2026.01.01/part.q") 0: enlist ".hdb.p:{x};";
+    (hsym `$root, "/data/archive/old.q") 0: enlist ".old.x:{x};";
+    (hsym `$root, "/data/live/active.q") 0: enlist ".live.x:{x};";
+    .tst.registerCleanup[{[d] @[system; "rm -rf -- ", .resq.util.shellQuote d; {}]}; enlist root];
+    `.tst.watch.watchDirs mock enlist root;
+    `.resq.config.watchExclude mock ("hdb"; "data/archive");
+    `.tst.watch.excludeDirs mock ();
+    tracked: asc string key .tst.watch.scanFiles[];
+    (count tracked) musteq 2;
+    must[any tracked like "*/src/app.q"; "src/app.q must be tracked"];
+    must[any tracked like "*/data/live/active.q"; "non-excluded sibling must be tracked"];
+    must[not any tracked like "*/hdb/*"; "excluded basename dir must be skipped"];
+    must[not any tracked like "*/data/archive/*"; "excluded relative dir must be skipped"];
+  };
  };
 

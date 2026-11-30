@@ -13,6 +13,10 @@
 / defined outside the watched directories. `watchLoaders` in resq.json adds to
 / this. Loaders defined in a watched file are found without being named.
 .tst.watch.loaders: ()
+/ Extra directory names/globs or relative paths skipped during watch scanning
+/ (e.g. ("hdb";"node_modules";"data/partitions")). `watchExclude` in resq.json
+/ adds to this.
+.tst.watch.excludeDirs: ()
 / The load graph of the tracked files (lib/load_graph.q), rebuilt on change.
 .tst.watch.graph: ()
 / Poll interval in seconds, consumed by the watch loop's sleep. The 1s rescan
@@ -172,11 +176,24 @@
     .tst.watch.fingerprintWith[.tst.watch.statAll enlist .resq.util.pathToString f; f]
  }
 
+.tst.watch.excludedDirs:{[]
+    norm:{[raw]
+        $[0=count raw;();
+          10h=type raw;enlist raw;
+          -11h=type raw;enlist string raw;
+          11h=type raw;string each raw;
+          0h=type raw;{$[10h=type x;x;-11h=type x;string x;""]} each raw;
+          ()]};
+    items:norm[@[get; `.resq.config.watchExclude; {()}]], norm @[get; `.tst.watch.excludeDirs; {()}];
+    distinct items where 0 < count each items
+ };
+
 / Scan and return dictionary of file->fingerprint. Collects every tracked path,
 / stats them ALL in one (chunked) subprocess, then builds fingerprints from the
 / resulting mtime map - one batch per tick instead of one stat per file.
 .tst.watch.scanFiles:{[]
-    files: raze { .tst.static.findSources x } each .tst.watch.watchDirs;
+    excludes: .tst.watch.excludedDirs[];
+    files: raze {[ex;d] .tst.static.findSourcesExcluding[d; ex]}[excludes] each .tst.watch.watchDirs;
     if[0 = count files; :()!()];
     mtimeMap: .tst.watch.statAll .resq.util.pathToString each files;
     files!.tst.watch.fingerprintWith[mtimeMap] each files

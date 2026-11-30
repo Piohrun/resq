@@ -641,6 +641,35 @@
   };
  };
 
+.tst.desc["Config: watchExclude"]{
+ should["accept relative directory names, globs, and relative paths"]{
+  0 musteq count .tst.invalidConfigKeys (enlist `watchExclude)!enlist "node_modules";
+  0 musteq count .tst.invalidConfigKeys (enlist `watchExclude)!enlist ("hdb"; "data/partitions"; "202*");
+  0 musteq count .tst.invalidConfigKeys (enlist `watchExclude)!enlist ();
+  0 musteq count .tst.validateConfig (enlist `watchExclude)!enlist enlist "build/";
+  };
+
+ should["reject absolute paths, traversal segments, and non-strings"]{
+  bad:{[v] `watchExclude in .tst.invalidConfigKeys (enlist `watchExclude)!enlist v};
+  must[bad 42; "a number is not a directory pattern"];
+  must[bad "/abs/path"; "absolute paths are rejected"];
+  must[bad "../escape"; "parent traversal is rejected"];
+  must[bad ("ok"; ""); "empty entry is rejected"];
+  must[bad "a*b*c"; "two stars in one segment exceed q like"];
+  warnings:.tst.validateConfig (enlist `watchExclude)!enlist "/abs";
+  must[any warnings like "watchExclude*"; "the warning names the key: ", .Q.s1 warnings];
+  };
+
+ should["apply normalized exclude entries and default empty"]{
+  `.resq.config.watchExclude mock enlist "before";
+  .tst.applyConfig (enlist `watchExclude)!enlist "./hdb/";
+  .resq.config.watchExclude mustmatch enlist "hdb";
+  .tst.applyConfig (enlist `watchExclude)!enlist ("node_modules"; "data/hdb/");
+  .resq.config.watchExclude mustmatch ("node_modules"; "data/hdb");
+  (count .tst.defaultConfig`watchExclude) musteq 0;
+  };
+ };
+
 ::
 
 .tst.desc["a report format the config cannot mean"]{

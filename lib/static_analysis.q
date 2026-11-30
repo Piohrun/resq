@@ -62,6 +62,10 @@
  }
 
 .tst.static.findSources:{[p]
+  .tst.static.findSourcesExcluding[p; ()]
+ }
+
+.tst.static.findSourcesExcluding:{[p;exclude]
   p: .tst.static.toStr p;
 
   / Accept either a directory or a single q file. The previous implementation
@@ -71,8 +75,11 @@
   ];
 
   if[(count p) and not "/"=last p; p,: "/"];
-  found: .tst.static.symlinksUnder p;
-  .tst.static.findSourcesUnder[first found; last found; 0; p]
+  excludes: $[0=count exclude; (); 10h=type exclude; enlist exclude; -11h=type exclude; enlist string exclude;
+              11h=type exclude; string each exclude; {$[10h=type x;x;string x]} each exclude];
+  excludes: excludes where 0<count each excludes;
+  found: $[count excludes; .tst.static.symlinksUnderExcluding[p; excludes]; .tst.static.symlinksUnder p];
+  .tst.static.findSourcesUnderExcluding[first found; last found; excludes; 0; p; p]
  }
 
 / "a//b" and "a/b" are one path. BSD find prints the first for a root given
@@ -83,27 +90,55 @@
 / `found` is 0b when the search could not run.
 .tst.static.symlinksUnder:{[p] .tst.symlinksUnder p}
 
+/ Same symlink search, pruning excluded basename patterns so find never walks
+/ huge excluded trees (e.g. HDB date partitions or node_modules).
+.tst.static.symlinksUnderExcluding:{[p;excludes]
+  baseNames: excludes where not any each "/" =/: excludes;
+  if[0 = count baseNames; :.tst.static.symlinksUnder p];
+  root: .resq.util.pathToString p;
+  if[(0 < count root) and not "/" = last root; root,: "/"];
+  prune: " -o " sv {"-name ", .resq.util.shellQuote x} each baseNames;
+  cmd: "find ", .resq.util.shellQuote[root], " -mindepth 1 \\( ", prune, " \\) -prune -o -type l -print 2>/dev/null";
+  @[{[c] (1b; `$.tst.static.squeezeSlashes each system c)}; cmd; {[e] (0b; `symbol$())}]
+ }
+
+.tst.static.dirExcluded:{[root;full;name;excludes]
+  if[0 = count excludes; :0b];
+  baseNames: excludes where not any each "/" =/: excludes;
+  if[(count baseNames) and any name like/: baseNames; :1b];
+  relPaths: excludes where any each "/" =/: excludes;
+  if[0 = count relPaths; :0b];
+  rel: $[(count[root] <= count full) and root ~ (count root) # full; (count root) _ full; full];
+  any rel like/: relPaths
+ }
+
 / A linked directory is not descended into, as in test discovery. One that
 / points at an ancestor (`ln -s .. src/loop`) otherwise recurses until the OS
 / gives up, which ended `resq watch` and `resq mutate <dir>` with "Too many
 / levels of symbolic links". When the one search for links could not run, each
 / directory is checked on its own; the depth limit is the backstop for both.
 .tst.static.findSourcesUnder:{[known;links;depth;p]
+  .tst.static.findSourcesUnderExcluding[known; links; (); depth; p; p]
+ }
+
+.tst.static.findSourcesUnderExcluding:{[known;links;excludes;depth;root;p]
   if[depth > 32; :`symbol$()];
   pts: @[key; hsym `$p; {[e] ()}];
   if[() ~ pts; :`symbol$()];
   pts: pts where not (string pts) like ".*";
   if[not count pts; :`symbol$()];
-  raze {[known;links;depth;p;f]
-    full: p, string f;
+  raze {[known;links;excludes;depth;root;p;f]
+    name: string f;
+    full: p, name;
     listing: @[key; hsym `$full; {[e] ()}];
     if[() ~ listing; :`symbol$()];
     itemType: type listing;
     if[(itemType < 0) and full like "*.q"; :enlist `$full];
     if[not itemType = 11h; :`symbol$()];
+    if[.tst.static.dirExcluded[root; full; name; excludes]; :`symbol$()];
     linked: $[known; (`$.tst.static.squeezeSlashes full) in links; .tst.isSymlink full];
-    $[linked; `symbol$(); .tst.static.findSourcesUnder[known; links; depth + 1; full, "/"]]
-  }[known;links;depth;p] each pts
+    $[linked; `symbol$(); .tst.static.findSourcesUnderExcluding[known; links; excludes; depth + 1; root; full, "/"]]
+  }[known;links;excludes;depth;root;p] each pts
  }
 
 .tst.static.findDeps:{[body;selfName]
