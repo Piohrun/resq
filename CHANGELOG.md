@@ -25,6 +25,13 @@ All notable changes to the **resQ** project will be documented in this file.
   commit's. `mutation-report.json` gains `vcs.trackedDirty` and
   `vcs.pathBase`. The fields are additions to report schema 2;
   `manifest.revision` is unchanged.
+- CI runs the q suite on a hosted runner under [peachq](https://peachq.org),
+  an open source q that needs no kdb+ licence (contributed by Ryan Hamilton,
+  #4). Until a licensed runner is enabled it is the only job that runs q
+  code. It is advisory: `continue-on-error` keeps a difference between the
+  engines from failing the commit, and `.github/peachq-quarantine.json`
+  lists the 18 tests that differ under peachq today, with the reason for
+  each. See [CI](docs/CI.md#the-q-suite-without-a-licence-the-peachq-job).
 - `tests/contracts/quickstart-coverage.json` also records the hits of every
   function of the bundled quickstart and its mutation outcomes. The suite
   (`tests/test_quickstart_contract.q`) and `tools/verify_coverage_contract.py`
@@ -106,6 +113,8 @@ All notable changes to the **resQ** project will be documented in this file.
   file. Each is now a `CLI ERROR` naming the commands the option applies to.
 - `resq mutate` exited 0 when a plugin ended q before any mutant ran. The
   launcher's premature-exit guard covers mutation.
+- A test of the quarantine policy read the policy of the run it was part of,
+  so the suite failed when started with `-quarantine-non-blocking`.
 - A gate or a report switch set in `resq.json` was applied a second time
   inside every isolated child: `passOnly` made each child report nothing, and
   `snapshotGate` and `benchmarkGate` judged one file's share, so

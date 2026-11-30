@@ -274,6 +274,35 @@ management; never commit it. See KX's
 Use an immutable runner image or record the q build in job logs. Before upgrading
 q, run the same workflow on the old and new builds and compare the JSON results.
 
+### The q suite without a licence: the peachq job
+
+Until a licensed runner is enabled, no job above runs q code. The `peachq` job
+does, on a GitHub-hosted runner: it installs a pinned build of
+[peachq](https://peachq.org), an open source q, and runs the strict isolated
+suite with it. The job was contributed by peachq's maintainers.
+
+It is advisory. peachq is not kdb+, a few tests differ under it, and the
+licensed lanes remain the qualification. `continue-on-error` keeps the commit
+green whatever the job says, so read it when it fails:
+
+- A test that fails under peachq and is listed in
+  `.github/peachq-quarantine.json` is a known difference between the engines.
+  It runs, is reported, and does not fail the job.
+- A failure that is **not** listed is new. Run the same test with kdb+. If it
+  fails there too, it is a defect in resQ. If it passes, it is a new
+  difference: add an entry with the test's `testId` (from the job's output or
+  a `-json` report), a one-line reason and an expiry date.
+- An entry stops applying when it expires; resQ then treats the test as
+  blocking again. Renew the ones that still differ.
+
+To move to another peachq build, change `version:` in the workflow and
+`identityCodec.qRelease` in the quarantine file together: resQ ignores a
+quarantine file written for another q release.
+
+The job reads no secret and its token is read-only. The setup action is
+pinned by commit; it downloads the build from peachq's GitHub releases and
+checks its SHA-256.
+
 ### Trust boundary
 
 `-isolate` contains test-process failures; it does **not** sandbox test code.

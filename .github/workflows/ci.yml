@@ -66,12 +66,22 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  # Optional: not a required check.
+  # The q suite on a hosted runner, under peachq (https://peachq.org), an open
+  # source q that needs no kdb+ licence. Until a licensed runner is enabled it
+  # is the only job that runs q code, so it is what catches a commit that
+  # breaks resQ outright. It is advisory: peachq is not kdb+, the jobs below
+  # are the qualification lanes, and continue-on-error keeps a difference
+  # between the two engines from turning the commit red.
+  # .github/peachq-quarantine.json lists the tests that differ under peachq,
+  # each with the reason; they run and are reported, and do not fail the job.
+  # A test that fails here and is not in that file is either a real defect or
+  # a new difference: see docs/CI.md for how to tell and how to record one.
   peachq:
-    name: Strict isolated tests, hosted runner (optional)
+    name: q suite under peachq, hosted runner (advisory)
     needs: licence-free
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -79,7 +89,7 @@ jobs:
       - id: pq
         uses: peachq-org/setup-peachq@79cbbe80c40ee7450a2f9bb6db16d64b5b08946c # v1.0.0
         with:
-          version: 0.92.20261116
+          version: 0.92.20261125
           add-to-path: true
           args: -classic
       - shell: bash
