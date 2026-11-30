@@ -357,7 +357,12 @@ setenv[`TMPDIR;.host.beforeCwd];
     .host.write["test_parent.q";("\\l quote.q";".host.retained:.prices.parent.quote;";
         ".prices.parent:42;";.host.ok)];
     r:.resq.run["test_parent.q";opts];
-    .host.check[1=r`exitCode;"ancestor replacement must report a conflict"];
+    / What the application assigned stays, and the run passes: it names the
+    / function among those it could not measure.
+    .host.check[0=r`exitCode;"a namespace the application replaced failed the run: ",r`frameworkError];
+    named:raze {[d] $[(`coverage~d`type) and d[`message] like "Functions of loaded source files were not measured*";
+        d[`data;`functions];()]} each r`diagnostics;
+    .host.check[any named like "*quote.q:1 .prices.parent.quote";"the replaced function is not named"];
     .host.check[42~.prices.parent;"cleanup overwrote a replacement namespace"];
     .host.check[3=.host.retained 2;"callback lost its implementation"];
     .host.expect["test_good.q";()!();0;1];

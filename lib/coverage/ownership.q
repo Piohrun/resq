@@ -1,5 +1,8 @@
 / Live q bindings owned by coverage, in first-install order. Reload replaces an
 / entry in place. A failed restore retains the exact original and wrapper for retry.
+/ A name the program gave another value while it was measured is not a failed
+/ restore: the value is the program's and stays, and the run names the
+/ function among those it could not measure.
 if[not `coverageBlockedValues in key `.tst;.tst.coverageBlockedValues:()!()];
 if[not `coverageLifecycleDiagnostics in key `.tst;.tst.coverageLifecycleDiagnostics:()];
 if[not `coverageLifecycleFailed in key `.tst;.tst.coverageLifecycleFailed:0b];
@@ -69,7 +72,11 @@ if[not `coverageInstallErrors in key `.tst;.tst.coverageInstallErrors:()];
     live:last binding;
     if[name in key .tst.coverageBlockedValues;
         if[live~.tst.coverageBlockedValues name;
-            .tst.coverageInstallProblem[name;`blocked;"foreign/stale wrapper still owns the live definition"];
+            / The value the program assigned in an earlier session is still
+            / there. It is not the source's function and gets no wrapper;
+            / the caller lists the function as not measured.
+            .tst.recordCoverageLifecycle[`install;name;`blocked;
+                "a value assigned in place of the wrapper still holds the name"];
             :.tst._covMissing];
         .tst.coverageBlockedValues _:name];
     if[not name in key .tst.coverageOwners;:live];
@@ -111,7 +118,12 @@ if[not `coverageInstallErrors in key `.tst;.tst.coverageInstallErrors:()];
  };
 
 / Compare the live binding before restoring it. Failed writes keep their
-/ record. An unrelated host replacement stays blocked until it changes again.
+/ record. A value the program assigned in the wrapper's place is left where it
+/ is and stays blocked until it changes again: it is never wrapped as if it
+/ were the source's function. That is not an error of the run. A test file
+/ that stubs a function of the source it loaded, or an application that binds
+/ its handlers when it starts, ended every coverage run with a restoration
+/ error while the same run without coverage passed.
 .tst.restoreCoverageOne:{[assign;name]
     owner:.tst.coverageOwners name;
     binding:.tst.coverageBinding name;
@@ -120,8 +132,8 @@ if[not `coverageInstallErrors in key `.tst;.tst.coverageInstallErrors:()];
         if[.tst.coverageAncestorReplaced name;
             .tst.coverageOwners _:name;
             message:"ancestor was replaced; foreign value left untouched";
-            .tst.recordCoverageLifecycle[`restore;name;`ownership_conflict;message];
-            :message]];
+            .tst.recordCoverageLifecycle[`restore;name;`replaced;message];
+            :""]];
     if[(not first binding) or live~owner`wrapper;
         assigned:assign[name;owner`original];
         if[not assigned`ok;
@@ -137,8 +149,20 @@ if[not `coverageInstallErrors in key `.tst;.tst.coverageInstallErrors:()];
         :""];
     .tst.coverageBlockName[name;live];
     message:"live definition is not the owned wrapper; foreign value left untouched";
-    .tst.recordCoverageLifecycle[`restore;name;`ownership_conflict;message];
-    message
+    .tst.recordCoverageLifecycle[`restore;name;`replaced;message];
+    ""
+ };
+
+/ Whether a name coverage wrapped now holds something else: the program
+/ assigned it, or replaced a namespace above it. A name that was deleted is
+/ not replaced; its original is put back when coverage stops.
+.tst.coverageReplaced:{[name]
+    if[not name in key .tst.coverageOwners;:0b];
+    binding:.tst.coverageBinding name;
+    if[not first binding;:.tst.coverageAncestorReplaced name];
+    owner:.tst.coverageOwners name;
+    live:last binding;
+    not (live~owner`wrapper) or live~owner`original
  };
 
 .tst.restoreCoverageOwners:{[assign]

@@ -24,6 +24,18 @@ All notable changes to the **resQ** project will be documented in this file.
     partition variable and `sym` kept the fixture's values. What a load
     defines or replaces is now found by comparing the namespace before and
     after it, and is removed or put back with the fixture.
+- A coverage run passes when a test file or the application replaces a
+  function of a source file while it is measured: a stub assigned after
+  `\l src/app.q`, or handlers an application binds when it starts. The value
+  stays where the program put it, its calls are not counted, and the run
+  lists the function with those it could not measure (`was replaced while it
+  was measured`). This ended the run with `Coverage restoration failed: live
+  definition is not the owned wrapper`, an error only a coverage run had. A
+  namespace replaced above a wrapped function is handled the same way, and a
+  value still in place at the next coverage session of the process is listed
+  as not measured instead of failing `initCoverage`. A name that cannot be
+  assigned during restoration is still an error, with the original kept for
+  retry.
 - Statement and branch probes reach functions that kept an entry probe only,
   with the warning `has no statement probes; its lines are not counted`:
   - a function whose parameter list closes on a later line than it opens

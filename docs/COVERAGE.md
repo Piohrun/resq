@@ -137,9 +137,27 @@ statement-instrumentation counts. Recursion is not such a use, whether direct
 (`.z.s[x-1]`) or through an iterator (`.z.s each x`, `.z.s'[x;y]`); those
 functions are measured in full.
 
-If the application replaces a wrapped function or its parent namespace, resQ
-preserves the replacement and reports a coverage error. When restoring an
-owned wrapper fails, its original remains available for retry. Embedded runs
+A test file may stub a function of the source it loaded (`.app.send:{[x]
+`stubbed}` after `\l src/app.q`), and an application may bind its handlers
+when it starts. When a wrapped function, or a namespace above it, is given
+another value while it is measured, resQ leaves that value where it is: it is
+the program's. Calls to it are not calls to the source function and are not
+counted, and the run lists the function with the others it could not measure:
+
+```text
+  src/app.q:2 .app.send was replaced while it was measured; calls to the replacement are not counted: a test or the application assigned the name after the file was loaded
+```
+
+This is a warning, and the gates decide whether the run fails; without
+coverage the same run passes. A function a test assigns inside a suite is put
+back by the suite's own cleanup and is measured again afterwards; prefer
+`mock`, which restores after the test. A value left in place is never wrapped
+as if it were the source's function: a later coverage session in the same
+process, such as the next cycle of `resq watch`, lists it as not measured
+until loading the source defines the function again.
+
+When restoring an owned wrapper fails because the name cannot be assigned,
+its original remains available for retry. Embedded runs
 retry with native q assignment before restoring host state. If that write also
 fails, `.resq.run` reports pending restoration on the next call. After fixing
 the cause, load `lib/coverage.q` with `.resq.require` if it was loaded only

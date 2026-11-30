@@ -345,6 +345,8 @@
     lines:{[row]
         what:$[`entry~row`missing;
             "has no entry probe and counts as not covered";
+            `replaced~row`missing;
+            "was replaced while it was measured; calls to the replacement are not counted";
             "has no statement probes; its lines are not counted"];
         "  ",(.tst.repoRelativePath string row`file),":",string[row`line]," ",string[row`name]," ",what,
             $[count row`reason;": ",row`reason;""]

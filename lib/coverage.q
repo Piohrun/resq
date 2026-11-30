@@ -79,7 +79,7 @@ if[not `coverageParseFailed in key `.tst;.tst.coverageParseFailed:0b];
     ".tst.recordCoverageContextMetric";".tst.recordCoverageContextMetricKey";
     ".tst.coverageMetricKey";".tst.coverageAssign";".tst.nativeCoverageAssign";".tst.safeValue";
     ".tst.recordCoverageLifecycle";".tst.coverageBinding";".tst.coverageInstallOriginal";".tst.coverageInstallProblem";".tst.coverageBlockName";
-    ".tst.installCoverageWrapper";".tst.restoreCoverageOne";".tst.restoreCoverageOwners";".tst.coverageAncestorReplaced";
+    ".tst.installCoverageWrapper";".tst.restoreCoverageOne";".tst.restoreCoverageOwners";".tst.coverageAncestorReplaced";".tst.coverageReplaced";
     ".tst.ensureCoverageContext";".tst.coverageCurrentContext";".tst.coverageContextMeta";
     ".tst.recordExecutionFast";".tst.recordExecutionSafe";
     ".tst.covLFast";".tst.covLSafe";".tst.covSFast";".tst.covSSafe";
@@ -614,6 +614,8 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
             :()]];
     .tst.coverageNoteUnmeasured[file;name;$[name in .tst.coverageSkipNames;
         "resQ does not measure its own coverage helpers";
+        name in key .tst.coverageBlockedValues;
+        "a value assigned in its place during an earlier run still holds the name";
         "another definition took this name while it was being measured"]];
  };
 
@@ -622,7 +624,8 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
 
 / The functions of loaded files a run could not measure, one row each with
 / what is missing (`entry: no probe at all; `statements: an entry probe and
-/ no statement probes) and why.
+/ no statement probes; `replaced: the program gave the name another value,
+/ whose calls are not this function's) and why.
 .tst.coverageUnmeasuredRows:{[]
     stmtMode:1b~@[get;`.tst.coverageStatements;0b];
     raze {[stmtMode;file]
@@ -635,11 +638,13 @@ if[not `coverageRecording in key `.tst;.tst.coverageRecording:0b];
         raze {[stmtMode;file;installed;measured;reasons;row]
             name:row`name;
             missing:$[not name in installed;`entry;
+                .tst.coverageReplaced name;`replaced;
                 stmtMode and (not .tst.coverageIsEntryOnly[file;name]) and not name in measured;`statements;
                 `];
             if[null missing;:()];
-            enlist `file`line`name`missing`reason!(
-                file;"j"$row`line;name;missing;$[name in key reasons;reasons name;""])
+            reason:$[`replaced~missing;"a test or the application assigned the name after the file was loaded";
+                name in key reasons;reasons name;""];
+            enlist `file`line`name`missing`reason!(file;"j"$row`line;name;missing;reason)
           }[stmtMode;file;installed;measured;reasons] each rows
       }[stmtMode] each .tst.coverageLoadedFiles
  };

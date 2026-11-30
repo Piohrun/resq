@@ -75,25 +75,42 @@ system "l ",.tst.testState.coverageLifecycle.src;
         `error mustin statuses;
         .tst.stopCoverage[];
 
-        / A foreign replacement is never overwritten or blessed as an original.
-        / It remains blocked until loading the source produces a different value.
+        / A value the program assigned in a wrapper's place is never
+        / overwritten or blessed as an original, and it is not an error of
+        / the session: a test file may stub a function of the source it
+        / loaded. It stays blocked until loading the source gives the name
+        / another value.
         .tst.initCoverage enlist src;
         delete a from `.covcycle;
         `.covcycle.b set {[x]x+100};
         `.covcycle.c set `resqCovMissing;
-        ownershipErr:@[.tst.stopCoverage;();{[e]e}];
-        must[0<count ss[.tst.toString ownershipErr;"foreign value left untouched"];
-             "ownership conflict must fail closed"];
+        (.tst.coverageReplaced each `.covcycle.a`.covcycle.b`.covcycle.c) mustmatch 011b;
+        replaced:.tst.coverageUnmeasuredRows[];
+        (exec name from replaced where missing=`replaced) mustmatch `.covcycle.b`.covcycle.c;
+        (.tst.stopCoverage[]) musteq 1b;
         must[original~.covcycle.a;"deleting an owned name should restore the original"];
         .covcycle.b[1] musteq 101;
         (get `.covcycle.c) musteq `resqCovMissing;
         must[all `.covcycle.b`.covcycle.c in key .tst.coverageBlockedValues;
              "both foreign values must remain blocked"];
-        mustthrow["*foreign/stale wrapper still owns the live definition";
-            (.tst.initCoverage;enlist src)];
+        (count .tst.coverageOwners) musteq 0;
+        restored:.tst.eventRows .tst.coverageLifecycleDiagnostics;
+        (asc {x`name} each restored where {(x[`phase]~`restore) and x[`status]~`replaced} each restored)
+            mustmatch (".covcycle.b";".covcycle.c");
+        / The next session leaves both alone and names them as not measured.
+        .tst.initCoverage enlist src;
+        .covcycle.b[1] musteq 101;
+        (get `.covcycle.c) musteq `resqCovMissing;
+        must[not any `.covcycle.b`.covcycle.c in key .tst.coverageOwners;"neither is wrapped"];
+        unmeasured:.tst.coverageUnmeasuredRows[];
+        (exec name from unmeasured where missing=`entry) mustmatch `.covcycle.b`.covcycle.c;
+        must[all (exec reason from unmeasured) like "a value assigned in its place during an earlier run*";
+            "the reason says where the value came from"];
+        (.tst.stopCoverage[]) musteq 1b;
         system "l ",src;
         .tst.initCoverage enlist src;
         .covcycle.b[1] musteq 3;
+        (count .tst.coverageUnmeasuredRows[]) musteq 0;
         .tst.stopCoverage[];
     };
 
@@ -200,7 +217,7 @@ system "l ",.tst.testState.coverageLifecycle.src;
         .resq.util.loadQFile path;
         (key .tst.coverageOwners) mustmatch reverse names;
         `.covmigration.b set `resqCovMissing;
-        mustthrow["*foreign value left untouched*";(.tst.stopCoverage;())];
+        (.tst.stopCoverage[]) musteq 1b;
         must[.covmigration.a~originals first names;"restore the exact legacy original"];
         .covmigration.b musteq `resqCovMissing;
         (count .tst.coverageOwners) musteq 0;

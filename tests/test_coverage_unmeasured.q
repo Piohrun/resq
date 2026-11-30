@@ -61,6 +61,55 @@
     (first[diagnostic]`severity) mustmatch "warning";
   };
 
+  should["pass when a test file or the application replaces a function, and name it"]{
+    dir:.tst.testState.unmeasured.project[];
+    (hsym `$dir,"/src/app.q") 0: (
+        ".app.price:{[x] x * 2};";
+        ".app.send:{[x] `sent};";
+        ".app.handler:{[x] `placeholder};";
+        "/ An application that binds its handlers when it starts.";
+        ".app.start:{[] .app.handler:{[x] `real}; };";
+        ".app.audit:{[x] `audited};");
+    / A stub for the whole file in place of a mock in each test, and a start
+    / at load time. Without coverage this run passes; with it, both names no
+    / longer held their wrappers at the end, and that was a restoration error.
+    (hsym `$dir,"/tests/test_app.q") 0: (
+        "\\l src/app.q";
+        ".app.send:{[x] `stubbed};";
+        ".app.start[];";
+        ".tst.desc[\"a\"]{";
+        "  should[\"uses the stub and the handler\"]{";
+        "    .app.price[2] musteq 4; .app.send[1] musteq `stubbed; .app.handler[1] musteq `real;";
+        "  };";
+        "  should[\"assigns a function in a test\"]{";
+        "    .app.audit:{[x] `skipped};";
+        "    .app.audit[1] musteq `skipped;";
+        "  };";" };";
+        ".tst.desc[\"b\"]{";
+        "  should[\"finds the function a test assigned measured again\"]{ .app.audit[1] musteq `audited; };";
+        " };");
+    got:.tst.testState.unmeasured.cover[dir;"-cov-statements"];
+    out:got 1;
+    must[0=got 0;"\n" sv out];
+    must[not any out like "*Coverage restoration failed*";"a replaced function is not a failed restore"];
+    must[any out like "WARNING: coverage could not measure 2 functions of the source files this run loaded.";
+        "\n" sv out];
+    / One line holds every fragment; like does not take several wildcards.
+    said:{[out;fragments] any {[fragments;line] all {[line;f] 0<count ss[line;f]}[line] each fragments}[fragments] each out}[out];
+    replaced:" was replaced while it was measured; calls to the replacement are not counted: a test or the application assigned the name after the file was loaded";
+    must[said ("src/app.q:2 .app.send";replaced);"the stubbed function is named"];
+    must[said ("src/app.q:3 .app.handler";replaced);"the handler bound at start is named"];
+    / The suite's own cleanup put back what a test assigned: it is measured.
+    must[not said enlist ".app.audit was replaced";"a function a test assigned is back for the next suite"];
+    fns:{(`$x[;`name])!x} raze {x`functions} each (.j.k raze read0 hsym `$dir,"/out/coverage.json")`files;
+    (fns[`.app.price`.app.send`.app.handler`.app.start`.app.audit;`hits]) mustmatch 1 0 0 1 1f;
+
+    / The gates decide: the two replaced functions were never run.
+    gated:.tst.testState.unmeasured.cover[dir;"-cov-min 100"];
+    (gated 0) musteq 1;
+    must[any (gated 1) like "*is below required minimum 100%*";"\n" sv gated 1];
+  };
+
   should["say nothing when every function of every loaded file is measured"]{
     dir:.tst.testState.unmeasured.project[];
     (hsym `$dir,"/src/app.q") 0: (
