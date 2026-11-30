@@ -122,6 +122,10 @@ REQUIRED_CONTRACT_TESTS = {
     "drop a failure whose file is gone, also on a run that selected tests",
     "leave a load whose line ends inside a string as it is written",
     "skip excluded directories during watch scanning",
+    # 2.6.1
+    "isolate two files loading the same database under -root-load and restore metadata after cd back",
+    "name a source a link brings in from outside the project by the project's path",
+    "not walk a linked directory below one that only find would leave out",
 }
 
 

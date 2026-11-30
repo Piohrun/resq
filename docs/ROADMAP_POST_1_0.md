@@ -360,9 +360,28 @@ following checked-in contracts; the final release gate invokes all of them:
   exact candidate evidence; the certification commit is requalified before the
   annotated tag is pushed.
 - [ ] Find out why the release gate's signal-cleanup step timed out once: it
-  passed in every one of more than two hundred later attempts.
+  passed in every one of more than two hundred later attempts. The wrappers
+  of pooled children ignored INT, which 2.6.1 fixes and which may have been
+  the cause; the timeout has not been reproduced before or since.
 - [ ] Undo a mock made at the top of a test file when that file's suites are
   done instead of before they run, or refuse it with a message.
+
+## 2.6.1 — double-colon functions, root-load databases and links
+
+- [x] List the functions assigned with `::` that 2.6.0 took for views.
+- [x] Under `-root-load`, keep each test file's database to that file, and
+  undo in root what a file did before its load was cut short.
+- [x] Count a call through a chained name across namespaces and lines; apply
+  `-cov-exclude` through a link; name a linked source by the file it is, and
+  by the project's path when the link leads out of the project.
+- [x] Match a `watchExclude` path part by part, and let `find` prune only
+  what the scan leaves out.
+- [x] Send TERM to the wrappers of pooled children on INT and QUIT.
+- [ ] Complete the clean-clone v2.6.1 release qualification.
+- [ ] Accept `--source` more than once, or refuse it: the last one given
+  replaces the others without a word.
+- [ ] Keep the bare names of a source file in the test file's namespace
+  after the source returns to root with `\d .`.
 
 ## Post-2.0 ecosystem ideas — not implemented
 
