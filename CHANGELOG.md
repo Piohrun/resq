@@ -59,6 +59,9 @@ All notable changes to the **resQ** project will be documented in this file.
 - `name::{...}` as a statement of its own (a view, which q keeps in root) and
   `f:{...}` inside a table or dictionary literal (a column) are not listed as
   functions. Each was reported as never defined and counted as not covered.
+- A call through either name of a function bound to two at once
+  (`f:g:{...}`) is counted. Only the inner name had the wrapper, so a function
+  called by its outer name read as not covered.
 - `-last-failed` forgets a failure whose file was deleted at the first run
   that finds the file gone. A run with `-last-failed`, `-only` or a tag
   filter kept the entry, and every later `-last-failed` run announced a

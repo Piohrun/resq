@@ -319,6 +319,36 @@
     ((got 2)`statementInstrumentationPercent) musteq 100f;
   };
 
+  should["count a call through either name of a function bound to two at once"]{
+    dir:.tst.testState.sourceText.project[];
+    / `f:g:{...}` is listed under the inner name, which got the wrapper. A
+    / call through the outer one ran the same code without it: a function
+    / called only by its outer name read as not covered.
+    (hsym `$dir,"/src/chain.q") 0: (
+        "rootA:rootB:rootC:{[x] x + 10};";
+        ".abs.one:.abs.two:{[x] x - 1};";
+        "later:1; pairA:pairB:{[x] x};";
+        "\\d .n";
+        "first1:second1:{[x] x * 2};";
+        "plain:{[x] x + 1};";
+        "\\d .");
+    (hsym `$dir,"/tests/test_chain.q") 0: (
+        "\\l src/chain.q";
+        ".tst.desc[\"chain\"]{should[\"call through each name\"]{";
+        "  .n.plain[1] musteq 2; .n.first1[2] musteq 4; .n.second1[2] musteq 4; .n.first1[3] musteq 6;";
+        "  rootA[1] musteq 11; rootB[1] musteq 11; rootC[1] musteq 11;";
+        "  .abs.one[1] musteq 0; .abs.two[1] musteq 0; pairA[1] musteq 1;";
+        " }};");
+    got:.tst.testState.sourceText.cover[dir;"-cov-statements -cov-min 100"];
+    must[0=got 0;"\n" sv read0 hsym `$dir,"/output"];
+    fns:got 1;
+    / One function for each lambda, with the calls of all its names.
+    (asc key fns) mustmatch asc `rootC`.abs.two`pairB`.n.second1`.n.plain;
+    (fns[`rootC`.abs.two`pairB`.n.second1`.n.plain;`hits]) mustmatch 3 2 1 3 1f;
+    / The same run without coverage leaves every name as the file defined it.
+    (.tst.testState.sourceText.exit[dir;"test tests -outDir plain"]) musteq 0;
+  };
+
   should["probe a conditional that has comments between its arguments"]{
     dir:.tst.testState.sourceText.project[];
     (hsym `$dir,"/src/grade.q") 0: (

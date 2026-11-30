@@ -91,6 +91,9 @@ the line below its name, and with statements that start with a string.
 a table or dictionary literal names a column: neither is listed as a
 function.
 
+A function bound to two names at once (`f:g:{...}`) is one function, listed
+under the inner name; a call through either name counts for it.
+
 A source file is one file by whatever path it is loaded. A test that loads
 `srclink/calc.q` through a linked directory, or a link to the file, adds to
 the counts of `src/calc.q`.
@@ -573,9 +576,6 @@ site instrumentation; there is deliberately no branch equivalent of
   long for that gets compact probes, which share a handful, so its length
   does not matter. One that holds more than about 220 constants of its own
   has no room for either kind. The run names each such function.
-- **A function bound to two names at once** (`f:g:{...}`) is measured under
-  the inner name. Calls through the outer one run the same code without its
-  probe and are not counted.
 - **A function that compares `.z.s` with its own name** gets a different
   answer under coverage: the name holds the wrapper, `.z.s` the function.
 - **Multi-threaded `peach` (`-s N`)** — kdb+ forbids updating globals from secondary threads (`'noupdate`). When `system "s"` is positive, resQ automatically switches its coverage probes to thread-safe mode so `peach` workloads run without crashing, while skipping probe counter updates on secondary threads. Main-thread hits remain accurate; run `resq cover` without `-s` (single-threaded) for complete hit accounting across `peach` bodies.

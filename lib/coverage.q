@@ -81,7 +81,7 @@ if[not `coverageParseFailed in key `.tst;.tst.coverageParseFailed:0b];
     ".tst.coverageMetricKey";".tst.coverageAssign";".tst.nativeCoverageAssign";".tst.safeValue";
     ".tst.recordCoverageLifecycle";".tst.coverageBinding";".tst.coverageInstallOriginal";".tst.coverageInstallProblem";".tst.coverageBlockName";
     ".tst.covBindingName";".tst.coverageBindingNamespace";".tst.installCoverageWrapper";".tst.restoreCoverageOne";".tst.restoreCoverageOwners";".tst.coverageAncestorReplaced";".tst.coverageReplaced";
-    ".tst.coverageRecordBinding";".tst.coverageBindingsFor";".tst.coverageCanonicalPath";
+    ".tst.coverageRecordBinding";".tst.coverageBindingsFor";".tst.coverageCanonicalPath";".tst.coverageWrapAliases";
     ".tst.ensureCoverageContext";".tst.coverageCurrentContext";".tst.coverageContextMeta";
     ".tst.recordExecutionFast";".tst.recordExecutionSafe";
     ".tst.covLFast";".tst.covLSafe";".tst.covSFast";".tst.covSSafe";
@@ -855,7 +855,8 @@ if[not `coverageRewrapping in key `.tst;.tst.coverageRewrapping:0b];
     / callback (`{[x]}`) made the line gate refuse the run as partial.
     if[probing and .tst.covBodyIsEmpty row`text;
         .tst.coverageMarkEntryOnly[file;name];
-        .tst.wrapCoverageBody[name;file;original;original];
+        if[.tst.wrapCoverageBody[name;file;original;original];
+            .tst.coverageWrapAliases[name;original;source`lines;row]];
         :()];
     if[probing;
         lines:.tst.coverageDefinitionLines[source`lines;row];
@@ -864,6 +865,7 @@ if[not `coverageRewrapping in key `.tst;.tst.coverageRewrapping:0b];
             {[e] .tst.covRefuse "rewriting it signalled ",.tst.toString e}]];
     body:$[plan~(::);original;plan`body];
     installed:.tst.wrapCoverageBody[name;file;original;body];
+    if[installed;.tst.coverageWrapAliases[name;original;source`lines;row]];
     if[installed and probing and plan~(::);
         .tst.coverageNoteUnmeasured[file;name;.tst.covLastRefusal]];
     if[(not installed) or plan~(::);:()];
@@ -872,6 +874,34 @@ if[not `coverageRewrapping in key `.tst;.tst.coverageRewrapping:0b];
         measured:$[file in key .tst.stmtInstrumented;.tst.stmtInstrumented file;`symbol$()];
         .tst.stmtInstrumented[file]:distinct measured,name];
     ::
+ };
+
+/ `f:g:{...}` binds one function to two names. The inventory lists it under
+/ the inner one, which gets the wrapper; a call through the outer name ran
+/ the same code without it and was not counted. Each outer name that still
+/ holds that function gets the same wrapper, and its calls count for the
+/ function. Read from the text before the lambda on its own line.
+.tst.coverageWrapAliases:{[name;original;lines;row]
+    if[(row[`line]<1) or row[`line]>count lines;:()];
+    text:(row[`col]-1)#lines row[`line]-1;
+    text:(1+(-1)^last where text=";") _ text;
+    names:{.tst.qlex.lstrip .tst.qlex.rstrip x} each ":" vs text;
+    names:names where 0<count each names;
+    if[(2>count names) or not all .tst.static.validFunctionName each names;:()];
+    inner:last names;
+    full:string name;
+    / The namespace the file gives a bare name, from the inner one.
+    ns:$["."=first inner;"";
+         (full like "*.",inner) and (count full)>1+count inner;(neg 1+count inner) _ full;
+         ""];
+    if[("."=first inner) and not full~inner;:()];
+    wrapper:last .tst.coverageBinding .tst.covBindingName name;
+    {[ns;original;wrapper;outer]
+        target:`$$[("."=first outer) or 0=count ns;outer;ns,".",outer];
+        held:.tst.coverageBinding .tst.covBindingName target;
+        if[(first held) and original~last held;
+            .tst.installCoverageWrapper[target;original;wrapper]];
+      }[ns;original;wrapper] each -1 _ names;
  };
 
 / Build a per-line active-namespace vector from a file's `\d <ns>` and top-level
