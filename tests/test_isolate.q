@@ -1139,7 +1139,7 @@
  };
 
 .tst.desc["non-short-circuiting dict guards stay safe on non-dict inputs"]{
-  should["handle scalar JSON in decodeReport, non-dict cleanup context, coverage model, describe entries, and flake state"]{
+  should["handle scalar JSON in decodeReport, non-dict cleanup context, describe entries, and flake state"]{
     d1: .tst.isolate.decodeReport enlist "42";
     (d1`valid) musteq 0b;
     (d1`error) mustmatch "JSON report missing tests";
@@ -1148,18 +1148,15 @@
     `.tst.app.cleanupErrors mock ();
     .tst.recordCleanupError[`afterEach; "boom"] mustmatch "boom";
     (count .tst.app.cleanupErrors) musteq 1;
+    .tst.restore[];
 
     `.tst.app.results mock (42; `title`expectations!(`ok; (99; `desc`code!("one";{}))));
     mustnotthrow[(); {.tst.describeReport ()}];
-
-    `.tst.coverageEnabled mock 1b;
-    `.tst.lastCoverageModel mock ();
-    `.tst.coverageModel mock {[] `files`summary!(() ; ()!())};
-    m: .tst.coverageReportModel[];
-    must[`files in key m; "coverageReportModel falls back when lastCoverageModel is non-dict"];
+    .tst.restore[];
 
     `.resq.state.results mock enlist `suite`desc`result`quarantine!(`s;`d;`pass;42);
     fm: .tst.flakeMetadata[];
+    .tst.restore[];
     must[99h = type fm; "flakeMetadata handles non-dict quarantine field"];
   };
  };

@@ -1688,4 +1688,13 @@
              "peach coverage child failed (",string[exitCode],"): ",
              "\n" sv output];
     };
+
+    should["fall back cleanly in coverageReportModel when lastCoverageModel is non-dict"]{
+        `.tst.coverageEnabled mock 1b;
+        `.tst.lastCoverageModel mock ();
+        `.tst.coverageModel mock {[] `files`summary!((); ()!())};
+        m: .tst.coverageReportModel[];
+        .tst.restore[];
+        must[`files in key m; "coverageReportModel must not throw 'type on non-dict lastCoverageModel"];
+    };
  };
