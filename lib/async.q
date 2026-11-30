@@ -2,11 +2,23 @@
 
 / Async Utilities
 
-/ More efficient sleep that doesn't fork a process
-/ @param ms (int) millseconds
+/ Lazy check for fractional-second `sleep` support (GNU/macOS/BusyBox).
+/ Probed only when a wait >= 20ms is requested so module load forks nothing.
+sleepFractional: `unknown;
+
+/ Sleep for `ms` milliseconds. Short waits (< 20ms) spin in-process to avoid
+/ fork latency; longer waits yield the CPU via host `sleep` instead of pinning
+/ a core at 100%, with a final timestamp check so we never wake early.
 sleep:{[ms]
-    start: .z.p;
-    limit: start + `long$ms * 1000000;
+    if[(null ms) or ms <= 0; :()];
+    ms: "j"$ms;
+    limit: .z.p + ms * 1000000;
+    if[ms >= 20;
+        if[`unknown ~ .tst.sleepFractional;
+            .tst.sleepFractional: 1b ~ @[{system "sleep 0.001"; 1b}; ::; {0b}]];
+        if[1b ~ .tst.sleepFractional;
+            secs: string[ms div 1000], ".", -3#"000", string ms mod 1000;
+            @[system; "sleep ", secs; {[e] ()}]]];
     while[.z.p < limit; ];
  }
 

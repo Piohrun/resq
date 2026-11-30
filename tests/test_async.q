@@ -56,6 +56,17 @@
   calls: .tst.getCallbackCalls[`testCallback];
   count[calls] musteq 2;
   };
+ should["handle zero, negative, short, and yielding sleep intervals"]{
+  .tst.sleep 0;
+  .tst.sleep -10;
+  .tst.sleep 0N;
+  tShort: .z.p;
+  .tst.sleep 5;
+  must[(.z.p - tShort) >= 5000000; "short sleep must honor minimum duration"];
+  tYield: .z.p;
+  .tst.sleep 40;
+  must[(.z.p - tYield) >= 40000000; "yielding sleep must not wake early"];
+  };
  };
 
 ::
