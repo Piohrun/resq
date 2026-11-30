@@ -88,12 +88,18 @@ Cleanup failures are returned as failed results; they do not become success
 just because the assertions passed.
 
 Afterward resQ restores the caller's `.tst`, `.resq`, and `.utl` namespace state,
-working directory, current q namespace, timer interval, and these callbacks,
-including removal of callbacks that were originally undefined:
+working directory, current q namespace, and every `.z` name a program may
+assign, including removal of one that was originally undefined:
 
 ```
-.z.ts .z.pg .z.ps .z.pc .z.po .z.ph .z.pp .z.ws .z.exit
+.z.ts .z.pg .z.ps .z.po .z.pc .z.ph .z.pp .z.pm .z.ac .z.pw .z.pi .z.pq .z.pd
+.z.ws .z.wo .z.wc .z.bm .z.vs .z.zd .z.ex .z.ey .z.exit
 ```
+
+It also puts back the session settings q reports through the command that
+sets them: `\t`, `\P`, `\c`, `\C`, `\e`, `\g`, `\o`, `\p`, `\s`, `\T`, `\W` and
+`\z`. The same names and settings are restored after each suite of any run,
+with a warning that names what the suite changed.
 
 The host timer is suspended during setup; tests can change it themselves.
 Host fixtures and queued cleanup tasks are preserved without executing them.

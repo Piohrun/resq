@@ -439,14 +439,45 @@
 / the next one. Only .z.ts used to be watched, and it was "restored" to the
 / identity function when it had not been set at all, which leaves a timer
 / handler installed.
-.tst.suiteHandlerNames: `.z.ts`.z.pg`.z.ps`.z.po`.z.pc`.z.ph`.z.pp`.z.pw`.z.pi`.z.ws`.z.wo`.z.wc`.z.bm`.z.vs`.z.zd`.z.exit;
+/ Every name in .z that q reads and a program may assign: the message, HTTP,
+/ websocket and timer callbacks, the peach handles and the debugger's pair.
+/ tests/test_process_state.q holds this list to what q accepts.
+.tst.suiteHandlerNames: `.z.ts`.z.pg`.z.ps`.z.po`.z.pc`.z.ph`.z.pp`.z.pm`.z.ac`.z.pw`.z.pi`.z.pq`.z.pd,
+    `.z.ws`.z.wo`.z.wc`.z.bm`.z.vs`.z.zd`.z.ex`.z.ey`.z.exit;
+
+/ The session settings q reports back through the system command that sets
+/ them: its letter and how a warning names it. One that this q does not
+/ report reads as (::) before and after, and is left alone. A listening
+/ port (\p) a suite leaves open is also a descriptor, which the handle check
+/ reports as a cleanup error before the port is closed here. The random seed
+/ (\S) is left out: q reports the seed it was given, and setting that again
+/ would restart the sequence.
+.tst.suiteSettings: flip `command`shown!flip (
+    ("t"; "timer (\\t)");
+    ("P"; "display precision (\\P)");
+    ("c"; "console size (\\c)");
+    ("C"; "HTTP display size (\\C)");
+    ("e"; "error trap mode (\\e)");
+    ("g"; "garbage collection mode (\\g)");
+    ("o"; "UTC offset (\\o)");
+    ("p"; "listening port (\\p)");
+    ("s"; "number of secondary threads (\\s)");
+    ("T"; "client query timeout (\\T)");
+    ("W"; "week offset (\\W)");
+    ("z"; "date parsing order (\\z)"));
 
 .tst.handlerState:{[name] @[{[n] (1b; get n)}; name; {[e] (0b; ::)}]};
 
+.tst.settingState:{[command] @[system; enlist command; {[e] (::)}]};
+
+/ The argument that sets a value q reported. An unset UTC offset reads as a
+/ null, and string gives an empty text for it.
+.tst.settingArgument:{[state] " " sv {$[null x; "0N"; string x]} each (), state};
+
 .tst.captureProcessState:{[]
-    `handlers`timer`precision`console!(
+    `handlers`settings!(
         .tst.suiteHandlerNames!.tst.handlerState each .tst.suiteHandlerNames;
-        system "t"; system "P"; system "c")
+        .tst.suiteSettings[`command]!.tst.settingState each .tst.suiteSettings`command)
  };
 
 .tst.restoreProcessState:{[specTitle;orig]
@@ -462,14 +493,23 @@
         {[name;state]
             / Put back the handler that was there, or unset one that was not.
             $[first state; name set last state; @[system; "x ", string name; {[e] ::}]];
-        }'[names changed; was changed]];
-    settings: (`timer; "t"; "timer (\\t)"; `precision; "P"; "display precision (\\P)"; `console; "c"; "console size (\\c)");
+        }'[names changed; was changed];
+        left: (names changed) where not (was changed) ~' .tst.handlerState each names changed;
+        if[count left;
+            .tst.recordCleanupError[`resource;
+                "could not restore ", (", " sv string left), " after suite '", .tst.toString[specTitle], "'"]]];
     {[specTitle;orig;setting]
-        current: system setting 1;
-        if[current ~ orig setting 0; :()];
-        -1 "WARNING: Test Suite '", .tst.toString[specTitle], "' changed the ", (setting 2), ". Restoring.";
-        system (setting 1), " ", " " sv string (), orig setting 0;
-    }[specTitle;orig] each 3 cut settings;
+        command: setting`command;
+        was: orig[`settings] command;
+        if[was ~ .tst.settingState command; :()];
+        -1 "WARNING: Test Suite '", .tst.toString[specTitle], "' changed the ", (setting`shown), ". Restoring.";
+        / One setting that q refuses must not keep the others from going back.
+        failed: @[{[text] system text; ""}; command, " ", .tst.settingArgument was; {[e] "'", e}];
+        if[(count failed) or not was ~ .tst.settingState command;
+            .tst.recordCleanupError[`resource;
+                "could not restore the ", (setting`shown), " after suite '", .tst.toString[specTitle], "'",
+                $[count failed; ": ", failed; ""]]];
+    }[specTitle;orig] each .tst.suiteSettings;
  };
 
 .tst.finalizeSpecResources:{[specTitle;origResources;origTs]

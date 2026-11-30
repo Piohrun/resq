@@ -4,7 +4,17 @@ All notable changes to the **resQ** project will be documented in this file.
 
 ## [Unreleased]
 
-No unreleased changes.
+### Fixed
+
+- What a suite changes in the q process is put back before the next suite,
+  for every `.z` name a program may assign and every session setting q
+  reports back. The lists were shorter than what q offers: `.z.ac`, `.z.pm`,
+  `.z.pq`, `.z.pd`, `.z.ex` and `.z.ey`, and the settings `\C`, `\e`, `\g`,
+  `\o`, `\s`, `\T`, `\W` and `\z`, stayed as one test file left them for the
+  next file and for the host of an embedded run. A port a suite leaves
+  listening still fails the run, and is now closed for the suites after it.
+  A handler or setting that cannot be put back is a cleanup error instead of
+  a silent difference.
 
 ## [2.5.0] - 2026-11-30 - Coverage, Verdicts and Settings
 
