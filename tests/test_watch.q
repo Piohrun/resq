@@ -722,14 +722,22 @@
   };
   should["skip excluded directories during watch scanning"]{
     root: .resq.util.tempRoot[], "/resq_watch_excl_", string[.z.i], "_", string `long$.z.p;
-    .resq.util.ensureDir each (root, "/src"; root, "/hdb/2026.01.01"; root, "/data/archive"; root, "/data/live");
+    .resq.util.ensureDir each (root, "/src"; root, "/hdb/2026.01.01"; root, "/data/archive"; root, "/data/live"; root, "/2026/hdb_old");
     (hsym `$root, "/src/app.q") 0: enlist ".app.f:{x+1};";
     (hsym `$root, "/hdb/2026.01.01/part.q") 0: enlist ".hdb.p:{x};";
     (hsym `$root, "/data/archive/old.q") 0: enlist ".old.x:{x};";
     (hsym `$root, "/data/live/active.q") 0: enlist ".live.x:{x};";
+    (hsym `$root, "/2026/hdb_old/part.q") 0: enlist ".hdbold.p:{x};";
+    / A symlink inside a relative-path excluded dir must be pruned by find itself.
+    @[system; "ln -s ", .resq.util.shellQuote[root, "/data/live"], " ", .resq.util.shellQuote[root, "/data/archive/sublink"]; {}];
+    @[system; "ln -s ", .resq.util.shellQuote[root, "/src"], " ", .resq.util.shellQuote[root, "/data/live/livelink"]; {}];
     .tst.registerCleanup[{[d] @[system; "rm -rf -- ", .resq.util.shellQuote d; {}]}; enlist root];
+    pruned: .tst.static.symlinksUnderExcluding[root; enlist "data/archive"];
+    must[first pruned; "symlinksUnderExcluding must run find for relative-path excludes"];
+    must[not any (string last pruned) like "*/data/archive/*"; "find must prune relative-path excluded subtree"];
+    must[any (string last pruned) like "*/data/live/livelink"; "non-excluded symlink must still be found"];
     `.tst.watch.watchDirs mock enlist root;
-    `.resq.config.watchExclude mock ("hdb"; "data/archive");
+    `.resq.config.watchExclude mock ("hdb"; "data/archive"; "202*/hdb*");
     `.tst.watch.excludeDirs mock ();
     tracked: asc string key .tst.watch.scanFiles[];
     (count tracked) musteq 2;
@@ -737,12 +745,13 @@
     must[any tracked like "*/data/live/active.q"; "non-excluded sibling must be tracked"];
     must[not any tracked like "*/hdb/*"; "excluded basename dir must be skipped"];
     must[not any tracked like "*/data/archive/*"; "excluded relative dir must be skipped"];
+    must[not any tracked like "*/2026/hdb_old/*"; "multi-segment wildcard relative dir must be skipped"];
     / An exclusion set in code has not been checked: one q's like refuses
     / ended the scan with a q error at the first directory.
     `.resq.config.watchExclude mock ();
     `.tst.watch.excludeDirs mock ("a[b"; "data/[x"; "hdb");
     again: asc string key .tst.watch.scanFiles[];
-    (count again) musteq 3;
+    (count again) musteq 4;
     must[not any again like "*/hdb/*"; "the pattern that can be read still excludes"];
   };
  };

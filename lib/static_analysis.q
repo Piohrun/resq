@@ -90,21 +90,40 @@
 / `found` is 0b when the search could not run.
 .tst.static.symlinksUnder:{[p] .tst.symlinksUnder p}
 
-/ Same symlink search, pruning excluded basename patterns so find never walks
-/ huge excluded trees (e.g. HDB date partitions or node_modules).
+/ Escape glob metacharacters in a literal directory prefix for `find -path`.
+.tst.static.escapeFindGlob:{[s]
+    raze {$[x in "\\*?["; "\\", x; enlist x]} each s
+ }
+
+/ Same symlink search, pruning excluded basename and relative-path patterns so
+/ find never walks huge excluded trees (e.g. HDB date partitions or data/hdb).
 .tst.static.symlinksUnderExcluding:{[p;excludes]
   baseNames: excludes where not any each "/" =/: excludes;
-  if[0 = count baseNames; :.tst.static.symlinksUnder p];
+  relPaths: excludes where any each "/" =/: excludes;
+  if[(0 = count baseNames) and 0 = count relPaths; :.tst.static.symlinksUnder p];
   root: .resq.util.pathToString p;
-  if[(0 < count root) and not "/" = last root; root,: "/"];
-  prune: " -o " sv {"-name ", .resq.util.shellQuote x} each baseNames;
-  cmd: "find ", .resq.util.shellQuote[root], " -mindepth 1 \\( ", prune, " \\) -prune -o -type l -print 2>/dev/null";
+  findRoot: $[0 = count root; "."; (1 < count root) and "/" = last root; -1 _ root; root];
+  escapedPrefix: .tst.static.escapeFindGlob[findRoot], $["/" = last findRoot; ""; "/"];
+  clauses: ({"-name ", .resq.util.shellQuote x} each baseNames),
+           {[pfx;rel] "-path ", .resq.util.shellQuote[pfx, rel]}[escapedPrefix] each relPaths;
+  prune: " -o " sv clauses;
+  cmd: "find ", .resq.util.shellQuote[findRoot], " -mindepth 1 \\( ", prune, " \\) -prune -o -type l -print 2>/dev/null";
   @[{[c] (1b; `$.tst.static.squeezeSlashes each system c)}; cmd; {[e] (0b; `symbol$())}]
  }
 
 / An exclusion set in code (.tst.watch.excludeDirs) has not been through the
 / configuration's checks: a pattern q's like refuses matches nothing.
 .tst.static.likeOrNot:{[text;pattern] @[{[t;p] t like p}[text;]; pattern; {[e] 0b}]}
+
+/ Match a relative path segment-by-segment so patterns with one `*` per segment
+/ (e.g. "202*/hdb*") work under q's single-star `like` limit and stay consistent
+/ with `.tst.validWatchExclude`.
+.tst.static.relPathMatches:{[rel;pattern]
+  rSegs: "/" vs rel;
+  pSegs: "/" vs pattern;
+  if[count[rSegs] <> count pSegs; :0b];
+  all .tst.static.likeOrNot'[rSegs; pSegs]
+ }
 
 .tst.static.dirExcluded:{[root;full;name;excludes]
   if[0 = count excludes; :0b];
@@ -113,7 +132,7 @@
   relPaths: excludes where any each "/" =/: excludes;
   if[0 = count relPaths; :0b];
   rel: $[(count[root] <= count full) and root ~ (count root) # full; (count root) _ full; full];
-  any .tst.static.likeOrNot[rel;] each relPaths
+  any .tst.static.relPathMatches[rel;] each relPaths
  }
 
 / A linked directory is not descended into, as in test discovery. One that

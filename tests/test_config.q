@@ -644,7 +644,7 @@
 .tst.desc["Config: watchExclude"]{
  should["accept relative directory names, globs, and relative paths"]{
   0 musteq count .tst.invalidConfigKeys (enlist `watchExclude)!enlist "node_modules";
-  0 musteq count .tst.invalidConfigKeys (enlist `watchExclude)!enlist ("hdb"; "data/partitions"; "202*");
+  0 musteq count .tst.invalidConfigKeys (enlist `watchExclude)!enlist ("hdb"; "data/partitions"; "202*"; "202*/hdb*");
   0 musteq count .tst.invalidConfigKeys (enlist `watchExclude)!enlist ();
   0 musteq count .tst.validateConfig (enlist `watchExclude)!enlist enlist "build/";
   };
